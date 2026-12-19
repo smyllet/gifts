@@ -1,0 +1,39 @@
+# Exemple de déploiement pour Gifts.
+# Copier ce fichier en compose.yml et renseigner les variables avant le démarrage.
+#
+# Avant la première installation :
+#   1. Choisir le nom de domaine définitif (les passkeys y sont liées).
+#   2. Se connecter au registre privé : docker login ghcr.io
+#   3. Générer APP_KEY : node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+#
+# Un seul conteneur à la fois sur le volume gifts_storage :
+# arrêter l'ancien avant de démarrer le nouveau.
+
+services:
+  app:
+    image: ghcr.io/smyllet/gifts:latest
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      TZ: UTC
+      HOST: 0.0.0.0
+      PORT: 3333
+      LOG_LEVEL: info
+      APP_NAME: Gifts
+      APP_TIMEZONE: Europe/Paris
+      # Obligatoire : clé aléatoire de 32 octets minimum
+      APP_KEY: ${APP_KEY:?APP_KEY est obligatoire}
+      # Obligatoire : adresse publique en HTTPS (nom d'hôte des passkeys)
+      APP_URL: ${APP_URL:?APP_URL est obligatoire et doit être en https://}
+      # Recommandé derrière un reverse proxy (ex. 127.0.0.1 ou IP du proxy)
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      STORAGE_PATH: /app/storage
+    volumes:
+      # Contient db.sqlite3, images/ et backups/
+      - gifts_storage:/app/storage
+    ports:
+      # À exposer uniquement sur l'hôte local derrière un reverse proxy HTTPS
+      - '127.0.0.1:3333:3333'
+
+volumes:
+  gifts_storage:

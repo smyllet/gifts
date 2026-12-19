@@ -14,4 +14,26 @@ Les plus récentes en haut. Une décision annulée reste, avec un renvoi vers ce
 **Pour revenir en arrière.** Ce qu'il faudrait changer.
 ```
 
-_Aucune décision pour l'instant._
+## 2026-12-19 — Vérification réelle de DEP-4 via la suite Japa `docker` (lot L01)
+**Question.** Comment `scripts/check_criteria.ts` reconnaît-il honnêtement `DEP-4`, qui est vérifié par un démarrage réel de l'image Docker en CI ?
+**Choix.** Ajouter une suite Japa `docker` (`tests/docker/container.spec.ts`) contenant un vrai test `DEP-4` qui démarre l'image sur un volume vide, vérifie l'utilisateur non root, les permissions, `/health/live`, le rendu SSR, `/assets/` et la persistance SQLite après redémarrage. `scripts/check_criteria.ts` accepte la suite `docker` pour les critères non-e2e, et le job CI `docker` exécute `pnpm test docker` sur l'image construite.
+**Autres possibilités.** Un script shell isolé avec exemption dans `check_criteria.ts` : écarté pour éviter toute exemption dans la vérification des critères.
+**Pour revenir en arrière.** Déplacer la vérification hors de Japa et adapter `scripts/check_criteria.ts`.
+
+## 2026-12-19 — Porte 3 et job CI `browser` avant L02 (lot L01)
+**Question.** La suite anti-spoil (`tests/secrecy/routes.ts`) et la suite navigateur (`tests/browser/`) arrivent en L02 : comment éviter qu'une porte ou un job passe à vide après L02 ?
+**Choix.** Dans `scripts/gates.ts`, la porte 3 ne passe sans registre que tant que L02 n'est pas `fait` et que `tests/secrecy/routes.ts` n'existe pas ; dès que L02 passe à `fait` (ou que le fichier existe), elle exige un `tests/secrecy/routes.ts` non vide et le job CI `test` vert. De même, le job CI `browser` échoue automatiquement si L02 est marqué `fait` dans `docs/roadmap.md` sans que la suite navigateur soit branchée.
+**Autres possibilités.** Laisser un job vide ou désactiver la porte 3 : écarté car cela risquerait de rester actif par oubli après L02.
+**Pour revenir en arrière.** Remplacer la garde pré-L02 directement lors de L02 (dans la PR dédiée aux portes si nécessaire).
+
+## 2026-12-19 — Chemins déclenchant l'avis `visuel` dans `scripts/gates.ts` (lot L01)
+**Question.** Quels fichiers modifiés comptent comme un changement d'écran exigeant un avis `visuel` ?
+**Choix.** Tout fichier sous `inertia/pages/`, `inertia/layouts/`, `inertia/components/` ou `inertia/css/`.
+**Autres possibilités.** Tout le dossier `inertia/` (y compris les types et le client généré) : écarté pour éviter des faux positifs sur les changements purement techniques.
+**Pour revenir en arrière.** Ajuster `SCREEN_FILE_PATTERNS` dans `scripts/gates.ts` via une PR dédiée aux portes.
+
+## 2026-12-19 — Version `better-sqlite3` 13.x et driver de session `cookie` en L01 (lot L01)
+**Question.** `docs/architecture.md` mentionnait `better-sqlite3` 12.x et le store de session `database`, alors qu'AdonisJS 7 / `@adonisjs/lucid` 22.5 teste `better-sqlite3` 13.2.0 et que la table `sessions` arrive en L03.
+**Choix.** Utiliser `better-sqlite3` 13.2.0 (aligné avec Lucid 22.5) et le store `cookie` par défaut en L01 (`memory` en test) ; L03 introduira la migration `sessions` et basculera sur le store `database`.
+**Autres possibilités.** Épingler `better-sqlite3` 12.x ou créer la table `sessions` dès L01 : écarté pour suivre Lucid 22.5 et ne pas créer de table inutilisée en L01.
+**Pour revenir en arrière.** Basculer `SESSION_DRIVER=database` dès l'ajout de la migration `sessions` en L03.

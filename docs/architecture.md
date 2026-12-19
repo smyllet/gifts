@@ -10,7 +10,7 @@ Les conventions viennent d'AquaTracking. Ce document se suffit à lui-même : un
 | Rendu | Inertia 3, Vue 3, SSR activé | |
 | Interface | Tailwind 4, shadcn-vue, icônes Lucide | Composants copiés dans `inertia/components/ui/` |
 | Ordre par glisser | `vue-draggable-plus` | Toujours doublé de boutons « monter » et « descendre » |
-| Base | SQLite via Lucid, client `better-sqlite3` | Version que Lucid teste (12.x), pas la dernière majeure |
+| Base | SQLite via Lucid, client `better-sqlite3` | Version que Lucid teste (13.x) |
 | Passkeys | `@simplewebauthn/server` et `@simplewebauthn/browser` | Aucun paquet Adonis officiel |
 | Images | `@adonisjs/drive` (disque local), `sharp` | |
 | Push | `web-push` (VAPID) | |
@@ -124,7 +124,7 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts
 - Passkeys en local sur `http://localhost:3333` : `localhost` est accepté par les navigateurs sans HTTPS.
 
 ## Tests
-- Chaque critère d'acceptation (dans `features/`, `secrecy.md` et `deployment.md`) a au moins un test dont le titre **commence** par son identifiant (`RSV-3 …`). Un critère marqué (e2e) est testé dans le navigateur, les autres par un test fonctionnel.
+- Chaque critère d'acceptation (dans `features/`, `secrecy.md` et `deployment.md`) a au moins un test dont le titre **commence** par son identifiant (`RSV-3 …`). Un critère marqué (e2e) est testé dans le navigateur (`tests/browser/`), les autres par un test fonctionnel, anti-spoil ou Docker (`tests/docker/`, exécuté par le job CI `docker` pour `DEP-4`).
 - Les tests fonctionnels passent par HTTP, sur une vraie base SQLite, isolés par une transaction annulée. Un test de concurrence ou de migration vide la base à la place.
 - L'horloge est figée quand une date compte. Aucun test n'accède à Internet : les pages lues par le pré-remplissage viennent d'un serveur local de test.
 - Ce que la page **affiche** est vérifié sur le HTML rendu par le serveur, pas seulement sur les props.
@@ -141,4 +141,4 @@ GitHub Actions, sur chaque PR et sur `main` :
 
 La publication de l'image est décrite dans [deployment.md](deployment.md#publication). Actions épinglées par SHA, permissions minimales.
 
-`main` ne peut pas être protégée (dépôt privé sur une offre GitHub gratuite) : ce sont le [protocole](protocol.md) et `pnpm gates` qui interdisent de fusionner une PR en échec.
+Le dépôt est public, et `main` n'est pas protégée pour l'instant : ce sont le [protocole](protocol.md) et `pnpm gates` qui interdisent de fusionner une PR en échec. L'image Docker reste privée.

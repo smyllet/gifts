@@ -16,7 +16,7 @@ Les lots se font dans l'ordre. `scripts/check_criteria.ts` lit ces tableaux : ga
 ## Jalon 1 — Socle
 | Lot | Contenu | Niveau | Dépend de | Critères | Statut |
 |---|---|---|---|---|---|
-| L01 | Projet, SQLite, CI, image Docker, `pnpm check`, `check_criteria`, `gates`, `maintenance:run` | surveillé | — | INS-5, INS-8, INS-9, DEP-4 | à faire |
+| L01 | Projet, SQLite, CI, image Docker, `pnpm check`, `check_criteria`, `gates`, `maintenance:run` | surveillé | — | INS-5, INS-8, INS-9, DEP-4 | fait |
 | L02 | Ossature de l'interface, erreurs, textes, suite navigateur, registre des routes, harnais « deux mondes » vide, `dev:setup` | surveillé | L01 | INS-6, INS-7, SEC-1 | à faire |
 | L03 | Connexion, invitations, `admin:invite`, `dev:login` | sensible | L02 | INS-1, INS-2, INS-4, AUTH-1, AUTH-2, AUTH-3, AUTH-4, AUTH-5, AUTH-6, AUTH-10, AUTH-12, AUTH-13, AUTH-14, AUTH-15, AUTH-16, SEC-9, DEP-3 | à faire |
 | L04 | Appareils et récupération, page Moi | sensible | L03 | INS-3, AUTH-7, AUTH-8, AUTH-9, AUTH-11 | à faire |
