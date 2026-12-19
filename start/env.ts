@@ -11,7 +11,6 @@ const env = await Env.create(new URL('../', import.meta.url), {
   APP_NAME: Env.schema.string.optional(),
   APP_TIMEZONE: Env.schema.string.optional(),
   STORAGE_PATH: Env.schema.string.optional(),
-  TRUSTED_PROXIES: Env.schema.string.optional(),
 
   SESSION_DRIVER: Env.schema.enum.optional(['cookie', 'memory', 'database'] as const),
 })
@@ -22,6 +21,19 @@ try {
   parsedAppUrl = new URL(appUrlRaw)
 } catch {
   throw new Error(`Invalid environment variable APP_URL: "${appUrlRaw}" is not a valid URL`)
+}
+
+if (
+  parsedAppUrl.username !== '' ||
+  parsedAppUrl.password !== '' ||
+  appUrlRaw.endsWith('/') ||
+  parsedAppUrl.pathname !== '/' ||
+  parsedAppUrl.search !== '' ||
+  parsedAppUrl.hash !== ''
+) {
+  throw new Error(
+    `Invalid environment variable APP_URL: must be an origin without credentials, path, query, or hash (received "${appUrlRaw}")`
+  )
 }
 
 const nodeEnv = env.get('NODE_ENV')

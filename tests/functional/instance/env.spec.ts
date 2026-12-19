@@ -58,4 +58,21 @@ test.group('Environment validation', () => {
 
     assert.equal(result.status, 0, result.stderr)
   })
+
+  test('production refuses APP_URL with credentials, path, query, or hash', async ({ assert }) => {
+    for (const invalidUrl of [
+      'https://u:p@gifts.example.test',
+      'https://gifts.example.test/path?x=1',
+      'https://gifts.example.test/',
+      'https://gifts.example.test#frag',
+    ]) {
+      const result = evaluateEnv({
+        NODE_ENV: 'production',
+        APP_URL: invalidUrl,
+      })
+
+      assert.notEqual(result.status, 0, `Expected failure for ${invalidUrl}`)
+      assert.include(`${result.stdout}\n${result.stderr}`, 'APP_URL')
+    }
+  })
 })
