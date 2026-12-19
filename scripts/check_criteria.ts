@@ -73,7 +73,7 @@ export function parseRoadmap(markdown: string): RoadmapLot[] {
 
     if (cells.length < 6) continue
     const [id, content, levelRaw, dependsRaw, criteriaRaw, statusRaw] = cells
-    if (!/^L\d{2}$/.test(id)) continue
+    if (!/^L\d{2,3}[a-z]?$/.test(id)) continue
 
     const level = levelRaw as LotLevel
     const status = statusRaw as LotStatus
@@ -235,7 +235,7 @@ function isSubstantiveTestCallback(callbackNode: ts.Expression): boolean {
     return false
   }
   if (!ts.isBlock(callbackNode.body)) {
-    return true
+    return ts.isCallExpression(callbackNode.body) || ts.isAwaitExpression(callbackNode.body)
   }
   const nonEmptyStatements = callbackNode.body.statements.filter((s) => !ts.isEmptyStatement(s))
   if (nonEmptyStatements.length === 0) {
@@ -245,6 +245,60 @@ function isSubstantiveTestCallback(callbackNode: ts.Expression): boolean {
     return false
   }
   return true
+}
+
+export function extractDisabledTestCallsFromSource(sourceText: string, filePath: string): string[] {
+  const sourceFile = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true)
+  const disabled: string[] = []
+
+  function isTestRootCall(node: ts.CallExpression): string | null {
+    if (
+      ts.isIdentifier(node.expression) &&
+      (node.expression.text === 'test' ||
+        node.expression.text === 'it' ||
+        node.expression.text === 'describe')
+    ) {
+      return node.expression.text
+    }
+    if (ts.isPropertyAccessExpression(node.expression)) {
+      const expr = node.expression.expression
+      const name = node.expression.name.text
+      if (
+        ts.isIdentifier(expr) &&
+        (expr.text === 'test' || expr.text === 'it' || expr.text === 'describe') &&
+        name !== 'macro'
+      ) {
+        return `${expr.text}.${name}`
+      }
+      if (
+        ts.isPropertyAccessExpression(expr) &&
+        ts.isIdentifier(expr.expression) &&
+        expr.expression.text === 'test' &&
+        expr.name.text === 'group'
+      ) {
+        return `test.group.${name}`
+      }
+    }
+    return null
+  }
+
+  function visit(node: ts.Node) {
+    if (ts.isCallExpression(node)) {
+      const rootName = isTestRootCall(node)
+      if (rootName && hasDisabledChain(node)) {
+        const firstArg = node.arguments[0]
+        const title =
+          firstArg && (ts.isStringLiteral(firstArg) || ts.isNoSubstitutionTemplateLiteral(firstArg))
+            ? firstArg.text
+            : ''
+        disabled.push(title ? `${rootName}:${title}` : rootName)
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sourceFile)
+  return disabled
 }
 
 export function extractActiveTestsFromSource(
@@ -333,14 +387,73 @@ export function allowedSuitesForCriterion(id: string, def?: CriterionDefinition)
   return ['functional', 'secrecy']
 }
 
-function readSuiteReport(rootDir: string, suite: string): SuiteReport | null {
-  const reportPath = join(rootDir, 'tmp/test-reports', `${suite}.json`)
-  try {
-    const raw = readFileSync(reportPath, 'utf8')
-    return JSON.parse(raw) as SuiteReport
-  } catch {
-    return null
+type SuiteReportReadResult =
+  | { status: 'missing' }
+  | { status: 'invalid'; error: string }
+  | { status: 'ok'; report: SuiteReport }
+
+function validateSuiteReport(raw: unknown, expectedSuite: string): SuiteReport | string {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return `Execution report "${expectedSuite}.json" is not a JSON object`
   }
+  const record = raw as Record<string, unknown>
+  if (typeof record.suite !== 'string' || record.suite !== expectedSuite) {
+    return `Execution report "${expectedSuite}.json" declares suite "${String(record.suite)}" instead of "${expectedSuite}"`
+  }
+  if (typeof record.hasError !== 'boolean') {
+    return `Execution report "${expectedSuite}.json" is missing boolean field "hasError"`
+  }
+  if (!Array.isArray(record.tests)) {
+    return `Execution report "${expectedSuite}.json" is missing array field "tests"`
+  }
+
+  for (let i = 0; i < record.tests.length; i++) {
+    const entry = record.tests[i]
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return `Execution report "${expectedSuite}.json" has invalid test entry at index ${i}`
+    }
+    const t = entry as Record<string, unknown>
+    if (typeof t.title !== 'string' || t.title.length === 0) {
+      return `Execution report "${expectedSuite}.json" test #${i} is missing string field "title"`
+    }
+    if (typeof t.suite !== 'string' || t.suite !== expectedSuite) {
+      return `Execution report "${expectedSuite}.json" test "${t.title}" declares suite "${String(t.suite)}" instead of "${expectedSuite}"`
+    }
+    for (const flag of ['isSkipped', 'isTodo', 'isFailing', 'isPinned', 'hasError'] as const) {
+      if (typeof t[flag] !== 'boolean') {
+        return `Execution report "${expectedSuite}.json" test "${t.title}" is missing boolean field "${flag}"`
+      }
+    }
+  }
+
+  return record as unknown as SuiteReport
+}
+
+function readSuiteReport(rootDir: string, suite: string): SuiteReportReadResult {
+  const reportPath = join(rootDir, 'tmp/test-reports', `${suite}.json`)
+  let raw: string
+  try {
+    raw = readFileSync(reportPath, 'utf8')
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code
+    if (code === 'ENOENT') {
+      return { status: 'missing' }
+    }
+    return { status: 'invalid', error: `Unable to read execution report "${suite}.json"` }
+  }
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return { status: 'invalid', error: `Execution report "${suite}.json" contains invalid JSON` }
+  }
+
+  const validated = validateSuiteReport(parsed, suite)
+  if (typeof validated === 'string') {
+    return { status: 'invalid', error: validated }
+  }
+  return { status: 'ok', report: validated }
 }
 
 export function checkCriteria(
@@ -378,11 +491,17 @@ export function checkCriteria(
   const doneLots = roadmap.filter((lot) => lot.status === 'fait')
   const checkedCriteria: string[] = []
   const dueSuites = new Set<string>()
-  const reports = new Map<string, SuiteReport | null>()
+  const reports = new Map<string, SuiteReportReadResult>()
+  const reportedInvalidSuites = new Set<string>()
 
-  const getReport = (suite: string): SuiteReport | null => {
+  const getReport = (suite: string): SuiteReportReadResult => {
     if (!reports.has(suite)) {
-      reports.set(suite, readSuiteReport(rootDir, suite))
+      const read = readSuiteReport(rootDir, suite)
+      reports.set(suite, read)
+      if (read.status === 'invalid' && !reportedInvalidSuites.has(suite)) {
+        reportedInvalidSuites.add(suite)
+        errors.push(read.error)
+      }
     }
     return reports.get(suite)!
   }
@@ -415,17 +534,22 @@ export function checkCriteria(
         continue
       }
 
-      for (const s of allowedSuites) {
-        if (validStaticTests.some((t) => t.suite === s)) {
-          dueSuites.add(s)
-        }
+      const coveredSuites = [...new Set(validStaticTests.map((t) => t.suite))]
+      for (const s of coveredSuites) {
+        dueSuites.add(s)
       }
 
-      // Check execution reports if available (or required)
-      const suitesWithReport = allowedSuites.filter((s) => getReport(s) !== null)
-      if (suitesWithReport.length > 0) {
-        const passedInReport = suitesWithReport.some((s) => {
-          const report = getReport(s)!
+      // Check execution reports only for suites where the criterion's static tests live (R20)
+      const coveredReads = coveredSuites.map((s) => ({ suite: s, read: getReport(s) }))
+      const validCoveredReports = coveredReads.filter(
+        (entry): entry is { suite: string; read: { status: 'ok'; report: SuiteReport } } =>
+          entry.read.status === 'ok'
+      )
+      const hasInvalidCoveredReport = coveredReads.some((entry) => entry.read.status === 'invalid')
+
+      if (validCoveredReports.length > 0) {
+        const passedInReport = validCoveredReports.some(({ read }) => {
+          const report = read.report
           if (report.hasError) return false
           return report.tests.some(
             (t) =>
@@ -439,27 +563,32 @@ export function checkCriteria(
         })
         if (!passedInReport) {
           errors.push(
-            `Criterion ${id} (lot ${lot.id}) did not pass in execution report for ${suitesWithReport.join(', ')}`
+            `Criterion ${id} (lot ${lot.id}) did not pass in execution report for ${validCoveredReports.map((e) => e.suite).join(', ')}`
           )
         }
-      } else if (options.requireReports) {
+      } else if (options.requireReports && !hasInvalidCoveredReport) {
         errors.push(
-          `Missing execution report for criterion ${id} (lot ${lot.id}, expected suite: ${allowedSuites.join(' or ')})`
+          `Missing execution report for criterion ${id} (lot ${lot.id}, expected suite: ${coveredSuites.join(' or ')})`
         )
       }
     }
   }
 
-  if (options.requireReports) {
-    for (const suite of dueSuites) {
-      const report = getReport(suite)
-      if (!report) {
+  for (const suite of dueSuites) {
+    const read = getReport(suite)
+    if (read.status === 'invalid') {
+      continue
+    }
+    if (read.status === 'missing') {
+      if (options.requireReports) {
         errors.push(`Missing execution report for due suite "${suite}"`)
-      } else if (report.hasError) {
-        errors.push(`Execution report for suite "${suite}" has errors`)
-      } else if (report.tests.length === 0) {
-        errors.push(`Execution report for due suite "${suite}" is empty`)
       }
+      continue
+    }
+    if (read.report.hasError) {
+      errors.push(`Execution report for suite "${suite}" has errors`)
+    } else if (options.requireReports && read.report.tests.length === 0) {
+      errors.push(`Execution report for due suite "${suite}" is empty`)
     }
   }
 
