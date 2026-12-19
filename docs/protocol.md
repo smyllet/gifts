@@ -35,15 +35,15 @@ Ce dépôt ne nomme aucun modèle : leur répartition est donnée au lancement.
 **Après trois allers-retours** de correction sans résultat, le lot est mis « en attente » et le problème est décrit pour l'utilisateur : insister produit du code de contournement.
 
 ## Portes de fusion
-`pnpm gates --pr N` les vérifie toutes sur le **dernier SHA** de la PR et affiche une ligne par porte. Aucune ne s'ignore, ne se contourne ni ne s'assouplit, même pour un lot urgent ou trivial.
+`pnpm gates --pr N` les vérifie toutes sur le **dernier SHA** de la PR et affiche une ligne par porte. Aucune ne s'ignore, ne se contourne ni ne s'assouplit, même pour un lot urgent ou trivial. `pnpm gates` refuse de juger si le code des portes exécuté (`scripts/gates.ts`, `scripts/check_criteria.ts`) n'est pas identique à celui de `origin/main` (exception d'amorçage affichée clairement tant que `main` n'a pas encore `scripts/gates.ts`, c'est-à-dire sur la PR de L01).
 
 1. **CI verte** : lint, typecheck, fichiers générés, tests, parcours navigateur, image Docker. Branche à jour avec `main`.
-2. **Critères** : chaque critère du lot et des lots déjà faits a un test actif qui porte son identifiant, du bon type pour les (e2e).
+2. **Critères** : chaque critère du lot et des lots déjà faits a un test actif qui porte son identifiant, du bon type pour les (e2e) et pour `DEP-4` (`docker`) / `SEC-1..6` (`secrecy`), réellement exécuté et réussi d'après les rapports de la CI.
 3. **Suite anti-spoil** verte et registre des routes complet ([secrecy.md](secrecy.md#suite-anti-spoil)).
 4. **Relecture** : un avis « Bloquants : 0 » de chaque contrôle demandé par le lot, sur le dernier SHA. Un commit de plus périme les avis.
-5. **Rien d'affaibli** : aucun test supprimé, ignoré (`skip`, `todo`) ou isolé (`only`), aucun critère retiré, aucune règle de lint désactivée sans une ligne **« Assouplissement : … »** dans la PR, recopiée par le relecteur dans son avis. Le script compare les deux textes.
+5. **Rien d'affaibli** : aucun test supprimé, renommé hors de sa suite, ignoré (`skip`, `todo`, `fails`) ou isolé (`only`, `pin`), aucun critère retiré ou réécrit, aucune règle de lint désactivée (hors fichiers générés `.adonisjs/`) sans une ligne **« Assouplissement : … »** dans la PR, recopiée par le relecteur dans son avis (une ligne par constat désigné par fichier ou critère).
 
-Les portes elles-mêmes (`scripts/gates.ts`, `scripts/check_criteria.ts`, workflows, liste des valeurs neutralisées de la suite anti-spoil) une fois créés par L01 et L02, ne changent que dans une PR séparée, relue comme un lot sensible. L'attaquant de L01 et de L02 essaie de faire passer les portes à une PR qui ne le mérite pas.
+Les portes elles-mêmes (`scripts/gates.ts`, `scripts/check_criteria.ts`, workflows, section `scripts` de `package.json`, section `tests` de `adonisrc.ts`, configurations lint/TypeScript, liste des valeurs neutralisées de la suite anti-spoil) une fois créés par L01 et L02, ne changent que dans une PR séparée, relue comme un lot sensible. L'attaquant de L01 et de L02 essaie de faire passer les portes à une PR qui ne le mérite pas.
 
 Si un outil nécessaire à une porte n'est pas disponible (quota épuisé, service en panne), **on attend**. On peut remplacer un agent par un autre si l'auteur et le relecteur restent de fournisseurs différents. On ne saute jamais une porte.
 
@@ -61,6 +61,12 @@ Assouplissements acceptés : aucun
 Puis un constat par ligne : gravité, `fichier:ligne`, scénario concret qui échoue. Un relecteur qui n'a rien trouvé dit **ce qu'il a vérifié**.
 
 Un « À corriger » est corrigé dans la PR ou noté dans la feuille de route avec le lot qui le traitera. Une « Suggestion » peut être écartée sans suite.
+
+Fournisseurs reconnus : `Anthropic`, `Google`, `OpenAI`. Le champ `Auteur du lot` doit être identique dans tous les avis d'un même SHA.
+
+Pour écarter un constat **bloquant** sur le même SHA sans nouveau commit, deux lignes doivent figurer dans les commentaires du propriétaire sur la PR :
+- par le pilote : `Écartement : <N° du constat> | SHA : <sha complet> | Raison : <raison>`
+- par un second relecteur (d'un autre fournisseur que l'auteur du constat) : `Accord écartement : <N° du constat> | SHA : <sha complet> | Relecteur : <Anthropic|Google|OpenAI>`
 
 ## Contrôles d'un lot
 | Niveau | Contrôles |

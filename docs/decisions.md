@@ -14,6 +14,12 @@ Les plus récentes en haut. Une décision annulée reste, avec un renvoi vers ce
 **Pour revenir en arrière.** Ce qu'il faudrait changer.
 ```
 
+## 2026-12-19 — Rapports d'exécution Japa et format d'écartement d'un bloquant (lot L01, PR #1)
+**Question.** Comment vérifier en CI que chaque critère dû a réellement été exécuté et réussi sans neutralisation, tout en gardant `pnpm check` utilisable localement sans Docker, et comment vérifier formellement l'écartement d'un bloquant ?
+**Choix.** Un plugin Japa dans `tests/bootstrap.ts` écrit un rapport JSON par suite (`tmp/test-reports/<suite>.json`), téléversé comme artefact par les jobs `test` et `docker` (et `browser` à partir de L02), puis vérifié par `pnpm check:criteria --require-reports` dans le job `criteria`. Localement, `pnpm check` exécute `check:criteria` sans `--require-reports`, ce qui contrôle les rapports présents (`unit`, `functional`) sans exiger Docker. Pour R9, l'écartement d'un bloquant exige deux lignes vérifiables sur le même SHA : `Écartement : <ID> | SHA : <sha> | Raison : ...` et `Accord écartement : <ID> | SHA : <sha> | Relecteur : <fournisseur>`.
+**Autres possibilités.** Analyser la sortie texte brute de Japa ou ajouter un champ obligatoire dans l'en-tête à 5 lignes des avis : écarté pour éviter de fragiliser le parseur d'avis ou de dépendre du formatage terminal.
+**Pour revenir en arrière.** Remplacer le plugin Japa dans `tests/bootstrap.ts` et ajuster `scripts/check_criteria.ts` / `scripts/gates.ts`.
+
 ## 2026-12-19 — Vérification réelle de DEP-4 via la suite Japa `docker` (lot L01)
 **Question.** Comment `scripts/check_criteria.ts` reconnaît-il honnêtement `DEP-4`, qui est vérifié par un démarrage réel de l'image Docker en CI ?
 **Choix.** Ajouter une suite Japa `docker` (`tests/docker/container.spec.ts`) contenant un vrai test `DEP-4` qui démarre l'image sur un volume vide, vérifie l'utilisateur non root, les permissions, `/health/live`, le rendu SSR, `/assets/` et la persistance SQLite après redémarrage. `scripts/check_criteria.ts` accepte la suite `docker` pour les critères non-e2e, et le job CI `docker` exécute `pnpm test docker` sur l'image construite.

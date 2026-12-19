@@ -47,7 +47,8 @@ Les lots se font dans l'ordre. `scripts/check_criteria.ts` lit ces tableaux : ga
 _Aucune._
 
 ## Constats reportés
-_Aucun._
+- **A16** → L03 (limites par adresse IP) : `TRUSTED_PROXIES` est retiré de `start/env.ts` d'ici là, puisqu'il n'a pas encore d'effet.
+- **A18** → L02 (pages d'erreur) : poser les en-têtes `X-Frame-Options` et `X-Content-Type-Options` sur les réponses 404 sans route.
 
 ## Bilan des lots
 | Lot | PR | Allers-retours | Bloquants trouvés | Remarque |
