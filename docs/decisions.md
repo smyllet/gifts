@@ -14,6 +14,17 @@ Les plus récentes en haut. Une décision annulée reste, avec un renvoi vers ce
 **Pour revenir en arrière.** Ce qu'il faudrait changer.
 ```
 
+## 2026-12-20 — Découpage des portes, analyse par AST et protection par défaut des routes (lot L01, PR #1)
+**Question.** Comment fermer les faux positifs et contournements relevés au deuxième aller-retour sur les portes (`scripts/gates.ts`), la liste des valeurs neutralisées (`docs/secrecy.md`) et la protection session/CSRF des routes ?
+**Choix.**
+- Découper `scripts/gates.ts` en modules dédiés sous `scripts/gates/` (`types.ts`, `roadmap.ts`, `reviews.ts`, `weakenings.ts`, `git_github.ts`), tous couverts par la vérification d'intégrité par rapport à `origin/main` (une référence `origin/main` absente échoue immédiatement).
+- Remplacer les motifs de texte de la porte 5 par une analyse AST (`typescript` et `vue/compiler-sfc`) sur le code et les tests : vrais commentaires (y compris gabarits Vue), exemption limitée aux 3 fichiers générés du registre Tuyau et à leur seule directive Prettier (CI régénérant `.adonisjs/` depuis un dossier vide), conservation de tous les titres de tests actifs de la base, et appariement par chemin relatif exact pour les assouplissements.
+- Restreindre les scripts de porte dans `package.json` aux commandes de contrôle (`lint`, `typecheck`, `test`, `check`, `check:criteria`, `gates` et leurs `pre`/`post`), autoriser l'ajout de suites/jobs pendant L02 tout en bloquant la modification de contrôles existants, et ajouter le régime de PR de scission dans le protocole.
+- Fixer le nom du fichier des valeurs neutralisées à `tests/secrecy/neutralized_values.ts` dans `docs/secrecy.md` et vérifier aussi les renommages (`previousFilename`).
+- Appliquer session et Shield par défaut à toutes les routes via `app/middleware/session_and_shield_middleware.ts` dans `router.use()`, en n'exemptant que `health_checks.live` (`/health/live`).
+**Autres possibilités.** Conserver des expressions régulières sur les diffs bruts ou laisser chaque route opter pour `session`/`shield` : écarté car fragile face aux exemples de tests, aux gabarits Vue et aux oublis lors des lots suivants.
+**Pour revenir en arrière.** Réunir les modules dans `scripts/gates.ts` ou modifier les règles dans une PR dédiée aux portes.
+
 ## 2026-12-19 — Rapports d'exécution Japa et format d'écartement d'un bloquant (lot L01, PR #1)
 **Question.** Comment vérifier en CI que chaque critère dû a réellement été exécuté et réussi sans neutralisation, tout en gardant `pnpm check` utilisable localement sans Docker, et comment vérifier formellement l'écartement d'un bloquant ?
 **Choix.** Un plugin Japa dans `tests/bootstrap.ts` écrit un rapport JSON par suite (`tmp/test-reports/<suite>.json`), téléversé comme artefact par les jobs `test` et `docker` (et `browser` à partir de L02), puis vérifié par `pnpm check:criteria --require-reports` dans le job `criteria`. Localement, `pnpm check` exécute `check:criteria` sans `--require-reports`, ce qui contrôle les rapports présents (`unit`, `functional`) sans exiger Docker. Pour R9, l'écartement d'un bloquant exige deux lignes vérifiables sur le même SHA : `Écartement : <ID> | SHA : <sha> | Raison : ...` et `Accord écartement : <ID> | SHA : <sha> | Relecteur : <fournisseur>`.

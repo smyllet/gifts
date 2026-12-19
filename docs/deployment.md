@@ -21,7 +21,7 @@ Seul l'utilisateur déploie. Un agent prépare l'image et la documentation, mais
 Le dépôt fournit `compose.example.yml`, commenté.
 
 ## HTTPS et reverse proxy
-Obligatoire : les passkeys, les cookies et le push l'exigent. Renseigner `TRUSTED_PROXIES`. Laisser passer des corps de 16 Mo.
+Obligatoire : les passkeys, les cookies et le push l'exigent. Renseigner `TRUSTED_PROXIES` à partir de L03 (sans effet avant L03, qui ajoute les limites de débit par adresse IP). Laisser passer des corps de 16 Mo.
 
 ## Premier Admin
 `docker compose exec app node ace admin:invite "Prénom"` affiche le lien à ouvrir sur son téléphone ([01](features/01-instance.md)).

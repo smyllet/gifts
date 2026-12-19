@@ -80,7 +80,7 @@ Chaque scénario est joué deux fois à partir de la même base, avec la même h
 - **monde A** : aucun secret ;
 - **monde B** : les mêmes données, plus des Réservations (réservé, acheté), des Surprises (libres, réservées) et les notifications correspondantes chez les autres.
 
-Les réponses reçues par D doivent être **identiques** : statut, en-têtes, corps. Seules les valeurs aléatoires par nature sont neutralisées avant la comparaison (jeton CSRF, nonce CSP, valeur des cookies, date, identifiant de requête). Cette liste est fermée, dans un seul fichier ; l'allonger demande une entrée au [journal des décisions](decisions.md) et un accord en relecture.
+Les réponses reçues par D doivent être **identiques** : statut, en-têtes, corps. Seules les valeurs aléatoires par nature sont neutralisées avant la comparaison (jeton CSRF, nonce CSP, valeur des cookies, date, identifiant de requête). Cette liste est fermée, dans un seul fichier (`tests/secrecy/neutralized_values.ts`) ; l'allonger demande une entrée au [journal des décisions](decisions.md) et un accord en relecture.
 
 ### Lecteurs essayés
 1. D connecté ;

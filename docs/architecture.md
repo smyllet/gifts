@@ -63,7 +63,7 @@ tests/
   secrecy/                # suite anti-spoil
   browser/                # parcours e2e
   helpers/
-scripts/             # dev_environment.ts, check_criteria.ts, gates.ts
+scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 ```
 
 ### Règles
@@ -92,7 +92,7 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts
 - CSP : ressources de la même origine seulement. Les images distantes sont copiées sur le serveur, jamais affichées depuis leur site.
 - Historique Inertia chiffré partout, vidé à la déconnexion.
 - Limites de débit, par adresse IP : connexion et liens à usage unique, 20 essais par 10 minutes ; lien de partage, 60 pages par minute (ses images ne comptent pas). Pré-remplissage : 30 par heure et par Compte.
-- `TRUSTED_PROXIES` indique les proxys dont on croit l'en-tête `X-Forwarded-For`.
+- `TRUSTED_PROXIES` indique les proxys dont on croit l'en-tête `X-Forwarded-For` (pris en compte à partir de L03, sans effet avant).
 
 ## Images
 - Formats acceptés : JPEG, PNG, WebP. 15 Mo au plus par fichier.
@@ -112,7 +112,7 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts
 | `APP_NAME` | non | Nom affiché (`Gifts`) |
 | `APP_TIMEZONE` | non | Fuseau d'affichage (`Europe/Paris`) |
 | `STORAGE_PATH` | non | Dossier de la base, des images et des sauvegardes (`storage/`) |
-| `TRUSTED_PROXIES` | derrière un proxy | Adresses des proxys de confiance |
+| `TRUSTED_PROXIES` | derrière un proxy (à partir de L03) | Adresses des proxys de confiance (sans effet avant L03) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | pour le push | Sans elles, le push est désactivé et l'interface n'en parle pas |
 | `PORT`, `HOST`, `LOG_LEVEL` | non | Valeurs par défaut |
 
