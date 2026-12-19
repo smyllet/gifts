@@ -309,7 +309,24 @@ export function extractActiveTestsFromSource(
   const sourceFile = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true)
   const tests: DiscoveredTest[] = []
 
-  function visit(node: ts.Node, inDisabledGroup: boolean) {
+  function visit(node: ts.Node, inDisabledOrConditional: boolean) {
+    if (
+      ts.isIfStatement(node) ||
+      ts.isConditionalExpression(node) ||
+      ts.isSwitchStatement(node) ||
+      ts.isWhileStatement(node) ||
+      ts.isDoStatement(node) ||
+      ts.isForStatement(node) ||
+      ts.isForInStatement(node) ||
+      ts.isForOfStatement(node) ||
+      (ts.isBinaryExpression(node) &&
+        (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+          node.operatorToken.kind === ts.SyntaxKind.BarBarToken))
+    ) {
+      ts.forEachChild(node, (child) => visit(child, true))
+      return
+    }
+
     if (ts.isCallExpression(node)) {
       const isGroupCall =
         (ts.isPropertyAccessExpression(node.expression) &&
@@ -323,7 +340,7 @@ export function extractActiveTestsFromSource(
           node.expression.expression.name.text === 'group')
 
       if (isGroupCall) {
-        const groupDisabled = inDisabledGroup || hasDisabledChain(node)
+        const groupDisabled = inDisabledOrConditional || hasDisabledChain(node)
         ts.forEachChild(node, (child) => visit(child, groupDisabled))
         return
       }
@@ -337,7 +354,7 @@ export function extractActiveTestsFromSource(
         node.expression.name.text !== 'macro'
 
       if (
-        !inDisabledGroup &&
+        !inDisabledOrConditional &&
         (isDirectTestCall || isTestMethodCall) &&
         !hasDisabledChain(node) &&
         node.arguments.length >= 2
@@ -357,7 +374,7 @@ export function extractActiveTestsFromSource(
       }
     }
 
-    ts.forEachChild(node, (child) => visit(child, inDisabledGroup))
+    ts.forEachChild(node, (child) => visit(child, inDisabledOrConditional))
   }
 
   visit(sourceFile, false)
