@@ -10,7 +10,7 @@ Les lots se font dans l'ordre. `scripts/check_criteria.ts` lit ces tableaux : ga
 - Une table est créée avec toutes ses colonnes par le premier lot qui l'utilise.
 
 ## Avant de commencer
-- [ ] Specs relues par l'utilisateur
+- [x] Specs relues par l'utilisateur
 - [x] Maquettes validées dans `docs/mockups/`
 
 ## Jalon 1 — Socle
