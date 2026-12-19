@@ -38,46 +38,46 @@ test.group('Instance health', () => {
       import { Ignitor } from '@adonisjs/core'
 
       const ignitor = new Ignitor(new URL('./', import.meta.url))
-      const app = ignitor.createApp('web')
+      const app = ignitor.createApp('test')
       await app.init()
       await app.boot()
-      await app.start(async () => {
-        const router = await app.container.make('router')
-        const server = await app.container.make('server')
+      await app.start(() => {})
 
-        let handlerExecuted = false
-        router.get('/__test_default_security_get', ({ response }) => response.ok({ ok: true }))
-        router.post('/__test_default_security_post', ({ response }) => {
-          handlerExecuted = true
-          return response.ok({ ok: true })
-        })
+      const router = await app.container.make('router')
+      const server = await app.container.make('server')
 
-        await server.boot()
-        const httpServer = createServer(server.handle.bind(server))
-        await new Promise((resolve) => httpServer.listen(0, '127.0.0.1', resolve))
-        const { port } = httpServer.address()
-        const baseUrl = \`http://127.0.0.1:\${port}\`
-
-        const healthRes = await fetch(\`\${baseUrl}/health/live\`)
-        const getRes = await fetch(\`\${baseUrl}/__test_default_security_get\`)
-        const postRes = await fetch(\`\${baseUrl}/__test_default_security_post\`, {
-          method: 'POST',
-          redirect: 'manual',
-        })
-
-        console.log(JSON.stringify({
-          healthStatus: healthRes.status,
-          healthSetCookie: healthRes.headers.get('set-cookie'),
-          getStatus: getRes.status,
-          getXFrame: getRes.headers.get('x-frame-options'),
-          getXContentType: getRes.headers.get('x-content-type-options'),
-          getSetCookie: getRes.headers.get('set-cookie'),
-          postStatus: postRes.status,
-          postHandlerExecuted: handlerExecuted,
-        }))
-
-        await new Promise((resolve) => httpServer.close(() => resolve()))
+      let handlerExecuted = false
+      router.get('/__test_default_security_get', ({ response }) => response.ok({ ok: true }))
+      router.post('/__test_default_security_post', ({ response }) => {
+        handlerExecuted = true
+        return response.ok({ ok: true })
       })
+
+      await server.boot()
+      const httpServer = createServer(server.handle.bind(server))
+      await new Promise((resolve) => httpServer.listen(0, '127.0.0.1', resolve))
+      const { port } = httpServer.address()
+      const baseUrl = \`http://127.0.0.1:\${port}\`
+
+      const healthRes = await fetch(\`\${baseUrl}/health/live\`)
+      const getRes = await fetch(\`\${baseUrl}/__test_default_security_get\`)
+      const postRes = await fetch(\`\${baseUrl}/__test_default_security_post\`, {
+        method: 'POST',
+        redirect: 'manual',
+      })
+
+      console.log(JSON.stringify({
+        healthStatus: healthRes.status,
+        healthSetCookie: healthRes.headers.get('set-cookie'),
+        getStatus: getRes.status,
+        getXFrame: getRes.headers.get('x-frame-options'),
+        getXContentType: getRes.headers.get('x-content-type-options'),
+        getSetCookie: getRes.headers.get('set-cookie'),
+        postStatus: postRes.status,
+        postHandlerExecuted: handlerExecuted,
+      }))
+
+      await new Promise((resolve) => httpServer.close(() => resolve()))
       await app.terminate()
     `
 
