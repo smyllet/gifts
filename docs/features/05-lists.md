@@ -1,0 +1,69 @@
+# 05 — Listes et visibilité
+
+## Objectif
+Créer une Liste, choisir qui la voit, et trouver facilement celles des autres.
+
+## User stories
+- Je crée « Noël » pour la famille et « Mes 30 ans » pour mes amis.
+- Je prépare une Liste tranquillement avant de la montrer.
+- J'ouvre l'application et je vois tout de suite les listes de ma famille.
+
+## Règles métier
+### Une Liste
+- Un nom (1 à 80 caractères) et une date d'occasion facultative.
+- Elle appartient à une Personne, et ne change jamais de Destinataire.
+- Le Destinataire et ses Managers peuvent la modifier, la partager, l'archiver ([14](14-after-occasion.md)) et la supprimer.
+- À la création, tous les Groupes du Destinataire sont cochés. On peut en décocher. Sans aucun Groupe, c'est un **Brouillon**, présenté comme tel (« Toi seule la vois », et ses Managers s'il y en a).
+- Seuls les Groupes du **Destinataire** peuvent être choisis, jamais ceux du Manager qui agit.
+- **Supprimer** demande une confirmation au texte fixe : « La liste et ses souhaits seront supprimés. Si quelqu'un avait réservé un souhait, il sera prévenu. »
+
+### Visibilité
+Une Personne P voit une Liste dans l'un de ces cas :
+1. P est le Destinataire, ou un Manager du Destinataire, quel que soit l'état de la Liste ;
+2. la Liste n'est pas archivée et est partagée avec un Groupe auquel appartiennent P **et** le Destinataire.
+
+Un Compte voit les Listes de sa Personne, et celles que voient **directement** les Personnes qu'il gère (cas 1 sans passer par leurs propres Managers, et cas 2).
+
+Une Liste que l'on n'a pas le droit de voir répond **404**, comme une Liste qui n'existe pas. Une action interdite sur une Liste visible (la modifier sans être Destinataire ni Manager) répond 403.
+
+Ce que chacun voit des Réservations est dans [secrecy.md](../secrecy.md#qui-voit-quoi).
+
+### Accueil
+- Par Groupe : chaque Personne et ses Listes partagées avec ce Groupe, la prochaine occasion en premier, puis celles sans date, par nom.
+- Les Groupes des Personnes gérées qui ne sont pas les miens suivent, sous l'intitulé « Groupes de Papy ».
+- Une Liste partagée avec deux de mes Groupes apparaît dans les deux. C'est la même.
+- Moi-même, je n'apparais pas dans les Groupes : mes Listes sont dans « Mes listes ».
+- Une Personne sans Liste est montrée avec « Pas encore de liste ».
+- Le nombre de Souhaits peut être montré. Aucun compteur de Réservations : « 3 déjà pris » n'apparaît nulle part, pour personne.
+
+### Vue neutre
+Un Manager du Destinataire, ou tout membre qui voit la Liste, peut choisir « Vue neutre » dans `⋯` : la Liste apparaît sans aucun secret, pour être parcourue avec un enfant. Elle est calculée par le serveur (`?view=neutral`), reste neutre en passant d'un Souhait à l'autre, et ne propose aucune action de réservation. « Quitter la vue neutre » demande une confirmation, pour éviter un geste accidentel de l'enfant.
+
+## Données
+`lists`, `list_groups`.
+
+## Routes et pages
+| Méthode | Route | Action | Page |
+|---|---|---|---|
+| GET | `/` | `home.index` | `home` |
+| GET | `/my-lists` | `my_lists.index` | `lists/mine` |
+| POST | `/lists` | `lists.store` | — |
+| GET | `/lists/:id` | `lists.show` | `lists/show` |
+| PUT | `/lists/:id` | `lists.update` | — |
+| DELETE | `/lists/:id` | `lists.destroy` | — |
+
+`lists.update` enregistre ensemble le nom, la date et les Groupes.
+
+## Critères d'acceptation
+- **LST-1** À la création, les Groupes du Destinataire sont proposés tous cochés ; n'en garder aucun crée un Brouillon.
+- **LST-2** Un Brouillon répond 404 à un membre du même Groupe et à un Admin, et s'ouvre pour le Destinataire et ses Managers.
+- **LST-3** Une Liste partagée avec un Groupe s'ouvre pour ses membres et répond 404 aux autres Comptes, Admin compris.
+- **LST-4** Partager avec un Groupe dont le Destinataire ne fait pas partie est refusé, même si le Manager qui agit en fait partie.
+- **LST-5** Quand le Destinataire ou le lecteur sort du Groupe, la Liste n'est plus visible par ce chemin, à la requête suivante.
+- **LST-6** Le Manager de P voit les Listes partagées avec les Groupes de P.
+- **LST-7** Un membre qui tente de modifier ou de supprimer la Liste d'un autre reçoit 403, et 404 s'il ne la voit pas.
+- **LST-8** L'accueil montre les Personnes par Groupe, les prochaines occasions d'abord, sans compteur de Réservations, et sans mes propres Listes.
+- **LST-9** La Vue neutre d'une Liste et de ses Souhaits ne contient aucun secret et n'offre aucune action de réservation.
+- **LST-10** Supprimer une Liste supprime Souhaits, Surprises et lien de partage ; le texte de confirmation est toujours le même.
+- **LST-11** (e2e) Léa crée une Liste partagée avec Famille ; Paul, de Famille, la voit sur son accueil ; Zoé, d'un autre Groupe, ne la voit pas.
+- **LST-12** Une Personne qui obtient un Compte retrouve dans « Mes listes » celles que ses Managers avaient créées pour elle.

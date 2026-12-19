@@ -1,0 +1,70 @@
+# 07 — Réservations
+
+## Objectif
+Dire « je l'offre », pour que personne d'autre ne l'achète, sans que le Destinataire le sache.
+
+**Lire [secrecy.md](../secrecy.md) avant cette spec.**
+
+## User stories
+- Je réserve le livre de Léa, et ma sœur voit que je m'en occupe.
+- Je l'ai acheté : je le note.
+- Je change d'avis : je le libère.
+
+## Règles métier
+### Réserver
+- « Je l'offre » sur un Souhait libre. Il passe à **Réservé par** la Personne.
+- Si l'Acteur gère des Personnes, il choisit au nom de qui : « Moi » ou l'une d'elles. Ne sont proposées que les Personnes qui voient elles-mêmes la Liste, sans le Destinataire. S'il n'y a qu'un choix possible, il n'est pas demandé, mais il est écrit sur le bouton (« Papy l'offre »).
+- Si le Souhait a des Variantes, il faut en choisir une. La préférée est signalée, pas choisie d'avance. La Réservation porte sur le Souhait **entier**.
+- La description actuelle est copiée dans la Réservation ([09](09-my-gifts.md)).
+- Deux demandes en même temps : la première gagne, la seconde lit « Papy vient de le réserver ».
+- Impossible sur un Souhait reçu ou une Liste archivée.
+
+### Réservé, puis acheté
+- « Je l'ai acheté » fait passer à **Acheté**. On peut revenir à Réservé.
+- Les autres voient l'état et le nom. Ils voient aussi la Variante choisie.
+- On peut changer la Variante tant que le Souhait existe.
+
+### Libérer
+- « Je ne l'offre plus », après confirmation, depuis Réservé ou Acheté. Le Souhait redevient libre. Personne n'est prévenu.
+- Peuvent changer l'état ou libérer : la Personne qui offre et ses Managers.
+- **Un Admin** peut libérer la Réservation d'un autre sur une Liste **qu'il voit par les règles ordinaires**, sauf s'il en est le Destinataire. La Personne concernée est prévenue ([13](13-notifications.md)).
+
+### Interdictions
+- Nul ne réserve sur sa propre Liste, même par un Manager, et nul ne réserve pour un autre sur **sa** propre Liste ([qui peut réserver](../secrecy.md#qui-peut-réserver-ou-proposer-une-surprise)). Réponse : 404.
+- Ce contrôle passe avant « déjà réservé », « reçu » et « archivée ».
+
+### Perte d'accès
+- Quand la Personne qui offre ne voit plus la Liste (sortie d'un Groupe, partage retiré, Liste archivée), sa Réservation reste. Elle la retrouve dans « Mes cadeaux », peut la marquer achetée ou la libérer, mais ne voit plus les changements de la Liste.
+- Les autres voient toujours « Réservé par Paul ».
+
+### Affichage
+- États : [ui.md](../ui.md#états-dun-souhait-pour-les-autres).
+- Bandeau en haut de la Liste d'un autre : « Léa ne voit pas ces informations ». Pour une Personne sans Compte : « Léo ne doit pas voir cet écran », avec le raccourci « Vue neutre ».
+
+## Données
+`reservations`, lue et écrite par `SecrecyService` seulement.
+
+## Routes et pages
+| Méthode | Route | Action | Page |
+|---|---|---|---|
+| POST | `/wishes/:id/reservation` | `wish_reservations.store` | — |
+| PUT | `/reservations/:id` | `reservations.update` | — |
+| DELETE | `/reservations/:id` | `reservations.destroy` | — |
+
+## Critères d'acceptation
+- **RSV-1** Réserver un Souhait libre affiche aux autres membres le nom et « Réservé », puis « Acheté » après le changement d'état ; on peut revenir en arrière.
+- **RSV-2** Le Destinataire ne peut pas réserver sur sa Liste : 404, identique que le Souhait soit libre, réservé ou reçu.
+- **RSV-3** Marie, Manager de Papy, ne peut pas réserver pour Papy sur sa propre Liste à elle (404). Elle ne peut pas réserver pour Papy sur une Liste de Papy.
+- **RSV-4** Marie réserve pour Papy sur la Liste de Mamie : les autres voient « Réservé par Papy ». C'est refusé si Papy ne voit pas cette Liste.
+- **RSV-5** Deux Réservations simultanées du même Souhait : une seule existe, l'autre reçoit un message qui nomme la Personne.
+- **RSV-6** Avec des Variantes, n'en choisir aucune ou choisir celle d'un autre Souhait est refusé ; la Variante choisie est visible des autres.
+- **RSV-7** Seuls la Personne qui offre, ses Managers et un Admin qui voit la Liste peuvent libérer ; seuls les deux premiers changent l'état. Les autres membres reçoivent 403, le Destinataire 404.
+- **RSV-8** Un Admin qui ne voit pas la Liste, ou qui en est le Destinataire, reçoit 404.
+- **RSV-9** La Réservation survit à la sortie du Groupe de celui qui offre ; il peut encore la libérer.
+- **RSV-10** Réserver un Souhait reçu ou sur une Liste archivée est refusé aux membres.
+- **RSV-11** Réserver, acheter ou libérer ne modifie aucune ligne de `lists`, `wishes` ni `wish_variants`.
+- **RSV-12** Marie, Manager de Léo, voit les Réservations sur la Liste de Léo, et n'en voit aucune sur les siennes.
+- **RSV-13** (e2e) Paul réserve un Souhait de Léa ; Sophie voit « Réservé par Paul » ; Léa, dans un troisième navigateur, ne voit aucune différence.
+- **RSV-14** (e2e) Marie, qui gère Papy, choisit au nom de qui elle réserve.
+
+Les critères **SEC** de [secrecy.md](../secrecy.md#critères-dacceptation) font partie de cette feature.

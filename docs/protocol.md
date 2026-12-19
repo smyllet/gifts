@@ -1,0 +1,113 @@
+# Protocole de développement autonome
+
+Un agent développe la v1 sans surveillance entre deux jalons. Ce protocole remplace le regard humain par des contrôles qui ne dépendent pas de l'avis de celui qui a écrit le code.
+
+Ce dépôt ne nomme aucun modèle : leur répartition est donnée au lancement.
+
+## Rôles
+| Rôle | Fait | Ne fait pas |
+|---|---|---|
+| **Pilote** | Choisit le lot, rédige les missions, lance les autres agents un par un, exécute les portes, fusionne, tient la [feuille de route](roadmap.md) | N'écrit pas le code de l'application, ne lit pas les diffs |
+| **Auteur** | Écrit code, tests et docs d'un lot dans son worktree, ouvre la PR | Ne relit pas son propre lot, ne fusionne pas |
+| **Relecteur** | Lit le lot sans contexte préalable, cherche ce qui est faux | Ne corrige pas |
+| **Attaquant** | Essaie de casser le secret ou la sécurité ([ci-dessous](#attaque)) | Ne corrige pas |
+| **Vérificateur visuel** | Compare les écrans réels aux maquettes | Ne juge pas le code |
+| **Correcteur** | Applique les constats retenus | N'en ajoute pas |
+
+- **Le relecteur vient d'un autre fournisseur que l'auteur.** Deux modèles de la même famille partagent leurs angles morts.
+- **Un seul niveau** : seul le pilote lance des agents. Un lot trop gros est découpé dans la feuille de route, pas délégué par son auteur.
+- **Un lot à la fois.** Les lots se suivent et touchent les mêmes fichiers.
+- Chaque compte rendu au pilote tient en **15 lignes** : ce qui est fait, le lien de la PR, le SHA, les constats par gravité, ce qui bloque. Le détail est dans la PR.
+
+## Déroulement d'un lot
+1. **Préparer.** Partir de `main` à jour et verte. Le lot est le premier « à faire » dont les dépendances sont faites. Sa PR le passe directement à « fait » : c'est la PR ouverte qui montre qu'il est en cours.
+2. **Écrire.** Mission de l'auteur : le numéro du lot, ses critères, les docs à lire. Il commence par les tests des critères, les voit échouer, puis écrit le code. Commits courts, branche `lot/LNN-nom`.
+3. **Se relire.** L'auteur exécute `pnpm check` et parcourt la [définition du fini](../AGENTS.md#définition-du-fini), puis ouvre la PR.
+4. **CI verte**, avant toute relecture : on ne fait pas relire ce qui ne marche pas.
+5. **Relire.** Un relecteur neuf, puis un attaquant et un vérificateur visuel selon la colonne « Contrôles » du lot.
+6. **Trier.** Le pilote classe chaque constat : retenu, ou écarté avec une raison écrite dans la PR. Un constat **bloquant** n'est écarté qu'avec l'accord d'un second relecteur.
+7. **Corriger**, puis faire vérifier les corrections par un agent neuf d'un autre fournisseur que le correcteur. Il reçoit les constats, les réponses et le nouveau SHA.
+8. **Portes** : `pnpm gates --pr N`. Si tout est vert, fusion en un seul commit (*squash*), puis suppression de la branche et du worktree.
+9. **Après la fusion**, vérifier que la CI de `main` est verte. Sinon, la réparer passe avant tout autre lot. Compléter le bilan du lot par une PR de suivi.
+
+**PR de suivi** : elle ne touche que `docs/roadmap.md` (bilan, questions, constats reportés, lot en attente). Seule la porte 1 s'y applique, et `pnpm gates` refuse ce régime si un autre fichier change ou si un critère change de lot.
+
+**Après trois allers-retours** de correction sans résultat, le lot est mis « en attente » et le problème est décrit pour l'utilisateur : insister produit du code de contournement.
+
+## Portes de fusion
+`pnpm gates --pr N` les vérifie toutes sur le **dernier SHA** de la PR et affiche une ligne par porte. Aucune ne s'ignore, ne se contourne ni ne s'assouplit, même pour un lot urgent ou trivial.
+
+1. **CI verte** : lint, typecheck, fichiers générés, tests, parcours navigateur, image Docker. Branche à jour avec `main`.
+2. **Critères** : chaque critère du lot et des lots déjà faits a un test actif qui porte son identifiant, du bon type pour les (e2e).
+3. **Suite anti-spoil** verte et registre des routes complet ([secrecy.md](secrecy.md#suite-anti-spoil)).
+4. **Relecture** : un avis « Bloquants : 0 » de chaque contrôle demandé par le lot, sur le dernier SHA. Un commit de plus périme les avis.
+5. **Rien d'affaibli** : aucun test supprimé, ignoré (`skip`, `todo`) ou isolé (`only`), aucun critère retiré, aucune règle de lint désactivée sans une ligne **« Assouplissement : … »** dans la PR, recopiée par le relecteur dans son avis. Le script compare les deux textes.
+
+Les portes elles-mêmes (`scripts/gates.ts`, `scripts/check_criteria.ts`, workflows, liste des valeurs neutralisées de la suite anti-spoil) une fois créés par L01 et L02, ne changent que dans une PR séparée, relue comme un lot sensible. L'attaquant de L01 et de L02 essaie de faire passer les portes à une PR qui ne le mérite pas.
+
+Si un outil nécessaire à une porte n'est pas disponible (quota épuisé, service en panne), **on attend**. On peut remplacer un agent par un autre si l'auteur et le relecteur restent de fournisseurs différents. On ne saute jamais une porte.
+
+### Format d'un avis
+Commentaire de la PR, première ligne lue par le script :
+
+```
+Avis : relecture | attaque | visuel
+SHA : <sha complet>
+Auteur du lot : <fournisseur>   Auteur de l'avis : <fournisseur>
+Bloquants : 0   À corriger : 2   Suggestions : 1
+Assouplissements acceptés : aucun
+```
+
+Puis un constat par ligne : gravité, `fichier:ligne`, scénario concret qui échoue. Un relecteur qui n'a rien trouvé dit **ce qu'il a vérifié**.
+
+Un « À corriger » est corrigé dans la PR ou noté dans la feuille de route avec le lot qui le traitera. Une « Suggestion » peut être écartée sans suite.
+
+## Contrôles d'un lot
+| Niveau | Contrôles |
+|---|---|
+| **Ordinaire** | Relecture. Visuel si un écran change |
+| **Surveillé** | Comme ordinaire, plus une attaque |
+| **Sensible** | Auteur et relecteur les plus solides disponibles, plus une attaque par un troisième agent. Visuel si un écran change |
+
+### Attaque
+L'attaquant reçoit [secrecy.md](secrecy.md), la spec et la branche. Il ne commente pas le style : il **essaie** d'apprendre un secret, d'agir sans en avoir le droit ou d'atteindre le réseau privé. Il exécute l'application avec les données de démo, écrit des requêtes et des tests, et cherche d'abord les chemins que la suite anti-spoil ne parcourt pas. Une fuite trouvée devient un test avant d'être corrigée. Son avis liste les essais faits, réussis ou non.
+
+### Visuel
+Captures au format téléphone, plus ordinateur pour l'accueil et une Liste, avec les données de démo. Comparées aux [maquettes](mockups/) et à [ui.md](ui.md) : composition, textes coupés, noms longs, page vide, texte à 200 %.
+
+## Question imprévue
+| Situation | Que faire |
+|---|---|
+| Réversible : mot, disposition, détail non précisé | Choisir le plus simple, l'écrire au [journal](decisions.md), continuer |
+| Deux docs se contredisent | [secrecy.md](secrecy.md) l'emporte, puis la spec de feature, puis les autres. Corriger la doc fautive dans la PR |
+| Touche au **secret**, à la **sécurité**, à une **perte de données** ou au **périmètre** | Ne pas décider. Lot « en attente », question écrite dans la feuille de route, continuer avec un lot qui n'en dépend pas |
+| Plus aucun lot possible | S'arrêter et prévenir l'utilisateur |
+
+Une question en attente donne le contexte, les possibilités, une recommandation, et ce qu'elle bloque.
+
+## Jalons
+À la fin de chaque jalon, le pilote **s'arrête**. Aucun lot du jalon suivant ne commence sans l'accord de l'utilisateur. Il lui remet, en une page :
+- ce qui marche, et un parcours d'essai de 10 minutes, étape par étape, avec les Comptes de démo ;
+- les décisions du journal depuis le jalon précédent ;
+- les questions en attente et les constats reportés ;
+- les vérifications manuelles prévues par les specs.
+
+Les essais sur un vrai téléphone demandent une adresse **HTTPS** d'essai, préparée par l'utilisateur : les passkeys ne fonctionnent pas sur une simple adresse IP.
+
+Les retours de l'utilisateur deviennent des lots ou des corrections de specs avant de reprendre. Le jalon suivant démarre avec un **pilote neuf**, qui ne connaît que le dépôt.
+
+### Premier lot
+Le lot L01 met aussi le protocole à l'essai. À sa fin, le pilote note dans la feuille de route le nombre d'allers-retours et de constats bloquants. Si l'auteur accumule les bloquants, la répartition des modèles est revue avant L02.
+
+## Reprendre après une interruption
+L'état est dans le dépôt, jamais dans la mémoire d'un agent. Un pilote qui démarre lit `AGENTS.md`, ce protocole et la feuille de route, puis regarde les PR ouvertes et la CI de `main`. Un worktree sans PR est examiné avant d'être supprimé : on ne jette pas de travail non poussé.
+
+Le pilote n'attend pas en interrogeant un agent en boucle : il est prévenu à la fin.
+
+## Interdits
+- Déployer, poser un tag, publier une image, se connecter au serveur.
+- Utiliser des données ou des noms réels. Les données de démo sont inventées.
+- Écrire un secret dans le dépôt, un journal, une PR ou une mission.
+- Envoyer sur `main` sans PR, forcer l'historique de `main`, changer la visibilité du dépôt.
+- Ajouter une fonction [hors périmètre](vision.md#hors-périmètre-de-la-v1).
+- Ajouter une dépendance sans dire dans la PR ce qu'elle apporte que la stack n'a pas.

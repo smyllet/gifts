@@ -1,0 +1,144 @@
+# Architecture
+
+Les conventions viennent d'AquaTracking. Ce document se suffit à lui-même : un agent n'a pas besoin d'accéder à cet autre dépôt.
+
+## Stack
+| Couche | Choix | Notes |
+|---|---|---|
+| Runtime | Node.js 26, pnpm | Versions dans `.node-version` et `packageManager` |
+| Framework | AdonisJS 7, starter kit Inertia + Vue | [ADR 0001](adr/0001-monolithe-adonis-inertia-sqlite.md) |
+| Rendu | Inertia 3, Vue 3, SSR activé | |
+| Interface | Tailwind 4, shadcn-vue, icônes Lucide | Composants copiés dans `inertia/components/ui/` |
+| Ordre par glisser | `vue-draggable-plus` | Toujours doublé de boutons « monter » et « descendre » |
+| Base | SQLite via Lucid, client `better-sqlite3` | Version que Lucid teste (12.x), pas la dernière majeure |
+| Passkeys | `@simplewebauthn/server` et `@simplewebauthn/browser` | Aucun paquet Adonis officiel |
+| Images | `@adonisjs/drive` (disque local), `sharp` | |
+| Push | `web-push` (VAPID) | |
+| Lecture d'une page web | `cheerio` | [11](features/11-link-preview.md) |
+| Tests serveur | Japa, client API, assertions Inertia | |
+| Tests navigateur | Playwright, via `@japa/browser-client` | Passkeys par authentificateur virtuel (CDP, Chromium) |
+
+Versions exactes fixées à la création du projet et suivies par `pnpm-lock.yaml`.
+
+## Besoin → brique
+On n'écrit pas ce que le framework fournit. Consulter ce tableau avant d'ajouter une abstraction.
+
+| Besoin | Brique | Notes |
+|---|---|---|
+| Session | `@adonisjs/auth`, guard session sur `Account` | Pas de « se souvenir de moi » : la session est longue |
+| Stockage des sessions | `@adonisjs/session`, store `database` | Permet de lister et de révoquer. Chaque session est étiquetée avec l'identifiant du Compte (`tag`, `tagged`). Store et étiquettes présents dans le paquet depuis la 8.4 : rien à écrire |
+| Validation | VineJS, un validator par action | Messages en français |
+| Autorisations | Policies Bouncer | 404 pour ce que l'Acteur n'a pas le droit de voir, 403 pour une action refusée sur ce qu'il voit |
+| Réservations et Surprises | `SecrecyService` seulement | [secrecy.md](secrecy.md#garantie-dans-le-code) |
+| Données vers les pages | Transformers | Jamais de modèle sérialisé brut |
+| URLs | `urlFor`, routes nommées | Jamais d'URL en dur |
+| Limitation de débit | `@adonisjs/limiter`, store `database` | Store `memory` en tests |
+| Liens à usage unique | Jeton aléatoire, haché en base | `OneTimeLinkService` |
+| Textes | `@adonisjs/i18n`, `resources/lang/fr/` | Français seul, mais aucun texte en dur |
+| Protection des formulaires | `@adonisjs/shield` | CSRF, CSP avec nonce, HSTS |
+| Santé | `/health/live` | Répond 200, sans détail |
+| PWA | Service worker écrit à la main | [12](features/12-pwa.md) |
+
+## Organisation du code
+Structure standard d'Adonis, fichiers créés avec `node ace make:*`.
+
+```
+app/
+  controllers/       # un par ressource
+  models/            # sauf Reservation et Surprise
+  secrecy/           # reservation.ts, surprise.ts, secrecy_service.ts, viewer.ts
+  services/          # opérations métier, sans HttpContext
+  policies/
+  transformers/
+  validators/
+  middleware/
+  exceptions/        # une classe par erreur métier, code E_…
+commands/            # admin:invite, admin:recover, db:backup, maintenance:run
+inertia/
+  pages/  layouts/  components/ui/  components/  composables/
+database/migrations/  database/factories/  database/seeders/demo_seeder.ts
+resources/lang/fr/
+tests/
+  functional/<feature>/   # un dossier par spec
+  secrecy/                # suite anti-spoil
+  browser/                # parcours e2e
+  helpers/
+scripts/             # dev_environment.ts, check_criteria.ts, gates.ts
+```
+
+### Règles
+- **Contrôleurs fins** : valider, autoriser, appeler un service, transformer, répondre.
+- **Services** : toute règle métier. Ils reçoivent des données validées et l'Acteur, jamais le `HttpContext`. Pas de couche *repository*.
+- **Un nom par concept** : celui du [glossaire](../GLOSSARY.md), traduit une fois pour toutes dans la [table des noms](data-model.md#noms-dans-le-code).
+- **Erreurs métier** : exceptions nommées, traduites, affichées par une notification.
+- **Dates** : UTC en base et dans le code. Affichage dans le fuseau de l'instance (`APP_TIMEZONE`, `Europe/Paris` par défaut). Une date d'occasion est un jour sans heure.
+- **Pas de code mort** : ni dépendance, ni colonne, ni fichier sans usage.
+- **Code, commits et noms de tests en anglais** ; docs et interface en français.
+
+## SQLite
+- À l'ouverture de chaque connexion : `foreign_keys = ON`, `journal_mode = WAL`, `busy_timeout = 5000`, `synchronous = NORMAL`. Un test vérifie que les clés étrangères sont bien actives.
+- **Une seule connexion** (pool de 1). Dans une transaction, toutes les requêtes doivent recevoir le client de la transaction : une requête lancée en dehors attendrait la connexion occupée, et la requête HTTP se bloquerait.
+- Aucun appel réseau, traitement d'image ni envoi de push dans une transaction.
+- Les conflits (deux personnes réservent en même temps) sont tranchés par une contrainte unique, pas par une lecture préalable. L'erreur de contrainte est traduite en erreur métier.
+- Identifiants : UUID v7 en texte.
+- Une migration fusionnée ne se modifie plus. Une migration qui recrée une table vérifie l'intégrité des clés étrangères à la fin. Chaque migration a un `down`.
+- Le fichier est sur un disque local, jamais sur un partage réseau.
+
+## Sessions et sécurité
+- Cookie `HttpOnly`, `Secure` en production, `SameSite=Lax`. Session de **180 jours**, prolongée à chaque usage.
+- Toute réponse d'une page non publique : `Cache-Control: private, no-store`.
+- `robots.txt` interdit tout, et chaque page porte `X-Robots-Tag: noindex, nofollow`.
+- Liens externes : `rel="noopener noreferrer"`, et `Referrer-Policy: same-origin`.
+- CSP : ressources de la même origine seulement. Les images distantes sont copiées sur le serveur, jamais affichées depuis leur site.
+- Historique Inertia chiffré partout, vidé à la déconnexion.
+- Limites de débit, par adresse IP : connexion et liens à usage unique, 20 essais par 10 minutes ; lien de partage, 60 pages par minute (ses images ne comptent pas). Pré-remplissage : 30 par heure et par Compte.
+- `TRUSTED_PROXIES` indique les proxys dont on croit l'en-tête `X-Forwarded-For`.
+
+## Images
+- Formats acceptés : JPEG, PNG, WebP. 15 Mo au plus par fichier.
+- `sharp` les redresse, retire leurs métadonnées (dont la position GPS) et produit deux WebP : 1200 px et 400 px de côté au plus. L'original n'est pas gardé. Le nombre de pixels décodés est limité.
+- Une image ne change jamais : en choisir une autre crée un nouvel identifiant.
+- Elle est servie par un contrôleur qui vérifie les droits ([06](features/06-wishes.md#images)).
+- Seules les routes qui attendent un fichier lisent le multipart. Les fichiers temporaires sont supprimés à la fin de la requête, quelle que soit l'issue.
+
+## Entretien
+`node ace maintenance:run` supprime les liens à usage unique expirés, les sessions expirées, les notifications lues de plus de 90 jours et les images que plus rien ne référence depuis 24 heures (`unreferenced_at`, ou date d'envoi si elle n'a jamais été rattachée). Chaque lot y ajoute le nettoyage de ses propres tables. La commande est sans risque si on la relance. Le conteneur l'exécute au démarrage, puis le serveur l'exécute chaque jour.
+
+## Environnement
+| Variable | Obligatoire | Rôle |
+|---|---|---|
+| `APP_KEY` | oui | Chiffrement et signatures |
+| `APP_URL` | oui | Adresse publique, en `https` obligatoirement en production. Son nom d'hôte est l'identifiant des passkeys ([ADR 0003](adr/0003-passkeys-sans-mot-de-passe-ni-email.md)) |
+| `APP_NAME` | non | Nom affiché (`Gifts`) |
+| `APP_TIMEZONE` | non | Fuseau d'affichage (`Europe/Paris`) |
+| `STORAGE_PATH` | non | Dossier de la base, des images et des sauvegardes (`storage/`) |
+| `TRUSTED_PROXIES` | derrière un proxy | Adresses des proxys de confiance |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | pour le push | Sans elles, le push est désactivé et l'interface n'en parle pas |
+| `PORT`, `HOST`, `LOG_LEVEL` | non | Valeurs par défaut |
+
+## Développement
+- Aucun service externe, pas de Docker : SQLite est un fichier de chaque checkout, donc plusieurs worktrees ne se gênent pas.
+- `pnpm dev:setup` crée `.env`, migre et charge les données de démo. Relançable sans risque.
+- **Données de démo** : des Personnes **inventées** seulement, qui couvrent chaque cas des specs (enfant sans Compte, Papy à deux Managers, Personne à un seul Manager, deux Groupes qui se recoupent, Réservations, Surprises, Souhait modifié après Réservation, Liste archivée).
+- `pnpm dev:login <prénom>` affiche un lien à usage unique qui ouvre une session de ce Compte de démo. Il n'existe qu'en développement et en test : la route n'est pas enregistrée en production, et un test le vérifie.
+- Passkeys en local sur `http://localhost:3333` : `localhost` est accepté par les navigateurs sans HTTPS.
+
+## Tests
+- Chaque critère d'acceptation (dans `features/`, `secrecy.md` et `deployment.md`) a au moins un test dont le titre **commence** par son identifiant (`RSV-3 …`). Un critère marqué (e2e) est testé dans le navigateur, les autres par un test fonctionnel.
+- Les tests fonctionnels passent par HTTP, sur une vraie base SQLite, isolés par une transaction annulée. Un test de concurrence ou de migration vide la base à la place.
+- L'horloge est figée quand une date compte. Aucun test n'accède à Internet : les pages lues par le pré-remplissage viennent d'un serveur local de test.
+- Ce que la page **affiche** est vérifié sur le HTML rendu par le serveur, pas seulement sur les props.
+- Suite navigateur : Chromium, au format téléphone (390 × 844) pour tous les parcours, et au format ordinateur pour l'accueil et une Liste. Chaque parcours vérifie l'absence d'erreur dans la console et passe un contrôle d'accessibilité `axe` (aucun défaut sérieux).
+- Pas d'attente fixe (`sleep`) ni de nouvel essai automatique pour faire passer un test instable : on le corrige.
+
+## CI
+GitHub Actions, sur chaque PR et sur `main` :
+1. `lint` et `typecheck`, et les fichiers générés (`.adonisjs/`, `database/schema.ts`) sont à jour ;
+2. `test` : suites `functional` et `secrecy` ;
+3. `browser` : parcours e2e, captures d'écran jointes en cas d'échec ;
+4. `criteria` : `scripts/check_criteria.ts` ;
+5. `docker` : construction de l'image et démarrage réel (migrations, `/health/live`, page de connexion rendue par le serveur, fichiers `/assets/` servis).
+
+La publication de l'image est décrite dans [deployment.md](deployment.md#publication). Actions épinglées par SHA, permissions minimales.
+
+`main` ne peut pas être protégée (dépôt privé sur une offre GitHub gratuite) : ce sont le [protocole](protocol.md) et `pnpm gates` qui interdisent de fusionner une PR en échec.

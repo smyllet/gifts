@@ -1,0 +1,61 @@
+# Interface
+
+Les maquettes validées sont dans `docs/mockups/`. Elles font foi pour l'apparence, ce document pour les règles. Tant qu'elles ne sont pas validées, aucun lot d'interface ne commence.
+
+## Ton
+Chaleureux et sobre : fond clair et doux, grandes photos, coins arrondis, un seul accent. Les cadeaux servent toute l'année, donc ni sapin ni neige. Pas de thème sombre en v1.
+
+L'application **tutoie**, avec des phrases courtes et des mots courants. On n'écrit jamais « passkey » sans l'expliquer : « Tu te connectes avec ton visage, ton empreinte ou le code de ton téléphone ».
+
+## Lisible par tous
+- Texte courant de 18 px, jamais moins de 15 px. La page reste utilisable avec le texte agrandi à 200 %.
+- Zones tactiles d'au moins 48 × 48 px.
+- Contraste AA (WCAG 2.2). Une information n'est jamais donnée par la couleur seule.
+- Un bouton porte un texte. Une icône seule est réservée à `⋯`, à la cloche et à la fermeture, avec un libellé pour les lecteurs d'écran.
+- Tout ce qui se fait en glissant se fait aussi avec des boutons.
+- `prefers-reduced-motion` est respecté.
+
+## Ossature
+Conçue pour le téléphone d'abord.
+
+- **Barre du bas** sur téléphone, barre latérale sur ordinateur : **Accueil**, **Mes listes**, **Mes cadeaux**, **Moi**.
+- **En-tête** : titre, retour si nécessaire, cloche des notifications, et `⋯` pour les actions secondaires.
+- « Administration » se trouve dans **Moi**, pour les Admins seulement.
+- Pages sans session (connexion, invitation, récupération, lien d'appareil) : une colonne étroite, centrée, sans navigation.
+- Lien de partage : la Liste sans navigation, avec le nom de l'application en petit.
+
+## Pages
+| Page | Contenu |
+|---|---|
+| Accueil | Les gens de mes Groupes et leurs Listes, par Groupe ([05](features/05-lists.md#accueil)) |
+| Liste, vue d'un autre | Les Souhaits et leur état, puis les Surprises. Action principale d'un Souhait : « Je l'offre » |
+| Liste, vue du Destinataire | Les Souhaits sans aucun état. Action principale : « Ajouter un souhait » |
+| Souhait | Grande image, prix, lien, note, Variantes, action principale |
+| Mes listes | Mes Listes, puis celles des Personnes que je gère, puis les archivées |
+| Mes cadeaux | Ce que j'offre, par Destinataire ; un onglet par Personne gérée |
+| Moi | Mon nom, mes appareils, mes Managers, notifications, déconnexion |
+| Administration | Personnes, Groupes |
+
+Les deux vues d'une Liste se distinguent au premier regard : la vue d'un autre porte un bandeau « Léa ne voit pas ces informations ». La vue du Destinataire ne porte **aucun** bandeau équivalent : elle ne dit pas que quelque chose est caché.
+
+## États d'un Souhait, pour les autres
+| État | Affichage |
+|---|---|
+| Libre | Aucun badge, bouton « Je l'offre » |
+| Réservé | « Réservé par Papy » |
+| Acheté | « Acheté par Papy » |
+| Pris par moi | « Tu l'offres » et l'état, avec l'action suivante |
+| Reçu | « Reçu » |
+
+Un Souhait pris reste à sa place dans la Liste, atténué mais lisible.
+
+## Actions
+- Une seule action principale par écran. Les autres sont dans `⋯`.
+- Une action qui retire quelque chose demande une confirmation. Son texte ne dépend jamais d'un secret.
+- Après une action, une notification brève dit ce qui a été fait.
+- Formulaire court dans un panneau qui monte du bas sur téléphone, dans une fenêtre sur ordinateur. Une saisie n'est pas perdue en cas d'erreur réseau ou de validation.
+- Une page sans contenu dit quoi faire ensuite.
+- Pour agir au nom de quelqu'un, le nom est écrit dans l'action elle-même : « Papy l'offre », pas un mode global facile à oublier.
+
+## Composants
+shadcn-vue d'abord (`Button`, `Dialog`, `Drawer`, `DropdownMenu`, `AlertDialog`, `Field`, `Empty`, `Sonner`…), ajoutés avec `pnpm shadcn-vue add`. Un composant écrit à la main doit avoir une raison.

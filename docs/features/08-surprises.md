@@ -1,0 +1,39 @@
+# 08 — Surprises
+
+## Objectif
+Noter sur la Liste de quelqu'un une idée à laquelle il n'a pas pensé, visible de tous sauf de lui.
+
+**Lire [secrecy.md](../secrecy.md) avant cette spec.**
+
+## Règles métier
+- Toute Personne qui voit une Liste peut y proposer une Surprise, sauf le Destinataire. Mêmes conditions que pour réserver : ni le Bénéficiaire de l'action ni l'Acteur ne sont le Destinataire. Un Manager choisit au nom de qui il la propose.
+- Titre obligatoire ; note, lien, prix et image facultatifs, avec les limites d'un Souhait (lien en `https` seulement). Ni Variante, ni coup de cœur, ni ordre : les plus anciennes d'abord.
+- Les Surprises sont dans une section à part, après les Souhaits : « Surprises : Léa ne les voit pas ». Chacune indique qui l'a proposée.
+- Une Surprise se réserve comme un Souhait ([07](07-reservations.md)). Le formulaire propose « Je l'offre moi-même », décoché.
+- L'auteur et ses Managers peuvent la modifier et la retirer. Si quelqu'un d'autre l'a réservée, il est prévenu et garde une trace, comme pour un Souhait. Un Admin qui voit la Liste peut la retirer, sauf s'il en est le Destinataire.
+- Elle disparaît avec la Liste. Elle n'est jamais copiée ([14](14-after-occasion.md)) et n'apparaît jamais par un lien de partage.
+- Impossible d'en ajouter sur une Liste archivée.
+- Pour le Destinataire, l'adresse d'une Surprise répond 404, et rien n'indique que la fonction existe sur sa Liste.
+
+## Données
+`surprises`, lue et écrite par `SecrecyService` seulement.
+
+## Routes et pages
+| Méthode | Route | Action | Page |
+|---|---|---|---|
+| POST | `/lists/:id/surprises` | `surprises.store` | — |
+| GET | `/surprises/:id` | `surprises.show` | `surprises/show` |
+| PUT | `/surprises/:id` | `surprises.update` | — |
+| DELETE | `/surprises/:id` | `surprises.destroy` | — |
+| POST | `/surprises/:id/reservation` | `surprise_reservations.store` | — |
+
+## Critères d'acceptation
+- **SUR-1** Un membre propose une Surprise : les autres membres et les Managers du Destinataire la voient avec son auteur.
+- **SUR-2** Le Destinataire reçoit 404 sur chacune des routes de Surprise, la même que pour un identifiant inconnu.
+- **SUR-3** Marie, Manager de Papy, ne peut pas proposer de Surprise au nom de Papy sur sa propre Liste, et ne voit pas celle que Papy y a proposée avec son Compte.
+- **SUR-4** Réserver une Surprise suit les règles RSV-1, RSV-5 et RSV-7.
+- **SUR-5** « Je l'offre moi-même » crée la Surprise et sa Réservation ensemble, ou rien.
+- **SUR-6** Seuls l'auteur, ses Managers et un Admin qui voit la Liste peuvent la retirer ; seuls les deux premiers la modifient.
+- **SUR-7** L'image d'une Surprise répond 404 au Destinataire.
+- **SUR-8** Une Surprise n'apparaît jamais dans la page d'un lien de partage, quelle que soit la réponse de l'Invité.
+- **SUR-9** (e2e) Sophie propose une Surprise pour Léa, Paul la réserve, Léa ne voit rien.

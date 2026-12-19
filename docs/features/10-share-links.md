@@ -1,0 +1,60 @@
+# 10 — Liens de partage
+
+## Objectif
+Montrer une Liste à quelqu'un sans Compte, sans que le Destinataire se gâche la surprise s'il ouvre le lien.
+
+**Lire [secrecy.md](../secrecy.md) avant cette spec.**
+
+## User stories
+- J'envoie la liste de Léo à une amie qui n'a pas l'application.
+- Léa clique sur le lien de sa propre liste dans le groupe WhatsApp : elle ne voit rien de gênant.
+
+## Règles métier
+### Créer et révoquer
+- Seuls le Destinataire et ses Managers créent le lien, un par Liste. Il reste valable jusqu'à sa révocation ; on peut le recopier à tout moment. En créer un nouveau après révocation donne une autre adresse.
+- Un Brouillon peut avoir un lien. Une Liste archivée ou supprimée répond comme un lien révoqué.
+- Le Destinataire et ses Managers voient que le lien existe. Aucune statistique de visite.
+
+### Ce que voit un Invité
+- D'abord la **Vue neutre**, avec la question, toujours posée : « Cette liste est pour Léa. C'est toi ? »
+  - **« Oui, c'est moi »** : la Vue neutre reste, et la question disparaît.
+  - **« Non »** : les Souhaits pris portent « Déjà réservé ». Pas de nom, pas de différence entre réservé et acheté.
+- Les réponses ont le même poids à l'écran. Fermer la question équivaut à ne pas répondre.
+- La réponse est donnée au serveur, gardée dans la session de l'Invité **pour ce lien seulement**, et oubliée après **une heure** : la tablette familiale peut changer de mains. « Cacher les réservations » ramène tout de suite à la Vue neutre et vide l'historique de navigation.
+- L'Invité ne voit jamais : les Surprises, le nom de qui que ce soit d'autre que le Destinataire, les Groupes, ni qu'il existe d'autres Listes.
+- Il ne peut rien faire d'autre que lire. Le texte l'invite à prévenir la personne qui lui a envoyé le lien s'il veut offrir quelque chose.
+
+### Membre connecté
+Son identité est connue, on ne lui pose pas la question :
+- Destinataire, ou Compte qui voit déjà la Liste : envoyé vers la page normale de la Liste. Le Destinataire y trouve donc toujours sa propre vue ;
+- autre Compte : vue d'un Invité qui a répondu « Non ».
+
+### Aperçus et recherche
+L'aperçu dans une messagerie contient le nom de la Liste et celui du Destinataire, sans image ni nombre. La page n'est jamais indexée. `Referrer-Policy: no-referrer` : l'adresse du lien n'est pas transmise aux sites marchands.
+
+## Données
+`share_links`. La réponse de l'Invité n'est pas en base, hors de sa session.
+
+## Routes et pages
+| Méthode | Route | Action | Page |
+|---|---|---|---|
+| POST | `/lists/:id/share-link` | `share_links.store` | — |
+| DELETE | `/lists/:id/share-link` | `share_links.destroy` | — |
+| GET | `/p/:token` | `shared_lists.show` | `shared/show` |
+| POST | `/p/:token/answer` | `shared_lists.answer` | — |
+| GET | `/p/:token/images/:id/:size` | `shared_images.show` | — |
+
+Les Souhaits s'ouvrent dans la page elle-même, sans autre route.
+
+## Critères d'acceptation
+- **SHR-1** Seuls le Destinataire et ses Managers créent, voient et révoquent le lien ; un autre membre reçoit 403.
+- **SHR-2** Avant la réponse, la page ne contient aucun secret, ni dans le HTML ni dans les props.
+- **SHR-3** Après « Non », un Souhait réservé et un Souhait acheté portent tous deux « Déjà réservé », sans aucun nom dans la réponse.
+- **SHR-4** Après « Oui », la page reste identique à la Vue neutre.
+- **SHR-5** La réponse expire après une heure et ne vaut pas pour un autre lien.
+- **SHR-6** Le Destinataire connecté est envoyé vers sa propre vue ; un membre qui voit la Liste, vers la page normale ; un autre Compte voit « Déjà réservé » sans question.
+- **SHR-7** Un lien révoqué, inconnu, ou d'une Liste archivée donne la même page 404.
+- **SHR-8** Aucune route d'écriture n'est accessible à un Invité, hors la réponse à la question.
+- **SHR-9** Les images passent par le lien : seules celles des Souhaits de cette Liste répondent, et plus aucune après révocation.
+- **SHR-10** L'aperçu pour messagerie ne contient que les deux noms, et la page porte `no-referrer` et `noindex`.
+- **SHR-11** (e2e) Un Invité ouvre le lien, répond « Non », voit « Déjà réservé », choisit « Cacher les réservations », puis revient en arrière : rien n'est révélé.

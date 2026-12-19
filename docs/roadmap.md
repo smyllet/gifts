@@ -1,0 +1,54 @@
+# Feuille de route
+
+Les lots se font dans l'ordre. `scripts/check_criteria.ts` lit ces tableaux : garder leur forme.
+
+- **Statut** : `à faire`, `en attente`, `fait`. La PR du lot le passe à `fait`.
+- **Niveau** : [contrôles demandés](protocol.md#contrôles-dun-lot).
+- Chaque critère appartient à **un seul** lot : celui où il devient entièrement vérifiable. Un lot antérieur construit déjà ce qu'il peut.
+- **Un lot étend les tests existants** quand il ajoute un chemin : nouvelle route dans le registre anti-spoil, nouveau lecteur, nouvelle page dans SEC-2, SEC-3, SEC-8 et SEC-9. Le lecteur « lien de partage » de SEC-2 arrive avec L13.
+- Un état dont l'écran vient plus tard (Souhait reçu, Liste archivée) est posé directement en base par les tests.
+- Une table est créée avec toutes ses colonnes par le premier lot qui l'utilise.
+
+## Avant de commencer
+- [ ] Specs relues par l'utilisateur
+- [ ] Maquettes validées dans `docs/mockups/`
+
+## Jalon 1 — Socle
+| Lot | Contenu | Niveau | Dépend de | Critères | Statut |
+|---|---|---|---|---|---|
+| L01 | Projet, SQLite, CI, image Docker, `pnpm check`, `check_criteria`, `gates`, `maintenance:run` | surveillé | — | INS-5, INS-8, INS-9, DEP-4 | à faire |
+| L02 | Ossature de l'interface, erreurs, textes, suite navigateur, registre des routes, harnais « deux mondes » vide, `dev:setup` | surveillé | L01 | INS-6, INS-7, SEC-1 | à faire |
+| L03 | Connexion, invitations, `admin:invite`, `dev:login` | sensible | L02 | INS-1, INS-2, INS-4, AUTH-1, AUTH-2, AUTH-3, AUTH-4, AUTH-5, AUTH-6, AUTH-10, AUTH-12, AUTH-13, AUTH-14, AUTH-15, AUTH-16, SEC-9, DEP-3 | à faire |
+| L04 | Appareils et récupération, page Moi | sensible | L03 | INS-3, AUTH-7, AUTH-8, AUTH-9, AUTH-11 | à faire |
+| L05 | Administration : Personnes, Groupes, Admins | ordinaire | L04 | ADM-1, ADM-2, ADM-4, ADM-5, ADM-6, ADM-7, ADM-13, ADM-14 | à faire |
+| L06 | Managers | ordinaire | L05 | MGR-1, MGR-4, MGR-6, MGR-7, MGR-8, MGR-9 | à faire |
+
+## Jalon 2 — Cœur
+| Lot | Contenu | Niveau | Dépend de | Critères | Statut |
+|---|---|---|---|---|---|
+| L07 | Listes, visibilité, accueil | surveillé | L06 | LST-1, LST-2, LST-3, LST-4, LST-5, LST-6, LST-7, LST-8, LST-11, LST-12, ADM-11, ADM-12, MGR-2, MGR-5 | à faire |
+| L08 | Souhaits, variantes, ordre, images | ordinaire | L07 | WSH-1, WSH-2, WSH-3, WSH-4, WSH-5, WSH-6, WSH-7, WSH-8, WSH-9, WSH-12, WSH-13 | à faire |
+| L09 | `SecrecyService`, réserver pour soi, copie et retrait, suite anti-spoil | sensible | L08 | RSV-1, RSV-2, RSV-5, RSV-6, RSV-10, RSV-11, RSV-13, WSH-10, SEC-2, SEC-3, SEC-5, SEC-6, SEC-7 | à faire |
+| L10 | Réserver au nom de quelqu'un, libération par un Admin, perte d'accès, suppressions, Vue neutre | sensible | L09 | RSV-3, RSV-4, RSV-7, RSV-8, RSV-9, RSV-12, RSV-14, MGR-10, LST-9, ADM-8, ADM-9, ADM-10, SEC-8 | à faire |
+| L11 | Surprises | sensible | L10 | SUR-1, SUR-2, SUR-3, SUR-4, SUR-5, SUR-6, SUR-7, SUR-9, ADM-3 | à faire |
+| L12 | Mes cadeaux | surveillé | L11 | GFT-1, GFT-2, GFT-3, GFT-4, GFT-5, GFT-6, GFT-7, GFT-8, GFT-9, GFT-10, GFT-11, MGR-3, WSH-11 | à faire |
+
+## Jalon 3 — v1
+| Lot | Contenu | Niveau | Dépend de | Critères | Statut |
+|---|---|---|---|---|---|
+| L13 | Liens de partage | sensible | L12 | SHR-1, SHR-2, SHR-3, SHR-4, SHR-5, SHR-6, SHR-7, SHR-8, SHR-9, SHR-10, SHR-11, SUR-8, LST-10, SEC-4 | à faire |
+| L14 | Après l'occasion | ordinaire | L12 | END-1, END-2, END-3, END-4, END-5, END-6, END-7, END-8, END-9 | à faire |
+| L15 | Pré-remplissage depuis un lien | surveillé | L12 | PRE-1, PRE-2, PRE-3, PRE-4, PRE-5, PRE-6, PRE-7, PRE-8, PRE-9 | à faire |
+| L16 | Application installable | ordinaire | L12 | PWA-1, PWA-2, PWA-3, PWA-4, PWA-5 | à faire |
+| L17 | Notifications et push | surveillé | L14, L15, L16 | NTF-1, NTF-2, NTF-3, NTF-4, NTF-5, NTF-6, NTF-7, NTF-8, NTF-9, NTF-10, NTF-11, NTF-12, NTF-13, NTF-14 | à faire |
+| L18 | Sauvegarde, entretien, publication, guide d'installation | ordinaire | L17 | DEP-1, DEP-2 | à faire |
+
+## Questions en attente
+_Aucune._
+
+## Constats reportés
+_Aucun._
+
+## Bilan des lots
+| Lot | PR | Allers-retours | Bloquants trouvés | Remarque |
+|---|---|---|---|---|

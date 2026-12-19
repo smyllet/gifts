@@ -1,0 +1,47 @@
+# Déploiement
+
+## Vue d'ensemble
+Un conteneur Docker, derrière un reverse proxy qui fournit le HTTPS, avec **un volume** : `/app/storage` contient `db.sqlite3`, `images/` et `backups/`.
+
+Seul l'utilisateur déploie. Un agent prépare l'image et la documentation, mais ne se connecte jamais au serveur.
+
+## Avant la première installation
+1. **Choisir le nom de domaine définitif.** Les passkeys y sont liées : le changer oblige tout le monde à passer par un lien de récupération.
+2. Créer un jeton GitHub limité à `read:packages` et exécuter `docker login ghcr.io` sur le serveur : l'image est privée.
+3. Générer `APP_KEY` et les clés VAPID (commandes données dans l'exemple de configuration).
+
+## L'image
+- Multi-étapes, base `node:26-alpine` épinglée par digest, `linux/amd64`. Le code n'est pas modifiable par l'utilisateur du conteneur (`node`, non root) ; seul `/app/storage` l'est.
+- Si `better-sqlite3` n'a pas de binaire prêt pour cette plateforme, il est compilé dans une étape de construction. Aucun outil de compilation dans l'image finale.
+- Les tests, les données de démo et la route `dev:login` n'y sont pas.
+- Démarrage : migrations, `maintenance:run`, puis serveur. Un arrêt (`SIGTERM`) laisse finir les requêtes en cours et ferme la base.
+- `HEALTHCHECK` sur `/health/live`.
+- Un seul conteneur à la fois sur un même volume : arrêter l'ancien avant de démarrer le nouveau.
+
+Le dépôt fournit `compose.example.yml`, commenté.
+
+## HTTPS et reverse proxy
+Obligatoire : les passkeys, les cookies et le push l'exigent. Renseigner `TRUSTED_PROXIES`. Laisser passer des corps de 16 Mo.
+
+## Premier Admin
+`docker compose exec app node ace admin:invite "Prénom"` affiche le lien à ouvrir sur son téléphone ([01](features/01-instance.md)).
+
+## Sauvegarde et restauration
+- `node ace db:backup` crée dans `backups/` une archive datée contenant une copie cohérente de la base (`VACUUM INTO`) et les images, vérifie l'intégrité de la copie, et garde les 14 dernières. À planifier chaque nuit, et à copier hors du serveur. Copier `db.sqlite3` à la main pendant que l'application tourne n'est pas une sauvegarde fiable.
+- Restauration : arrêter le conteneur, remplacer la base et les images, supprimer les fichiers `-wal` et `-shm`, redémarrer.
+- La procédure est essayée une fois avant l'arrivée des proches.
+
+## Mise à jour
+Sauvegarder, tirer la nouvelle image, redémarrer. Les migrations passent au démarrage. Revenir en arrière demande de restaurer la sauvegarde.
+
+## Publication
+Un tag `vX.Y.Z` égal à la version de `package.json` relance la CI, puis publie `ghcr.io/smyllet/gifts:X.Y.Z` et `latest`, après un démarrage réel de l'image. Une version publiée n'est jamais remplacée. Seul l'utilisateur pose un tag.
+
+## Aide aux proches
+La page d'invitation et la documentation expliquent comment ajouter l'application à l'écran d'accueil. Sur iPhone, c'est obligatoire pour recevoir des notifications.
+
+## Critères d'acceptation
+- **DEP-1** `db:backup` produit une archive dont la base passe `PRAGMA integrity_check` et contient les images ; remise en place, l'application retrouve ses données. La quinzième sauvegarde supprime la plus ancienne.
+- **DEP-2** `maintenance:run` supprime exactement ce que décrit l'[architecture](architecture.md#entretien), et une seconde exécution ne change rien.
+- **DEP-3** En production, la route de `dev:login` n'existe pas et la commande refuse de s'exécuter.
+- **DEP-4** Dans la CI, l'image démarre sur un volume vide, puis redémarre sur le même volume sans perte, sous un utilisateur non root.
