@@ -49,6 +49,8 @@ _Aucune._
 ## Constats reportés
 - **A16** → L03 (limites par adresse IP) : `TRUSTED_PROXIES` est retiré de `start/env.ts` d'ici là, puisqu'il n'a pas encore d'effet.
 - **A18** → L02 (pages d'erreur) : poser les en-têtes `X-Frame-Options` et `X-Content-Type-Options` sur les réponses 404 sans route.
+- **A40** → L02 (registre anti-spoil) : signaler en relecture tout scénario remplacé par une exemption dans `tests/secrecy/routes.ts`.
+- **A41** → L02 (pages d'erreur) : vérifier HSTS sur les réponses 404 sans route avec les en-têtes déjà reportés par A18.
 
 ## Bilan des lots
 | Lot | PR | Allers-retours | Bloquants trouvés | Remarque |

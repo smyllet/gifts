@@ -16,45 +16,46 @@ function normalizeProvider(raw: string): ProviderName | null {
   return null
 }
 
-export function stripFencedCodeBlocks(body: string): string {
-  const lines = body.replace(/\r\n/g, '\n').split('\n')
-  const out: string[] = []
-  let inFence = false
-  for (const line of lines) {
-    if (/^\s*```/.test(line)) {
-      inFence = !inFence
-      continue
-    }
-    if (!inFence) out.push(line)
-  }
-  return out.join('\n')
+function fenceMarker(line: string): string | undefined {
+  return line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1]
 }
 
-function stripMarkdownDecorators(line: string): string {
-  return line
-    .trim()
-    .replace(/^#{1,6}\s+/, '')
-    .replace(/[*_]+/g, '')
-    .trim()
+function endsFence(line: string, fence: string): boolean {
+  const marker = fenceMarker(line)
+  return (
+    !!marker && marker[0] === fence[0] && marker.length >= fence.length && line.trim() === marker
+  )
 }
 
-/**
- * Exact finding line format (A20):
- * `- <N°> — <gravité> — <fichier:ligne> — <scénario>`
- * Severity must appear strictly in the second field right after the finding ID.
- */
+export function protocolLines(body: string): string[] {
+  let fence: string | undefined
+  return body
+    .normalize('NFC')
+    .split(/\r?\n/)
+    .filter((line) => {
+      if (fence) {
+        if (endsFence(line, fence)) fence = undefined
+        return false
+      }
+      fence = fenceMarker(line)
+      return !fence && !INDENTED.test(line)
+    })
+    .map((line) => line.trim())
+}
+
 const FINDING_LINE_RE =
-  /^-\s+(?:\*\*)?([A-Z]+\d+)(?:\*\*)?\s+[—–]\s+(?:\*\*)?(bloquant|à corriger|suggestion)(?:\*\*)?\s+[—–]\s+\S/i
+  /^-\s+(?:\*\*)?([A-Z]+\d+)(?:\*\*)?\s+[—–]\s+(?:\*\*)?(bloquant|à corriger|suggestion)(?:\*\*)?\s+[—–]\s+`?[\w./-]+:\d+`?(?:,\s+`?[\w./-]+:\d+`?)*\s+[—–]\s+\S/i
+const CLOSED_FINDING_RE = /^-\s+[A-Z]+\d+\s+[—–]\s+(?:fermé|écarté)(?=[\s.,;:]|$)/i
+const BLOCKING_WORD = /\bbloquant(?:e?s?)\b/i
+const INDENTED = /^(?: {0,3}\t| {4})/
 
 export function parseReviewComment(comment: PullRequestComment): ParsedReview | null {
-  const rawLines = comment.body.normalize('NFC').replace(/\r\n/g, '\n').split('\n')
-  const firstNonEmptyIdx = rawLines.findIndex((l) => l.trim().length > 0)
-  if (firstNonEmptyIdx === -1) return null
-
-  const firstRaw = rawLines[firstNonEmptyIdx]
-  if (/^(?:\t| {4})/.test(firstRaw)) return null
-
-  const headerLines = rawLines.slice(firstNonEmptyIdx, firstNonEmptyIdx + 5).map((l) => l.trim())
+  const lines = comment.body
+    .normalize('NFC')
+    .split(/\r?\n/)
+    .filter((line) => line.trim())
+  if (lines.slice(0, 5).some((line) => INDENTED.test(line))) return null
+  const headerLines = lines.slice(0, 5).map((line) => line.trim())
   const kindMatch = headerLines[0]?.match(/^Avis\s*:\s*(relecture|attaque|visuel)\s*$/i)
   if (!kindMatch) return null
 
@@ -86,12 +87,18 @@ export function parseReviewComment(comment: PullRequestComment): ParsedReview | 
           .map((item) => item.trim())
           .filter(Boolean)
 
-  const bodyAfterHeader = stripFencedCodeBlocks(rawLines.slice(firstNonEmptyIdx + 5).join('\n'))
   const blockingIds: string[] = []
-  for (const line of bodyAfterHeader.split('\n')) {
-    const m = line.trim().match(FINDING_LINE_RE)
-    if (m && m[2].toLowerCase() === 'bloquant') {
-      blockingIds.push(m[1].toUpperCase())
+  const unreadableLines: string[] = []
+  let fence: string | undefined
+  for (const raw of lines.slice(5)) {
+    const line = raw.trim()
+    const readable = !fence && !INDENTED.test(raw)
+    if (fence && endsFence(raw, fence)) fence = undefined
+    else if (!fence) fence = fenceMarker(raw)
+    const finding = readable ? line.match(FINDING_LINE_RE) : null
+    if (finding?.[2].toLowerCase() === 'bloquant') blockingIds.push(finding[1].toUpperCase())
+    if (!finding && !(readable && CLOSED_FINDING_RE.test(line)) && BLOCKING_WORD.test(line)) {
+      unreadableLines.push(line)
     }
   }
 
@@ -106,57 +113,41 @@ export function parseReviewComment(comment: PullRequestComment): ParsedReview | 
     suggestions: Number.parseInt(countsMatch[3], 10),
     acceptedRelaxations,
     blockingIds,
-    createdAt: comment.createdAt,
+    unreadableLines,
+    createdAt: comment.updatedAt ?? comment.createdAt,
   }
 }
 
-/**
- * A10, A15, A23: Detect owner comments that look like an attempted review (including wrapped in
- * fenced code blocks, bold labels, markdown headings, or 4-space indentation) while ignoring
- * reviews that explicitly belong to an older SHA.
- */
 export function looksLikeMalformedReview(comment: PullRequestComment, headSha: string): boolean {
   if (parseReviewComment(comment) !== null) return false
-
-  const lines = comment.body.normalize('NFC').replace(/\r\n/g, '\n').split('\n')
-
-  const declaredShas: string[] = []
-  let hasReviewCue = false
-
-  for (const rawLine of lines) {
-    const trimmed = rawLine.trim()
-    if (trimmed.startsWith('>')) continue
-    const cleaned = stripMarkdownDecorators(trimmed)
-
-    const shaMatch = cleaned.match(/^SHA\s*:\s*([0-9a-f]{40})\b/i)
-    if (shaMatch) {
-      declaredShas.push(shaMatch[1].toLowerCase())
-    }
-
-    if (/^(?:Avis|Bloquants)\s*:/i.test(cleaned)) {
-      hasReviewCue = true
-    }
-  }
-
-  if (!hasReviewCue) return false
-
-  // Comments explicitly tied to an older SHA neither count nor block the current SHA
-  if (declaredShas.length > 0 && !declaredShas.includes(headSha.toLowerCase())) {
+  const body = comment.body.normalize('NFC')
+  const firstText = body.trimStart().replace(/^[#*_`~>|+\s-]*/, '')
+  if (/^(?:Tri des constats|Réponses aux constats)\b/i.test(firstText)) return false
+  const declaredShas = [...body.matchAll(/\bSHA\b[^\p{L}\p{N}\n]*([0-9a-f]{7,40})\b/giu)].map(
+    (match) => match[1].toLowerCase()
+  )
+  const lower = headSha.toLowerCase()
+  if (
+    declaredShas.length &&
+    !declaredShas.some((sha) => lower.startsWith(sha)) &&
+    !body.toLowerCase().includes(lower)
+  )
     return false
-  }
 
-  return true
+  // Look for a review marker through Markdown decoration and separate table cells.
+  for (const line of body.split(/\r?\n/)) {
+    const plain = line.replace(/<[^>]*>|[^\p{L}\p{N}]+/gu, ' ').trim()
+    if (/\bAvis\s+(?:relecture|attaque|visuel)\b/i.test(plain)) return true
+    if (/^Bloquants?\s+\d/i.test(plain)) return true
+  }
+  return false
 }
 
 export function extractDismissals(comments: PullRequestComment[]): DismissalEntry[] {
   const results: DismissalEntry[] = []
   for (const c of comments) {
-    const clean = stripFencedCodeBlocks(c.body.normalize('NFC'))
-    for (const rawLine of clean.split('\n')) {
-      if (/^(?:\t| {4})/.test(rawLine)) continue
-      const trimmed = rawLine.trim()
-      if (trimmed.startsWith('>')) continue
-      const match = trimmed.match(
+    for (const line of protocolLines(c.body)) {
+      const match = line.match(
         /^Écartement\s*:\s*([A-Z]+\d+)\s*\|\s*SHA\s*:\s*([0-9a-f]{40})\s*\|\s*Raison\s*:\s*(.+?)\s*$/i
       )
       if (match && match[3].trim().length > 0) {
@@ -164,6 +155,8 @@ export function extractDismissals(comments: PullRequestComment[]): DismissalEntr
           findingId: match[1].toUpperCase(),
           sha: match[2].toLowerCase(),
           reason: match[3].trim(),
+          commentId: c.id,
+          createdAt: c.updatedAt ?? c.createdAt,
         })
       }
     }
@@ -174,12 +167,8 @@ export function extractDismissals(comments: PullRequestComment[]): DismissalEntr
 export function extractDismissalAgreements(comments: PullRequestComment[]): DismissalAgreement[] {
   const results: DismissalAgreement[] = []
   for (const c of comments) {
-    const clean = stripFencedCodeBlocks(c.body.normalize('NFC'))
-    for (const rawLine of clean.split('\n')) {
-      if (/^(?:\t| {4})/.test(rawLine)) continue
-      const trimmed = rawLine.trim()
-      if (trimmed.startsWith('>')) continue
-      const match = trimmed.match(
+    for (const line of protocolLines(c.body)) {
+      const match = line.match(
         /^Accord écartement\s*:\s*([A-Z]+\d+)\s*\|\s*SHA\s*:\s*([0-9a-f]{40})\s*\|\s*Relecteur\s*:\s*(.+?)\s*$/i
       )
       if (match) {
@@ -189,6 +178,8 @@ export function extractDismissalAgreements(comments: PullRequestComment[]): Dism
             findingId: match[1].toUpperCase(),
             sha: match[2].toLowerCase(),
             reviewerProvider: provider,
+            commentId: c.id,
+            createdAt: c.updatedAt ?? c.createdAt,
           })
         }
       }
@@ -238,47 +229,43 @@ export function evaluateReviewsForHead(
   const dismissals = extractDismissals(ownerComments).filter((d) => d.sha === headLower)
   const agreements = extractDismissalAgreements(ownerComments).filter((a) => a.sha === headLower)
 
-  const isBlockingReviewResolved = (review: ParsedReview): boolean => {
-    if (review.blockingIds.length !== review.bloquants) return false
-    if (new Set(review.blockingIds).size !== review.blockingIds.length) return false
-    if (review.bloquants === 0) return true
-
-    return review.blockingIds.every((id) => {
-      const hasDismissal = dismissals.some((d) => d.findingId === id)
-      // A22: Agreement must come from a provider different from BOTH the finding's reviewer and the lot author
-      const hasSecondAgreement = agreements.some(
-        (a) =>
-          a.findingId === id &&
-          a.reviewerProvider !== review.reviewAuthorProvider &&
-          a.reviewerProvider !== review.lotAuthorProvider
-      )
-      return hasDismissal && hasSecondAgreement
-    })
+  function after(
+    a: { createdAt: string; commentId: number },
+    b: { createdAt: string; commentId: number }
+  ) {
+    const elapsed = Date.parse(a.createdAt) - Date.parse(b.createdAt)
+    return elapsed > 0 || (elapsed === 0 && a.commentId > b.commentId)
   }
 
   const latestByKind = new Map<ReviewKind, ParsedReview>()
-  const unresolvedBlockers: ParsedReview[] = []
-
+  const seen = new Set<string>()
   for (const review of parsedOwnerReviews) {
     latestByKind.set(review.kind, review)
-
-    // A20: Header blocker count MUST match body blocking finding lines
+    for (const line of review.unreadableLines) {
+      errors.push(`avis "${review.kind}" (#${review.commentId}) illisible : ${line}`)
+    }
     if (review.blockingIds.length !== review.bloquants) {
       errors.push(
         `avis "${review.kind}" (#${review.commentId}) incohérent : en-tête annonce ${review.bloquants} bloquant(s), corps en liste ${review.blockingIds.length}`
       )
-      continue
     }
-
-    if (new Set(review.blockingIds).size !== review.blockingIds.length) {
-      errors.push(
-        `avis "${review.kind}" (#${review.commentId}) comporte des identifiants de bloquants en double`
+    for (const id of review.blockingIds) {
+      if (seen.has(id)) errors.push(`identifiant de bloquant ${id} en double sur ce SHA`)
+      seen.add(id)
+      const resolved = dismissals.some(
+        (dismissal) =>
+          dismissal.findingId === id &&
+          after(dismissal, review) &&
+          agreements.some(
+            (agreement) =>
+              agreement.findingId === id &&
+              after(agreement, dismissal) &&
+              agreement.reviewerProvider !== review.reviewAuthorProvider &&
+              agreement.reviewerProvider !== review.lotAuthorProvider
+          )
       )
-      continue
-    }
-
-    if (review.bloquants > 0 && !isBlockingReviewResolved(review)) {
-      unresolvedBlockers.push(review)
+      if (!resolved)
+        errors.push(`avis "${review.kind}" (#${review.commentId}) : bloquant ${id} non résolu`)
     }
   }
 
@@ -294,12 +281,6 @@ export function evaluateReviewsForHead(
         `fournisseur identique entre auteur du lot et relecteur (${latest.reviewAuthorProvider})`
       )
     }
-  }
-
-  for (const blocker of unresolvedBlockers) {
-    errors.push(
-      `avis "${blocker.kind}" (#${blocker.commentId}) sur ce SHA comporte ${blocker.bloquants} bloquant(s) non résolu(s)`
-    )
   }
 
   return { errors, latestByKind }

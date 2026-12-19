@@ -36,6 +36,7 @@ export interface PullRequestComment {
   authorLogin: string
   body: string
   createdAt: string
+  updatedAt?: string
 }
 
 export interface PullRequestData {
@@ -72,6 +73,7 @@ export interface ParsedReview {
   suggestions: number
   acceptedRelaxations: string[]
   blockingIds: string[]
+  unreadableLines: string[]
   createdAt: string
 }
 
@@ -79,12 +81,16 @@ export interface DismissalEntry {
   findingId: string
   sha: string
   reason: string
+  commentId: number
+  createdAt: string
 }
 
 export interface DismissalAgreement {
   findingId: string
   sha: string
   reviewerProvider: ProviderName
+  commentId: number
+  createdAt: string
 }
 
 export interface WeakeningFinding {

@@ -30,7 +30,7 @@ export function compareLotsForFollowUp(baseLots: RoadmapLot[], headLots: Roadmap
     // A follow-up PR may only mark a lot "en attente", never "fait" or alter a "fait" lot
     if (headLot.status === 'fait' && baseLot.status !== 'fait') return false
     if (baseLot.status === 'fait' && headLot.status !== 'fait') return false
-    if (baseLot.status === 'en attente' && headLot.status === 'à faire') return false
+    if (baseLot.status === 'en attente' && headLot.status !== 'en attente') return false
   }
 
   return true
@@ -89,7 +89,7 @@ export function isValidSplitRoadmap(baseLots: RoadmapLot[], headLots: RoadmapLot
   const headById = new Map<string, RoadmapLot>()
   for (const lot of headLots) {
     if (headById.has(lot.id)) return false
-    if (lot.criteria.length === 0) return false
+    if (lot.criteria.length === 0 || !lot.content) return false
     headById.set(lot.id, lot)
   }
 
@@ -281,4 +281,88 @@ export function findRemovedCriteriaInRoadmap(
     }
   }
   return removed
+}
+
+function roadmapSections(markdown: string) {
+  const sections = new Map<string, string[]>()
+  const milestones = new Map<string, string>()
+  let title = ''
+  let milestone = ''
+  const outsideFollowUp: string[] = []
+  for (const raw of markdown.split(/\r?\n/)) {
+    const line = raw.trim()
+    const heading = line.match(/^## (.+)$/)
+    if (heading) {
+      title = heading[1]
+      milestone = title.startsWith('Jalon ') ? title : ''
+    }
+    const lot = line.match(/^\|\s*(L\d{2,3}[a-z]?)\s*\|/)
+    const isLotRow = lot && /\|\s*(?:à faire|en attente|fait)\s*\|$/.test(line)
+    if (isLotRow) milestones.set(lot[1], milestone)
+    if (title === 'Questions en attente' || title === 'Constats reportés') {
+      const entries = sections.get(title) ?? []
+      if (line && !heading && line !== '_Aucune._' && line !== '_Aucun._') entries.push(line)
+      sections.set(title, entries)
+    } else if (
+      title !== 'Bilan des lots' &&
+      line &&
+      !isLotRow &&
+      !/^\|\s*L\d{2,3}[a-z]?\s*\|\s*#\d+\s*\|/.test(line)
+    ) {
+      outsideFollowUp.push(line)
+    }
+  }
+  return { sections, milestones, outsideFollowUp }
+}
+
+export function compareRoadmapChanges(
+  baseMarkdown: string,
+  headMarkdown: string,
+  base: RoadmapLot[],
+  head: RoadmapLot[],
+  split: boolean
+) {
+  const before = roadmapSections(baseMarkdown)
+  const after = roadmapSections(headMarkdown)
+  const completed = new Set(findTransitionedToDoneLots(base, head).map((lot) => lot.id))
+  const headById = new Map(head.map((lot) => [lot.id, lot]))
+  const errors: string[] = []
+  for (const lot of base) {
+    if (lot.status === 'en attente' && headById.get(lot.id)?.status !== 'en attente') {
+      errors.push(`lot ${lot.id} sorti de « en attente »`)
+    }
+    if (
+      !split &&
+      (lot.content !== headById.get(lot.id)?.content ||
+        before.milestones.get(lot.id) !== after.milestones.get(lot.id))
+    ) {
+      errors.push(`contenu ou jalon modifié pour ${lot.id}`)
+    }
+  }
+
+  if (
+    !split &&
+    !arraysEqual(
+      base.map((lot) => lot.id),
+      head.map((lot) => lot.id)
+    )
+  ) {
+    errors.push('ordre des lots modifié')
+  }
+  for (const title of ['Questions en attente', 'Constats reportés']) {
+    const remaining = [...(after.sections.get(title) ?? [])]
+    for (const line of before.sections.get(title) ?? []) {
+      const index = remaining.indexOf(line)
+      const target =
+        title === 'Constats reportés'
+          ? line.match(/^-\s+\*\*[A-Z]+\d+\*\*\s*→\s*(L\d{2,3}[a-z]?)\b/)?.[1]
+          : undefined
+      if (index >= 0) remaining.splice(index, 1)
+      else if (!target || !completed.has(target))
+        errors.push(`${title} — ligne retirée ou modifiée : ${line}`)
+    }
+  }
+
+  const sameOutside = arraysEqual(before.outsideFollowUp, after.outsideFollowUp)
+  return { errors, sameOutside }
 }

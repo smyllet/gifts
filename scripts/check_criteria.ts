@@ -1,7 +1,7 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript'
+import { analyzeTestSource, testSuiteOf } from './gates/test_sources.ts'
 
 export type LotLevel = 'ordinaire' | 'surveillé' | 'sensible'
 export type LotStatus = 'à faire' | 'en attente' | 'fait'
@@ -150,251 +150,29 @@ export function collectCriteriaDefinitions(rootDir: string): Map<string, Criteri
   return map
 }
 
-function listSpecFiles(dir: string): string[] {
-  const results: string[] = []
-  let entries: string[]
-  try {
-    entries = readdirSync(dir)
-  } catch {
-    return results
+function discoverTests(rootDir: string) {
+  const directory = join(rootDir, 'tests')
+  const tests: ReturnType<typeof analyzeTestSource>['tests'] = []
+  const errors: string[] = []
+  for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !/\.(?:[cm]?[jt]s|[jt]sx)$/.test(entry.name)) continue
+    const path = join(entry.parentPath, entry.name)
+    const file = relative(rootDir, path)
+    const result = analyzeTestSource(readFileSync(path, 'utf8'), file, testSuiteOf(file))
+    tests.push(...result.tests.filter((test) => test.valid))
+    errors.push(...result.errors)
   }
-
-  for (const entry of entries.sort()) {
-    const full = join(dir, entry)
-    const stat = statSync(full)
-    if (stat.isDirectory()) {
-      results.push(...listSpecFiles(full))
-    } else if (/\.spec\.(?:ts|js)$/.test(entry)) {
-      results.push(full)
-    }
-  }
-
-  return results
-}
-
-const DISABLED_CHAIN_METHODS = new Set(['skip', 'pin', 'disable', 'fails', 'todo', 'only'])
-
-function hasDisabledChain(node: ts.CallExpression): boolean {
-  if (
-    ts.isPropertyAccessExpression(node.expression) &&
-    DISABLED_CHAIN_METHODS.has(node.expression.name.text)
-  ) {
-    return true
-  }
-
-  let current: ts.Node = node
-  while (current.parent) {
-    if (ts.isPropertyAccessExpression(current.parent) && current.parent.expression === current) {
-      if (DISABLED_CHAIN_METHODS.has(current.parent.name.text)) {
-        return true
-      }
-      if (
-        current.parent.parent &&
-        ts.isCallExpression(current.parent.parent) &&
-        current.parent.parent.expression === current.parent
-      ) {
-        current = current.parent.parent
-        continue
-      }
-      break
-    }
-    break
-  }
-  return false
-}
-
-function hasEarlyReturnInTestScope(body: ts.Block): boolean {
-  let found = false
-
-  function scan(node: ts.Node) {
-    if (found) return
-    if (ts.isReturnStatement(node)) {
-      found = true
-      return
-    }
-    if (
-      ts.isFunctionDeclaration(node) ||
-      ts.isFunctionExpression(node) ||
-      ts.isArrowFunction(node) ||
-      ts.isClassDeclaration(node) ||
-      ts.isClassExpression(node)
-    ) {
-      return
-    }
-    ts.forEachChild(node, scan)
-  }
-
-  for (const stmt of body.statements) {
-    scan(stmt)
-  }
-  return found
-}
-
-function isSubstantiveTestCallback(callbackNode: ts.Expression): boolean {
-  if (!ts.isArrowFunction(callbackNode) && !ts.isFunctionExpression(callbackNode)) {
-    return false
-  }
-  if (!ts.isBlock(callbackNode.body)) {
-    return ts.isCallExpression(callbackNode.body) || ts.isAwaitExpression(callbackNode.body)
-  }
-  const nonEmptyStatements = callbackNode.body.statements.filter((s) => !ts.isEmptyStatement(s))
-  if (nonEmptyStatements.length === 0) {
-    return false
-  }
-  if (hasEarlyReturnInTestScope(callbackNode.body)) {
-    return false
-  }
-  return true
-}
-
-export function extractDisabledTestCallsFromSource(sourceText: string, filePath: string): string[] {
-  const sourceFile = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true)
-  const disabled: string[] = []
-
-  function isTestRootCall(node: ts.CallExpression): string | null {
-    if (
-      ts.isIdentifier(node.expression) &&
-      (node.expression.text === 'test' ||
-        node.expression.text === 'it' ||
-        node.expression.text === 'describe')
-    ) {
-      return node.expression.text
-    }
-    if (ts.isPropertyAccessExpression(node.expression)) {
-      const expr = node.expression.expression
-      const name = node.expression.name.text
-      if (
-        ts.isIdentifier(expr) &&
-        (expr.text === 'test' || expr.text === 'it' || expr.text === 'describe') &&
-        name !== 'macro'
-      ) {
-        return `${expr.text}.${name}`
-      }
-      if (
-        ts.isPropertyAccessExpression(expr) &&
-        ts.isIdentifier(expr.expression) &&
-        expr.expression.text === 'test' &&
-        expr.name.text === 'group'
-      ) {
-        return `test.group.${name}`
-      }
-    }
-    return null
-  }
-
-  function visit(node: ts.Node) {
-    if (ts.isCallExpression(node)) {
-      const rootName = isTestRootCall(node)
-      if (rootName && hasDisabledChain(node)) {
-        const firstArg = node.arguments[0]
-        const title =
-          firstArg && (ts.isStringLiteral(firstArg) || ts.isNoSubstitutionTemplateLiteral(firstArg))
-            ? firstArg.text
-            : ''
-        disabled.push(title ? `${rootName}:${title}` : rootName)
-      }
-    }
-    ts.forEachChild(node, visit)
-  }
-
-  visit(sourceFile)
-  return disabled
+  return { tests, errors }
 }
 
 export function extractActiveTestsFromSource(
-  sourceText: string,
-  filePath: string,
+  source: string,
+  file: string,
   suite: string
 ): DiscoveredTest[] {
-  const sourceFile = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true)
-  const tests: DiscoveredTest[] = []
-
-  function visit(node: ts.Node, inDisabledOrConditional: boolean) {
-    if (
-      ts.isIfStatement(node) ||
-      ts.isConditionalExpression(node) ||
-      ts.isSwitchStatement(node) ||
-      ts.isWhileStatement(node) ||
-      ts.isDoStatement(node) ||
-      ts.isForStatement(node) ||
-      ts.isForInStatement(node) ||
-      ts.isForOfStatement(node) ||
-      (ts.isBinaryExpression(node) &&
-        (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
-          node.operatorToken.kind === ts.SyntaxKind.BarBarToken))
-    ) {
-      ts.forEachChild(node, (child) => visit(child, true))
-      return
-    }
-
-    if (ts.isCallExpression(node)) {
-      const isGroupCall =
-        (ts.isPropertyAccessExpression(node.expression) &&
-          ts.isIdentifier(node.expression.expression) &&
-          node.expression.expression.text === 'test' &&
-          node.expression.name.text === 'group') ||
-        (ts.isPropertyAccessExpression(node.expression) &&
-          ts.isPropertyAccessExpression(node.expression.expression) &&
-          ts.isIdentifier(node.expression.expression.expression) &&
-          node.expression.expression.expression.text === 'test' &&
-          node.expression.expression.name.text === 'group')
-
-      if (isGroupCall) {
-        const groupDisabled = inDisabledOrConditional || hasDisabledChain(node)
-        ts.forEachChild(node, (child) => visit(child, groupDisabled))
-        return
-      }
-
-      const isDirectTestCall = ts.isIdentifier(node.expression) && node.expression.text === 'test'
-      const isTestMethodCall =
-        ts.isPropertyAccessExpression(node.expression) &&
-        ts.isIdentifier(node.expression.expression) &&
-        node.expression.expression.text === 'test' &&
-        node.expression.name.text !== 'group' &&
-        node.expression.name.text !== 'macro'
-
-      if (
-        !inDisabledOrConditional &&
-        (isDirectTestCall || isTestMethodCall) &&
-        !hasDisabledChain(node) &&
-        node.arguments.length >= 2
-      ) {
-        const titleArg = node.arguments[0]
-        const callbackArg = node.arguments[1]
-        if (
-          (ts.isStringLiteral(titleArg) || ts.isNoSubstitutionTemplateLiteral(titleArg)) &&
-          isSubstantiveTestCallback(callbackArg)
-        ) {
-          tests.push({
-            title: titleArg.text,
-            file: filePath,
-            suite,
-          })
-        }
-      }
-    }
-
-    ts.forEachChild(node, (child) => visit(child, inDisabledOrConditional))
-  }
-
-  visit(sourceFile, false)
-  return tests
-}
-
-export function discoverActiveTests(rootDir: string): DiscoveredTest[] {
-  const testsDir = join(rootDir, 'tests')
-  const specFiles = listSpecFiles(testsDir)
-  const discovered: DiscoveredTest[] = []
-
-  for (const file of specFiles) {
-    const rel = relative(rootDir, file)
-    const parts = relative(testsDir, file).split(/[/\\]/)
-    const suite = parts[0] ?? 'unknown'
-    const source = readFileSync(file, 'utf8')
-    discovered.push(...extractActiveTestsFromSource(source, rel, suite))
-  }
-
-  return discovered
+  return analyzeTestSource(source, file, suite)
+    .tests.filter((test) => test.valid)
+    .map(({ title }) => ({ title, file, suite }))
 }
 
 export function allowedSuitesForCriterion(id: string, def?: CriterionDefinition): string[] {
@@ -481,7 +259,8 @@ export function checkCriteria(
   const roadmapPath = join(rootDir, 'docs/roadmap.md')
   const roadmap = parseRoadmap(readFileSync(roadmapPath, 'utf8'))
   const definitions = collectCriteriaDefinitions(rootDir)
-  const activeTests = discoverActiveTests(rootDir)
+  const { tests: activeTests, errors: sourceErrors } = discoverTests(rootDir)
+  errors.push(...sourceErrors)
 
   // Verify consistency between roadmap and spec docs
   const seenInRoadmap = new Map<string, string>()
@@ -507,22 +286,7 @@ export function checkCriteria(
 
   const doneLots = roadmap.filter((lot) => lot.status === 'fait')
   const checkedCriteria: string[] = []
-  const dueSuites = new Set<string>()
-  const reports = new Map<string, SuiteReportReadResult>()
-  const reportedInvalidSuites = new Set<string>()
-
-  const getReport = (suite: string): SuiteReportReadResult => {
-    if (!reports.has(suite)) {
-      const read = readSuiteReport(rootDir, suite)
-      reports.set(suite, read)
-      if (read.status === 'invalid' && !reportedInvalidSuites.has(suite)) {
-        reportedInvalidSuites.add(suite)
-        errors.push(read.error)
-      }
-    }
-    return reports.get(suite)!
-  }
-
+  const dueSuites = new Set(activeTests.map((test) => test.suite))
   if (doneLots.some((l) => l.id === 'L02')) {
     dueSuites.add('browser')
     dueSuites.add('secrecy')
@@ -533,8 +297,10 @@ export function checkCriteria(
       checkedCriteria.push(id)
       const def = definitions.get(id)
       const allowedSuites = allowedSuitesForCriterion(id, def)
-      const titleRegex = new RegExp(`^${id}(?:\\s|$)`)
-      const matchingTests = activeTests.filter((t) => titleRegex.test(t.title))
+      const prefix = new RegExp(`^${id}(?:\\s|$)`)
+      const matchingTests = activeTests.filter((test) =>
+        prefix.test(test.templateParts ? test.templateParts[0] + '…' : test.title)
+      )
 
       if (matchingTests.length === 0) {
         errors.push(
@@ -543,57 +309,18 @@ export function checkCriteria(
         continue
       }
 
-      const validStaticTests = matchingTests.filter((t) => allowedSuites.includes(t.suite))
-      if (validStaticTests.length === 0) {
+      if (!matchingTests.some((test) => allowedSuites.includes(test.suite))) {
         errors.push(
-          `Criterion ${id} (lot ${lot.id}) must be covered in ${allowedSuites.join(' or ')} suite (found only in: ${matchingTests.map((t) => t.file).join(', ')})`
-        )
-        continue
-      }
-
-      const coveredSuites = [...new Set(validStaticTests.map((t) => t.suite))]
-      for (const s of coveredSuites) {
-        dueSuites.add(s)
-      }
-
-      // Check execution reports only for suites where the criterion's static tests live (R20)
-      const coveredReads = coveredSuites.map((s) => ({ suite: s, read: getReport(s) }))
-      const validCoveredReports = coveredReads.filter(
-        (entry): entry is { suite: string; read: { status: 'ok'; report: SuiteReport } } =>
-          entry.read.status === 'ok'
-      )
-      const hasInvalidCoveredReport = coveredReads.some((entry) => entry.read.status === 'invalid')
-
-      if (validCoveredReports.length > 0) {
-        const passedInReport = validCoveredReports.some(({ read }) => {
-          const report = read.report
-          if (report.hasError) return false
-          return report.tests.some(
-            (t) =>
-              titleRegex.test(t.title) &&
-              !t.hasError &&
-              !t.isSkipped &&
-              !t.isTodo &&
-              !t.isFailing &&
-              !t.isPinned
-          )
-        })
-        if (!passedInReport) {
-          errors.push(
-            `Criterion ${id} (lot ${lot.id}) did not pass in execution report for ${validCoveredReports.map((e) => e.suite).join(', ')}`
-          )
-        }
-      } else if (options.requireReports && !hasInvalidCoveredReport) {
-        errors.push(
-          `Missing execution report for criterion ${id} (lot ${lot.id}, expected suite: ${coveredSuites.join(' or ')})`
+          `Criterion ${id} (lot ${lot.id}) must be covered in ${allowedSuites.join(' or ')} suite (found only in: ${matchingTests.map((test) => test.file).join(', ')})`
         )
       }
     }
   }
 
   for (const suite of dueSuites) {
-    const read = getReport(suite)
+    const read = readSuiteReport(rootDir, suite)
     if (read.status === 'invalid') {
+      errors.push(read.error)
       continue
     }
     if (read.status === 'missing') {
@@ -606,6 +333,35 @@ export function checkCriteria(
       errors.push(`Execution report for suite "${suite}" has errors`)
     } else if (options.requireReports && read.report.tests.length === 0) {
       errors.push(`Execution report for due suite "${suite}" is empty`)
+    }
+    for (const test of read.report.tests) {
+      if (test.isSkipped || test.isTodo || test.isPinned || test.isFailing || test.hasError) {
+        errors.push(
+          `Test "${test.title}" in suite "${suite}" did not execute successfully without modifiers`
+        )
+      }
+    }
+
+    const available = [...read.report.tests]
+    const declared = activeTests.filter((test) => test.suite === suite)
+    // Match exact titles first so template cases cannot consume a literal test's execution.
+    for (const test of [
+      ...declared.filter((t) => !t.templateParts),
+      ...declared.filter((t) => t.templateParts),
+    ]) {
+      const pattern = test.templateParts
+        ? new RegExp(`^${test.templateParts.map((part) => RegExp.escape(part)).join('[\\s\\S]*')}$`)
+        : null
+      const index = available.findIndex((entry) =>
+        pattern ? pattern.test(entry.title) : entry.title === test.title
+      )
+      if (index < 0) {
+        errors.push(
+          `Test "${test.title}" (${test.file}) absent from execution report for suite "${suite}"`
+        )
+      } else {
+        available.splice(index, 1)
+      }
     }
   }
 

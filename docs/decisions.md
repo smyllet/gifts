@@ -14,6 +14,12 @@ Les plus récentes en haut. Une décision annulée reste, avec un renvoi vers ce
 **Pour revenir en arrière.** Ce qu'il faudrait changer.
 ```
 
+## 2026-12-20 — Formes contrôlées et rapports exhaustifs des suites (lot L01, PR #1)
+**Question.** Comment préserver les contrôles de L01 quand L02 ajoute des suites et quand les lots suivants enrichissent les tests ?
+**Choix.** Inventorier par AST les déclarations de tests et leurs corps, puis rapprocher les titres déclarés des rapports de chaque suite due. Comparer les réglages complets des suites et du workflow pendant L02. La dépendance de développement `yaml` lit le document GitHub Actions entier, y compris ses clés imbriquées et ses blocs de commandes. La stack ne fournit pas de lecteur YAML déjà déclaré. Pour garder le workflow extensible par ajout d'étapes, le contrôle du rapport navigateur relève du job `criteria`.
+**Autres possibilités.** Comparer uniquement les commandes CI ou le nombre global de tests ferait perdre les détails qui distinguent un ajout légitime d'un contrôle modifié.
+**Pour revenir en arrière.** Modifier le format admis ou la vérification des rapports dans une PR dédiée aux portes.
+
 ## 2026-12-20 — Découpage des portes, analyse par AST et protection par défaut des routes (lot L01, PR #1)
 **Question.** Comment fermer les faux positifs et contournements relevés au deuxième aller-retour sur les portes (`scripts/gates.ts`), la liste des valeurs neutralisées (`docs/secrecy.md`) et la protection session/CSRF des routes ?
 **Choix.**

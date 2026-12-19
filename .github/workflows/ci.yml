@@ -65,11 +65,11 @@ jobs:
           node-version-file: .node-version
       - name: Check browser suite readiness
         run: |
-          if grep -qE '^\|\s*L02\s*\|.*\|\s*fait\s*\|\s*$' docs/roadmap.md; then
+          if grep -qE '^\|\s*L02\s*\|.*\|\s*fait\s*\|\s*$' docs/roadmap.md && ! test -d tests/browser; then
             echo "L02 is marked done: browser e2e suite must be wired in CI" >&2
             exit 1
           fi
-          echo "Browser suite is introduced in L02 (L02 not yet done)."
+          echo "The criteria job requires a browser execution report once L02 is done."
 
   criteria:
     name: criteria

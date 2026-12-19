@@ -359,3 +359,63 @@ test.group('scripts/check_criteria', () => {
     assert.isFalse(missingTopHasError.ok)
   })
 })
+
+test('A30/A31: verifies execution of ordinary, generated and data-driven tests across due suites', ({
+  assert,
+  cleanup,
+}) => {
+  const dir = mkdtempSync(join(tmpdir(), 'gifts-executed-tests-'))
+  cleanup(() => rmSync(dir, { recursive: true, force: true }))
+  for (const subdir of ['docs/features', 'tests/functional', 'tests/unit', 'tmp/test-reports']) {
+    mkdirSync(join(dir, subdir), { recursive: true })
+  }
+  writeFileSync(join(dir, 'docs/roadmap.md'), '| L01 | Init | surveillé | — | INS-5 | fait |\n')
+  writeFileSync(join(dir, 'docs/features/01-instance.md'), '- **INS-5** Health\n')
+  writeFileSync(join(dir, 'docs/deployment.md'), '')
+  writeFileSync(join(dir, 'docs/secrecy.md'), '')
+  writeFileSync(
+    join(dir, 'tests/functional/health.spec.ts'),
+    [
+      "test('INS-5 health').with([1]).run(({ assert }, n) => assert.equal(n, 1))",
+      'for (const route of routes) { test(`route ${route}`, ({ assert }) => assert.isTrue(true)) }',
+    ].join('\n')
+  )
+  writeFileSync(
+    join(dir, 'tests/unit/check.spec.ts'),
+    "test('ordinary check', ({ assert }) => assert.isTrue(true))"
+  )
+  const writeReport = (suite: string, titles: string[], flags = {}) =>
+    writeFileSync(
+      join(dir, `tmp/test-reports/${suite}.json`),
+      JSON.stringify({
+        suite,
+        hasError: false,
+        tests: titles.map((title) => ({
+          title,
+          suite,
+          hasError: false,
+          isSkipped: false,
+          isTodo: false,
+          isFailing: false,
+          isPinned: false,
+          ...flags,
+        })),
+      })
+    )
+  writeReport('functional', ['INS-5 health', 'route /health/live'])
+  writeReport('unit', ['ordinary check'])
+  const check = () => checkCriteria(dir, { requireReports: true })
+  const valid = check()
+  assert.isTrue(valid.ok, valid.errors.join('\n'))
+  for (const titles of [[], ['another test']]) {
+    writeReport('unit', titles)
+    assert.isFalse(check().ok)
+  }
+  for (const flag of ['isSkipped', 'isTodo', 'isFailing', 'isPinned', 'hasError']) {
+    writeReport('unit', ['ordinary check'], { [flag]: true })
+    assert.isFalse(check().ok, flag)
+  }
+  writeReport('unit', ['ordinary check'])
+  writeReport('functional', ['INS-5 health', 'unrelated'])
+  assert.isFalse(check().ok)
+})

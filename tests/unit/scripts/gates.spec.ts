@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from '@japa/runner'
@@ -101,33 +101,11 @@ jobs:
       - run: pnpm test docker
 `
 
-const L02_CI_YML = `
-name: CI
-jobs:
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - run: pnpm lint
-      - run: pnpm typecheck
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - run: pnpm test unit functional secrecy
-      - uses: actions/upload-artifact@v4
-  browser:
-    runs-on: ubuntu-latest
-    steps:
-      - run: pnpm test browser
-      - uses: actions/upload-artifact@v4
-  criteria:
-    runs-on: ubuntu-latest
-    steps:
-      - run: pnpm check:criteria --require-reports
-  docker:
-    runs-on: ubuntu-latest
-    steps:
-      - run: pnpm test docker
-`
+const L02_CI_YML =
+  BASE_CI_YML.replace('  browser:', '      - run: pnpm test secrecy\n  browser:').replace(
+    '  criteria:',
+    '      - run: pnpm test browser\n      - uses: actions/upload-artifact@v4\n  criteria:'
+  ) + '  coverage:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pnpm test unit\n'
 
 const BASE_PACKAGE_JSON = JSON.stringify({
   scripts: {
@@ -251,6 +229,34 @@ test.group('scripts/gates — core & honest scenarios', () => {
     assert.equal(result.gates.length, 5)
   })
 
+  test('accepts a same-suite test rename with approval and a typo fix outside criteria', ({
+    assert,
+  }) => {
+    const accepted = 'Rename the test in `tests/functional/readiness.spec.ts`'
+    const result = evaluateGates(
+      validL01Pr({
+        body: `Assouplissement : ${accepted}`,
+        comments: [makeReviewComment({ accepted }), makeReviewComment({ kind: 'attaque' })],
+        files: [
+          {
+            filename: 'tests/functional/readiness.spec.ts',
+            previousFilename: 'tests/functional/health.spec.ts',
+            status: 'renamed',
+            baseContent: "test('INS-5 health', ({ assert }) => assert.isTrue(true))",
+            headContent: "test('INS-5 readiness', ({ assert }) => assert.isTrue(true))",
+          },
+          {
+            filename: 'docs/features/01-instance.md',
+            status: 'modified',
+            baseContent: 'Instnace.\n- **INS-5** Health check',
+            headContent: 'Instance.\n- **INS-5** Health check',
+          },
+        ],
+      })
+    )
+    assert.isTrue(result.ok, result.gates.map((gate) => gate.message).join('\n'))
+  })
+
   test('honest L02 PR adding browser/secrecy suites, ci.yml jobs, dev:setup, and neutralized_values passes all 5 gates', ({
     assert,
   }) => {
@@ -293,7 +299,17 @@ test.group('scripts/gates — core & honest scenarios', () => {
             filename: 'tests/secrecy/routes.ts',
             status: 'added',
             baseContent: '',
-            headContent: 'export default {}',
+            headContent: 'export const routes = ["home", "health"]',
+          },
+          {
+            filename: 'tests/secrecy/routes.spec.ts',
+            status: 'added',
+            headContent: [
+              "import { test } from '@japa/runner'",
+              "import { routes } from './routes.js'",
+              "test('SEC-1 registry matches router', ({ assert }) => assert.isNotEmpty(routes))",
+              'for (const route of routes) { test(`route ${route} is registered`, ({ assert }) => assert.isString(route)) }',
+            ].join('\n'),
           },
           {
             filename: 'tests/secrecy/neutralized_values.ts',
@@ -375,10 +391,17 @@ test.group('scripts/gates — core & honest scenarios', () => {
             headContent: 'export default { login: "exempt" }',
           },
           {
+            filename: 'tests/functional/auth.spec.ts',
+            status: 'added',
+            headContent:
+              "test('AUTH-2 checks the invitation').with(['valid']).run(({ assert }, state) => assert.equal(state, 'valid'))",
+          },
+          {
             filename: 'tests/browser/auth.spec.ts',
             status: 'added',
             baseContent: '',
-            headContent: `test('AUTH-1 (e2e) user logs in', ({ assert }) => { assert.isTrue(true) })`,
+            headContent:
+              "import { test, expect } from '@playwright/test'; test('AUTH-1 (e2e) user logs in', async ({ page }) => { await expect(page.getByRole('main')).toBeVisible() })",
           },
           {
             filename: 'docs/roadmap.md',
@@ -1413,7 +1436,7 @@ test.group('scripts/gates — Gate 5 AST weakening & L02 control checks', () => 
     ].join('\n')
 
     // R16: Approved for app/frontend/index.ts must NOT cover app/backend/index.ts
-    const wrongPathRelax = 'eslint-disable temporaire sur app/frontend/index.ts'
+    const wrongPathRelax = 'eslint-disable temporaire sur `app/frontend/index.ts`'
     const r16Rejected = evaluateGates(
       validL01Pr({
         body: `Lot L01\nAssouplissement : ${wrongPathRelax}`,
@@ -1434,7 +1457,7 @@ test.group('scripts/gates — Gate 5 AST weakening & L02 control checks', () => 
     assert.isFalse(r16Rejected.gates[4].ok)
 
     // Basename-only "index.ts" must NOT cover app/backend/index.ts
-    const basenameOnlyRelax = 'eslint-disable temporaire sur index.ts'
+    const basenameOnlyRelax = 'eslint-disable temporaire sur `index.ts`'
     const basenameRejected = evaluateGates(
       validL01Pr({
         body: `Lot L01\nAssouplissement : ${basenameOnlyRelax}`,
@@ -1455,7 +1478,7 @@ test.group('scripts/gates — Gate 5 AST weakening & L02 control checks', () => 
     assert.isFalse(basenameRejected.gates[4].ok)
 
     // Exact relative path app/backend/index.ts -> PASSES
-    const exactPathRelax = 'eslint-disable temporaire sur app/backend/index.ts'
+    const exactPathRelax = 'eslint-disable temporaire sur `app/backend/index.ts`'
     const exactAccepted = evaluateGates(
       validL01Pr({
         body: `Lot L01\nAssouplissement : ${exactPathRelax}`,
@@ -1717,21 +1740,21 @@ test.group('scripts/gates — Gate 5 AST weakening & L02 control checks', () => 
   })
 })
 
-test.group('scripts/gates — origin/main integrity (A12/A26)', () => {
-  function runGit(cwd: string, args: string[]) {
-    execFileSync('git', args, {
-      cwd,
-      env: {
-        ...process.env,
-        GIT_AUTHOR_NAME: 'Test',
-        GIT_AUTHOR_EMAIL: 'test@example.test',
-        GIT_COMMITTER_NAME: 'Test',
-        GIT_COMMITTER_EMAIL: 'test@example.test',
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-  }
+function runGit(cwd: string, args: string[]) {
+  execFileSync('git', args, {
+    cwd,
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'Test',
+      GIT_AUTHOR_EMAIL: 'test@example.test',
+      GIT_COMMITTER_NAME: 'Test',
+      GIT_COMMITTER_EMAIL: 'test@example.test',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+}
 
+test.group('scripts/gates — origin/main integrity (A12/A26)', () => {
   test('A26: fails when origin/main ref is missing (single-branch clone), detects modified gate submodules, and bootstraps only when origin/main exists without scripts/gates.ts', ({
     assert,
     cleanup,
@@ -1804,5 +1827,339 @@ test.group('scripts/gates — origin/main integrity (A12/A26)', () => {
     runGit(fullClone, ['checkout', 'main'])
     const okRes = verifyOriginMainGateFiles(fullClone, 'main', { log: () => {} })
     assert.isFalse(okRes.bootstrapped)
+  })
+})
+
+test.group('Round three gate regressions', () => {
+  test('R24/A30/A31: rejects unanalysable declarations and tracks loop and data-driven tests', ({
+    assert,
+  }) => {
+    const direct = "test('a case', ({ assert }) => assert.isTrue(true))"
+    const data = "test('a case').with([1]).run(({ assert }, n) => assert.equal(n, 1))"
+    const loop =
+      'for (const route of routes) { test(`route ${route}`, ({ assert }) => assert.isTrue(true)) }'
+    const rejected = [
+      ['functional/helper.ts', "test('a case', ({ assert }) => assert.isTrue(true)).skip(true)"],
+      ['functional/sample.spec.ts', `if (flag) { ${direct} }`],
+      ['functional/sample.spec.ts', `test.group('group', () => { if (flag) return; ${direct} })`],
+      ['functional/sample.spec.ts', `test.group('group', () => { return; ${direct} })`],
+      ['functional/sample.spec.ts', `function register() { ${direct} }`],
+      ['functional/sample.spec.ts', `const registered = ${direct}; registered.skip(true)`],
+      [
+        'functional/sample.spec.ts',
+        `test.group('group', (group) => { group.tap(t => t.pin()); ${direct} })`,
+      ],
+      [
+        'functional/sample.spec.ts',
+        `import { test as check } from '@japa/runner'; ${direct.replace('test(', 'check(')}`,
+      ],
+      ['functional/sample.spec.ts', data.replace('[1]', '[]')],
+      ['functional/sample.spec.ts', "test('a case').run(({ assert }) => assert.isTrue(true))"],
+      ['functional/sample.spec.ts', "test('a ' + 'case', ({ assert }) => assert.isTrue(true))"],
+      ['functional/sample.spec.ts', "test('a case', namedCallback)"],
+      ['functional/sample.spec.ts', `routes.forEach(() => { ${direct} })`],
+      [
+        'functional/sample.spec.ts',
+        "test('a case', ({ assert }) => { if (flag) { assert.isTrue(true) } })",
+      ],
+      [
+        'functional/sample.spec.ts',
+        "test('a case', ({ assert }) => { try { assert.isTrue(true) } catch {} })",
+      ],
+      [
+        'functional/sample.spec.ts',
+        "test('a case', ({ assert }) => { if (flag) return; assert.isTrue(true) })",
+      ],
+      ['browser/sample.spec.ts', "test.fixme('a case', () => expect(true).toBe(true))"],
+    ]
+    assert.deepEqual(
+      rejected.map(
+        ([path, headContent]) =>
+          evaluateGates(
+            validL01Pr({
+              files: [{ filename: `tests/${path}`, status: 'added', headContent }],
+            })
+          ).gates[4].ok
+      ),
+      rejected.map(() => false)
+    )
+    for (const baseContent of [loop, data]) {
+      const file = { filename: 'tests/secrecy/routes.spec.ts', status: 'modified', baseContent }
+      assert.isTrue(
+        evaluateGates(validL01Pr({ files: [{ ...file, headContent: baseContent }] })).gates[4].ok
+      )
+      assert.isFalse(
+        evaluateGates(validL01Pr({ files: [{ ...file, headContent: '' }] })).gates[4].ok
+      )
+    }
+    const changed = evaluateGates(
+      validL01Pr({
+        files: [
+          {
+            filename: 'tests/functional/sample.spec.ts',
+            status: 'modified',
+            baseContent: direct,
+            headContent: direct.replace('isTrue(true)', 'equal(answer, 42)'),
+          },
+        ],
+      })
+    ).gates[4]
+    assert.isTrue(changed.ok)
+    assert.include(changed.message, 'a case')
+  })
+
+  test('R25/A32: reads blank header lines and rejects malformed current reviews and findings', ({
+    assert,
+  }) => {
+    const review = makeReviewComment({ id: 1 })
+    const attack = makeReviewComment({ id: 2, kind: 'attaque' })
+    const evaluate = (comment: PullRequestComment) =>
+      evaluateGates(
+        validL01Pr({
+          comments: [review, attack, comment],
+        })
+      ).gates[3]
+    assert.isTrue(evaluate({ ...review, body: review.body.replace('\nSHA', '\n\nSHA') }).ok)
+    const malformed = [
+      '- A1 — bloquant (secret) — file.ts:1 — Scenario',
+      '* A1 — bloquant — file.ts:1 — Scenario',
+      '+ A1 — bloquante — file.ts:1 — Scenario',
+      '1. A1 - bloquant: file.ts:1',
+      '- [A1] — bloquant — file.ts:1',
+      '- `A1` — bloquant — file.ts:1',
+      '### A1 (bloquant)',
+      '| A1 | bloquant | file.ts:1 |',
+      '```\n- A1 — bloquant — file.ts:1 — Scenario\n```',
+    ]
+    assert.deepEqual(
+      malformed.map((line) => evaluate({ ...review, body: review.body + '\n' + line }).ok),
+      malformed.map(() => false)
+    )
+    const wrapped = [
+      review.body
+        .split('\n')
+        .map((line) => line && '- ' + line)
+        .join('\n'),
+      review.body.replace('Avis : relecture', '| Avis | relecture |'),
+      review.body.replace('Avis', '🚩 Avis'),
+      review.body.replace('Avis : relecture', '`Avis : relecture`'),
+    ]
+    assert.deepEqual(
+      wrapped.map((body) => evaluate({ ...review, body }).ok),
+      wrapped.map(() => false)
+    )
+    assert.isTrue(
+      evaluate({
+        ...review,
+        body: `Réponses aux constats sur ${HEAD_SHA}\n- Vérification : Avis : relecture`,
+      }).ok
+    )
+  })
+
+  test('R23/A35: conservation of earlier blockers, unique IDs, ordered owner decisions, and owner-only relaxations', ({
+    assert,
+  }) => {
+    const review = makeReviewComment({ id: 1, bloquants: 1 })
+    const green = makeReviewComment({ id: 2, createdAt: '2026-12-19T12:01:00Z' })
+    const attack = makeReviewComment({ id: 3, kind: 'attaque', reviewAuthor: 'Anthropic' })
+    const dismissal = {
+      ...green,
+      id: 4,
+      body: `Écartement : R1 | SHA : ${HEAD_SHA} | Raison : hors périmètre`,
+    }
+    const agreement = {
+      ...green,
+      id: 5,
+      createdAt: '2026-12-19T12:02:00Z',
+      body: `Accord écartement : R1 | SHA : ${HEAD_SHA} | Relecteur : Anthropic`,
+    }
+    const evaluate = (comments: PullRequestComment[]) =>
+      evaluateGates(validL01Pr({ comments })).gates[3]
+    assert.isFalse(evaluate([review, green, attack]).ok)
+    assert.isTrue(evaluate([review, green, attack, dismissal, agreement]).ok)
+    assert.isFalse(
+      evaluate([
+        review,
+        green,
+        attack,
+        dismissal,
+        { ...agreement, createdAt: '2026-12-19T11:59:00Z' },
+      ]).ok
+    )
+    assert.isFalse(evaluate([review, green, attack, dismissal, agreement, { ...review, id: 7 }]).ok)
+    const accepted = 'Remove a check from `app/example.ts`'
+    const weakened = validL01Pr({
+      body: `Assouplissement : ${accepted}`,
+      files: [
+        { filename: 'app/example.ts', status: 'added', headContent: '// @ts-nocheck\nexport {}' },
+      ],
+      comments: [makeReviewComment({ accepted }), attack],
+    })
+    assert.isTrue(evaluateGates(weakened).gates[4].ok)
+    assert.isFalse(evaluateGates({ ...weakened, authorLogin: 'contributor' }).gates[4].ok)
+  })
+
+  test('R15/A36: L02 preserves every existing CI and suite setting', ({ assert }) => {
+    const actualWorkflow = readFileSync(
+      new URL('../../../.github/workflows/ci.yml', import.meta.url),
+      'utf8'
+    )
+    const cases = [
+      [
+        '.github/workflows/ci.yml',
+        actualWorkflow,
+        actualWorkflow.replace('  lint:', '  lint:\n    continue-on-error: true'),
+      ],
+      [
+        '.github/workflows/ci.yml',
+        actualWorkflow,
+        actualWorkflow.replace('    needs: [test, browser, docker]\n', ''),
+      ],
+      [
+        '.github/workflows/ci.yml',
+        BASE_CI_YML,
+        BASE_CI_YML.replace('  lint:', '  lint:\n    continue-on-error: true'),
+      ],
+      [
+        '.github/workflows/ci.yml',
+        BASE_CI_YML,
+        BASE_CI_YML.replace('  lint:', '  lint:\n    env: { CI: false }'),
+      ],
+      [
+        '.github/workflows/ci.yml',
+        BASE_CI_YML,
+        BASE_CI_YML.replace('name: CI', 'name: CI\non: { pull_request: { paths-ignore: ["**"] } }'),
+      ],
+      [
+        '.github/workflows/ci.yml',
+        BASE_CI_YML,
+        BASE_CI_YML.replace('- run: pnpm lint', '- shell: bash {0}\n        run: pnpm lint'),
+      ],
+      [
+        '.github/workflows/ci.yml',
+        BASE_CI_YML,
+        BASE_CI_YML.replace('- run: pnpm lint', '- run: |\n          exit 0\n          pnpm lint'),
+      ],
+      [
+        '.github/workflows/ci.yml',
+        BASE_CI_YML,
+        BASE_CI_YML.replace(
+          'actions/upload-artifact@v4',
+          'actions/upload-artifact@v4\n        with: { if-no-files-found: ignore }'
+        ),
+      ],
+      ['.github/workflows/extra.yml', '', BASE_CI_YML],
+      ['adonisrc.ts', BASE_ADONISRC, L02_ADONISRC.replace('timeout: 10000', 'timeout: 5')],
+      [
+        'adonisrc.ts',
+        BASE_ADONISRC,
+        L02_ADONISRC.replace(
+          'forceExit: false',
+          'forceExit: false, filters: { tags: ["routine"] }'
+        ),
+      ],
+    ]
+    assert.deepEqual(
+      cases.map(
+        ([filename, baseContent, headContent]) =>
+          evaluateGates(
+            validL01Pr({
+              baseRoadmapMarkdown: BASE_ROADMAP_L01_DONE,
+              headRoadmapMarkdown: HEAD_ROADMAP_L02_DONE,
+              files: [
+                { filename, baseContent, headContent, status: baseContent ? 'modified' : 'added' },
+              ],
+            })
+          ).gates[4].ok
+      ),
+      cases.map(() => false)
+    )
+  })
+
+  test('R16/A39 and A33/A40: exact paths, visible approvals, directives, and screen files', ({
+    assert,
+  }) => {
+    const check = (filename: string, headContent: string, path = '') => {
+      const accepted = `Allow suppression in ${path}`
+      return evaluateGates(
+        validL01Pr({
+          files: [{ filename, headContent, status: 'added' }],
+          ...(path && {
+            body: `Assouplissement : ${accepted}`,
+            comments: [makeReviewComment({ accepted }), makeReviewComment({ kind: 'attaque' })],
+          }),
+        })
+      ).gates
+    }
+    const filename = 'app/backend/index.ts'
+    const code = '// @ts-nocheck\nexport {}'
+    for (const path of [filename, `\`${filename}.bak\``, `\`other/${filename}\``]) {
+      assert.isFalse(check(filename, code, path)[4].ok, path)
+    }
+    const covered = check(filename, code, `\`${filename}\``)[4]
+    assert.isTrue(covered.ok)
+    assert.include(covered.message, `Assouplissement : Allow suppression in \`${filename}\``)
+    for (const ext of ['jsx', 'tsx']) assert.isFalse(check(`app/x.${ext}`, code)[4].ok)
+    for (const path of [
+      'inertia/app.ts',
+      'inertia/other/Button.vue',
+      'resources/views/inertia_layout.edge',
+    ]) {
+      assert.isFalse(check(path, '')[3].ok, path)
+    }
+    const previousEnv = process.env.NODE_ENV
+    try {
+      process.env.NODE_ENV = 'production'
+      const directives = ['ignore', 'expect-error', 'skip', 'nocheck']
+      assert.deepEqual(
+        directives.map(
+          (directive) =>
+            check('inertia/x.vue', `<template><!-- @vue-${directive} --><div /></template>`)[4].ok
+        ),
+        directives.map(() => false)
+      )
+    } finally {
+      if (previousEnv === undefined) delete process.env.NODE_ENV
+      else process.env.NODE_ENV = previousEnv
+    }
+  })
+
+  test('A34: preserves held lots, sections, and milestones absent an owner agreement', ({
+    assert,
+  }) => {
+    const pending = '## Questions en attente\n- Question still open\n'
+    const deferred = '## Constats reportés\n- **A18** → L02 : follow up\n'
+    const base = `## Jalon 1\n${BASE_ROADMAP_L01_DONE}${pending}${deferred}`.replace(
+      'AUTH-1, AUTH-2 | à faire',
+      'AUTH-1, AUTH-2 | en attente'
+    )
+    const run = (headRoadmapMarkdown: string, body = '', authorLogin = 'repo-owner') =>
+      evaluateGates(
+        validL01Pr({
+          baseRoadmapMarkdown: base,
+          headRoadmapMarkdown,
+          body,
+          authorLogin,
+          files: [{ filename: 'docs/roadmap.md', status: 'modified' }],
+        })
+      )
+    const cases = [
+      base.replace('AUTH-1, AUTH-2 | en attente', 'AUTH-1, AUTH-2 | à faire'),
+      base.replace('- Question still open', ''),
+      base.replace('- **A18** → L02 : follow up', ''),
+      base.replace('## Jalon 1', '## Jalon 2'),
+      base.replace('| L03 | Auth |', '| L03 | |'),
+    ]
+    assert.deepEqual(
+      cases.map((head) => run(head).ok),
+      cases.map(() => false)
+    )
+    assert.isTrue(run(cases[0], 'Accord du propriétaire : reprise validée').ok)
+    assert.isFalse(run(cases[0], 'Accord du propriétaire : reprise validée', 'contributor').ok)
+    assert.isTrue(run(base + '\n## Bilan des lots\n| L01 | #1 |').isFollowUpPr)
+    assert.isTrue(
+      run(cases[2].replace('INS-6, INS-7, SEC-1 | à faire', 'INS-6, INS-7, SEC-1 | fait')).gates[1]
+        .ok
+    )
   })
 })

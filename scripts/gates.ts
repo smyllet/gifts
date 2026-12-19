@@ -8,9 +8,11 @@ import {
   extractDismissals,
   looksLikeMalformedReview,
   parseReviewComment,
+  protocolLines,
 } from './gates/reviews.ts'
 import {
   compareLotsForFollowUp,
+  compareRoadmapChanges,
   findRemovedCriteriaInRoadmap,
   findRoadmapIntegrityErrors,
   findTransitionedToDoneLots,
@@ -126,8 +128,23 @@ export function evaluateGates(data: PullRequestData): GatesEvaluation {
 
   const touchesOnlyRoadmap = data.files.length === 1 && data.files[0].filename === 'docs/roadmap.md'
 
-  const isFollowUpPr = touchesOnlyRoadmap && compareLotsForFollowUp(baseLots, headLots)
-  const isSplitPr = !isFollowUpPr && touchesOnlyRoadmap && isValidSplitRoadmap(baseLots, headLots)
+  const isSplitPr = touchesOnlyRoadmap && isValidSplitRoadmap(baseLots, headLots)
+  const ownerAuthored = data.authorLogin.toLowerCase() === data.repoOwner.toLowerCase()
+  const ownerAgreement =
+    ownerAuthored &&
+    protocolLines(data.body).some((line) => /^Accord du propriétaire\s*:\s*\S/i.test(line))
+  const roadmapChanges = compareRoadmapChanges(
+    data.baseRoadmapMarkdown,
+    data.headRoadmapMarkdown,
+    baseLots,
+    headLots,
+    isSplitPr
+  )
+  const isFollowUpPr =
+    touchesOnlyRoadmap &&
+    roadmapChanges.sameOutside &&
+    roadmapChanges.errors.length === 0 &&
+    compareLotsForFollowUp(baseLots, headLots)
 
   const touchesGateFiles = data.files.some((f) => isGateFile(f.filename, f))
   const isGateChangePr = l02DoneOnBase && touchesGateFiles
@@ -178,6 +195,17 @@ export function evaluateGates(data: PullRequestData): GatesEvaluation {
   const removedRoadmapCriteria = findRemovedCriteriaInRoadmap(baseLots, headLots)
   const roadmapIntegrityErrors = isSplitPr ? [] : findRoadmapIntegrityErrors(baseLots, headLots)
   const gate2Errors: string[] = []
+  if (!ownerAgreement) {
+    gate2Errors.push(
+      ...roadmapChanges.errors.map(
+        (error) =>
+          `${error} (ligne « Accord du propriétaire : … » requise dans la PR du propriétaire)`
+      )
+    )
+  }
+  for (const lot of headLots) {
+    if (!lot.content) gate2Errors.push(`contenu absent pour le lot ${lot.id}`)
+  }
   if (!criteriaJobOk) {
     gate2Errors.push('job CI criteria non vert sur ce SHA')
   }
@@ -267,7 +295,11 @@ export function evaluateGates(data: PullRequestData): GatesEvaluation {
   if (effectiveLevel === 'surveillé' || effectiveLevel === 'sensible') {
     requiredControls.add('attaque')
   }
-  if (data.files.some((f) => isScreenFile(f.filename))) {
+  if (
+    data.files.some(
+      (f) => isScreenFile(f.filename) || (!!f.previousFilename && isScreenFile(f.previousFilename))
+    )
+  ) {
     requiredControls.add('visuel')
   }
 
@@ -288,32 +320,37 @@ export function evaluateGates(data: PullRequestData): GatesEvaluation {
   }
 
   // Gate 5: Nothing weakened
-  const weakenings = detectWeakenings(data.files, baseLots, headLots, l01DoneOnBase, l02DoneOnBase)
-  const declaredRelaxations =
-    data.authorLogin.toLowerCase() === data.repoOwner.toLowerCase()
-      ? extractDeclaredRelaxations(data.body)
-      : []
+  const { findings: weakenings, changedTests } = detectWeakenings(
+    data.files,
+    baseLots,
+    headLots,
+    l01DoneOnBase,
+    l02DoneOnBase
+  )
+  const declaredRelaxations = ownerAuthored ? extractDeclaredRelaxations(data.body) : []
   const latestRelecture = reviewEval.latestByKind.get('relecture')
-  const acceptedRelaxations = latestRelecture?.acceptedRelaxations ?? []
-  const acceptedSet = new Set(acceptedRelaxations)
-
+  const approvals = [...(latestRelecture?.acceptedRelaxations ?? [])]
+  const remainingRelaxations: string[] = []
   const gate5Errors: string[] = []
   for (const declared of declaredRelaxations) {
-    if (!acceptedSet.has(declared)) {
+    const approval = approvals.indexOf(declared)
+    if (approval < 0) {
       gate5Errors.push(`assouplissement non accepté à l’identique dans l’avis : "${declared}"`)
+    } else {
+      approvals.splice(approval, 1)
+      remainingRelaxations.push(declared)
     }
   }
 
-  const remainingRelaxations = declaredRelaxations.filter((d) => acceptedSet.has(d))
-  let coveredCount = 0
+  const covered: string[] = []
 
   for (const finding of weakenings) {
     const matchIdx = remainingRelaxations.findIndex((relax) =>
       matchRelaxationToFinding(relax, finding)
     )
     if (matchIdx !== -1) {
-      remainingRelaxations.splice(matchIdx, 1)
-      coveredCount++
+      const [relaxation] = remainingRelaxations.splice(matchIdx, 1)
+      covered.push(`${finding.message} — Assouplissement : ${relaxation}`)
     } else {
       gate5Errors.push(finding.message)
     }
@@ -324,11 +361,11 @@ export function evaluateGates(data: PullRequestData): GatesEvaluation {
     name: 'Rien d’affaibli',
     ok: gate5Errors.length === 0,
     message:
-      gate5Errors.length === 0
-        ? coveredCount > 0
-          ? `affaiblissement couvert par ${coveredCount} assouplissement(s) accepté(s)`
-          : 'aucun test, critère ou règle de lint affaibli'
-        : gate5Errors.join(' ; '),
+      [
+        ...gate5Errors,
+        ...covered,
+        ...(changedTests.length ? ['Tests existants modifiés à relire', ...changedTests] : []),
+      ].join(' ; ') || 'aucun test, critère ou règle de lint affaibli',
   }
 
   const gates = [gate1, gate2, gate3, gate4, gate5]

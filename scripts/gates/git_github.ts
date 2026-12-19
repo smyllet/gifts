@@ -276,6 +276,7 @@ export function fetchPullRequestData(prNumber: number): PullRequestData {
     user: { login: string } | null
     body: string | null
     created_at: string
+    updated_at: string
   }>(`repos/${owner}/${repo}/issues/${prNumber}/comments`)
 
   const rawReviews = ghApiPaginated<{
@@ -291,6 +292,7 @@ export function fetchPullRequestData(prNumber: number): PullRequestData {
       authorLogin: c.user?.login ?? '',
       body: c.body ?? '',
       createdAt: c.created_at,
+      updatedAt: c.updated_at,
     })),
     ...rawReviews
       .filter((r) => (r.body ?? '').trim().length > 0)
