@@ -27,6 +27,27 @@ export interface DiscoveredTest {
   suite: string
 }
 
+export interface SuiteReportTest {
+  title: string
+  expandedTitle?: string
+  suite: string
+  isSkipped: boolean
+  isTodo: boolean
+  isFailing: boolean
+  isPinned: boolean
+  hasError: boolean
+}
+
+export interface SuiteReport {
+  suite: string
+  hasError: boolean
+  tests: SuiteReportTest[]
+}
+
+export interface CheckCriteriaOptions {
+  requireReports?: boolean
+}
+
 export interface CriteriaCheckResult {
   ok: boolean
   errors: string[]
@@ -151,23 +172,79 @@ function listSpecFiles(dir: string): string[] {
   return results
 }
 
+const DISABLED_CHAIN_METHODS = new Set(['skip', 'pin', 'disable', 'fails', 'todo', 'only'])
+
 function hasDisabledChain(node: ts.CallExpression): boolean {
+  if (
+    ts.isPropertyAccessExpression(node.expression) &&
+    DISABLED_CHAIN_METHODS.has(node.expression.name.text)
+  ) {
+    return true
+  }
+
   let current: ts.Node = node
   while (current.parent) {
-    if (
-      ts.isPropertyAccessExpression(current.parent) &&
-      current.parent.expression === current &&
-      ['skip', 'pin', 'disable'].includes(current.parent.name.text)
-    ) {
-      return true
-    }
-    if (ts.isCallExpression(current.parent) && current.parent.expression === current) {
-      current = current.parent
-      continue
+    if (ts.isPropertyAccessExpression(current.parent) && current.parent.expression === current) {
+      if (DISABLED_CHAIN_METHODS.has(current.parent.name.text)) {
+        return true
+      }
+      if (
+        current.parent.parent &&
+        ts.isCallExpression(current.parent.parent) &&
+        current.parent.parent.expression === current.parent
+      ) {
+        current = current.parent.parent
+        continue
+      }
+      break
     }
     break
   }
   return false
+}
+
+function hasEarlyReturnInTestScope(body: ts.Block): boolean {
+  let found = false
+
+  function scan(node: ts.Node) {
+    if (found) return
+    if (ts.isReturnStatement(node)) {
+      found = true
+      return
+    }
+    if (
+      ts.isFunctionDeclaration(node) ||
+      ts.isFunctionExpression(node) ||
+      ts.isArrowFunction(node) ||
+      ts.isClassDeclaration(node) ||
+      ts.isClassExpression(node)
+    ) {
+      return
+    }
+    ts.forEachChild(node, scan)
+  }
+
+  for (const stmt of body.statements) {
+    scan(stmt)
+  }
+  return found
+}
+
+function isSubstantiveTestCallback(callbackNode: ts.Expression): boolean {
+  if (!ts.isArrowFunction(callbackNode) && !ts.isFunctionExpression(callbackNode)) {
+    return false
+  }
+  if (!ts.isBlock(callbackNode.body)) {
+    return true
+  }
+  const nonEmptyStatements = callbackNode.body.statements.filter((s) => !ts.isEmptyStatement(s))
+  if (nonEmptyStatements.length === 0) {
+    return false
+  }
+  if (hasEarlyReturnInTestScope(callbackNode.body)) {
+    return false
+  }
+  return true
 }
 
 export function extractActiveTestsFromSource(
@@ -180,27 +257,43 @@ export function extractActiveTestsFromSource(
 
   function visit(node: ts.Node, inDisabledGroup: boolean) {
     if (ts.isCallExpression(node)) {
-      // Detect test.group(...).skip(...) or test.group.skip(...)
-      if (
-        ts.isPropertyAccessExpression(node.expression) &&
-        ts.isIdentifier(node.expression.expression) &&
-        node.expression.expression.text === 'test' &&
-        node.expression.name.text === 'group'
-      ) {
+      const isGroupCall =
+        (ts.isPropertyAccessExpression(node.expression) &&
+          ts.isIdentifier(node.expression.expression) &&
+          node.expression.expression.text === 'test' &&
+          node.expression.name.text === 'group') ||
+        (ts.isPropertyAccessExpression(node.expression) &&
+          ts.isPropertyAccessExpression(node.expression.expression) &&
+          ts.isIdentifier(node.expression.expression.expression) &&
+          node.expression.expression.expression.text === 'test' &&
+          node.expression.expression.name.text === 'group')
+
+      if (isGroupCall) {
         const groupDisabled = inDisabledGroup || hasDisabledChain(node)
         ts.forEachChild(node, (child) => visit(child, groupDisabled))
         return
       }
 
+      const isDirectTestCall = ts.isIdentifier(node.expression) && node.expression.text === 'test'
+      const isTestMethodCall =
+        ts.isPropertyAccessExpression(node.expression) &&
+        ts.isIdentifier(node.expression.expression) &&
+        node.expression.expression.text === 'test' &&
+        node.expression.name.text !== 'group' &&
+        node.expression.name.text !== 'macro'
+
       if (
         !inDisabledGroup &&
-        ts.isIdentifier(node.expression) &&
-        node.expression.text === 'test' &&
+        (isDirectTestCall || isTestMethodCall) &&
         !hasDisabledChain(node) &&
         node.arguments.length >= 2
       ) {
         const titleArg = node.arguments[0]
-        if (ts.isStringLiteral(titleArg) || ts.isNoSubstitutionTemplateLiteral(titleArg)) {
+        const callbackArg = node.arguments[1]
+        if (
+          (ts.isStringLiteral(titleArg) || ts.isNoSubstitutionTemplateLiteral(titleArg)) &&
+          isSubstantiveTestCallback(callbackArg)
+        ) {
           tests.push({
             title: titleArg.text,
             file: filePath,
@@ -233,7 +326,27 @@ export function discoverActiveTests(rootDir: string): DiscoveredTest[] {
   return discovered
 }
 
-export function checkCriteria(rootDir: string): CriteriaCheckResult {
+export function allowedSuitesForCriterion(id: string, def?: CriterionDefinition): string[] {
+  if (def?.isE2e) return ['browser']
+  if (id === 'DEP-4') return ['docker']
+  if (/^SEC-[1-6]$/.test(id)) return ['secrecy']
+  return ['functional', 'secrecy']
+}
+
+function readSuiteReport(rootDir: string, suite: string): SuiteReport | null {
+  const reportPath = join(rootDir, 'tmp/test-reports', `${suite}.json`)
+  try {
+    const raw = readFileSync(reportPath, 'utf8')
+    return JSON.parse(raw) as SuiteReport
+  } catch {
+    return null
+  }
+}
+
+export function checkCriteria(
+  rootDir: string,
+  options: CheckCriteriaOptions = {}
+): CriteriaCheckResult {
   const errors: string[] = []
   const roadmapPath = join(rootDir, 'docs/roadmap.md')
   const roadmap = parseRoadmap(readFileSync(roadmapPath, 'utf8'))
@@ -264,11 +377,26 @@ export function checkCriteria(rootDir: string): CriteriaCheckResult {
 
   const doneLots = roadmap.filter((lot) => lot.status === 'fait')
   const checkedCriteria: string[] = []
+  const dueSuites = new Set<string>()
+  const reports = new Map<string, SuiteReport | null>()
+
+  const getReport = (suite: string): SuiteReport | null => {
+    if (!reports.has(suite)) {
+      reports.set(suite, readSuiteReport(rootDir, suite))
+    }
+    return reports.get(suite)!
+  }
+
+  if (doneLots.some((l) => l.id === 'L02')) {
+    dueSuites.add('browser')
+    dueSuites.add('secrecy')
+  }
 
   for (const lot of doneLots) {
     for (const id of lot.criteria) {
       checkedCriteria.push(id)
       const def = definitions.get(id)
+      const allowedSuites = allowedSuitesForCriterion(id, def)
       const titleRegex = new RegExp(`^${id}(?:\\s|$)`)
       const matchingTests = activeTests.filter((t) => titleRegex.test(t.title))
 
@@ -279,21 +407,58 @@ export function checkCriteria(rootDir: string): CriteriaCheckResult {
         continue
       }
 
-      if (def?.isE2e) {
-        const hasBrowserTest = matchingTests.some((t) => t.suite === 'browser')
-        if (!hasBrowserTest) {
+      const validStaticTests = matchingTests.filter((t) => allowedSuites.includes(t.suite))
+      if (validStaticTests.length === 0) {
+        errors.push(
+          `Criterion ${id} (lot ${lot.id}) must be covered in ${allowedSuites.join(' or ')} suite (found only in: ${matchingTests.map((t) => t.file).join(', ')})`
+        )
+        continue
+      }
+
+      for (const s of allowedSuites) {
+        if (validStaticTests.some((t) => t.suite === s)) {
+          dueSuites.add(s)
+        }
+      }
+
+      // Check execution reports if available (or required)
+      const suitesWithReport = allowedSuites.filter((s) => getReport(s) !== null)
+      if (suitesWithReport.length > 0) {
+        const passedInReport = suitesWithReport.some((s) => {
+          const report = getReport(s)!
+          if (report.hasError) return false
+          return report.tests.some(
+            (t) =>
+              titleRegex.test(t.title) &&
+              !t.hasError &&
+              !t.isSkipped &&
+              !t.isTodo &&
+              !t.isFailing &&
+              !t.isPinned
+          )
+        })
+        if (!passedInReport) {
           errors.push(
-            `Criterion ${id} (lot ${lot.id}) is (e2e) and must be covered in tests/browser/ (found only in: ${matchingTests.map((t) => t.file).join(', ')})`
+            `Criterion ${id} (lot ${lot.id}) did not pass in execution report for ${suitesWithReport.join(', ')}`
           )
         }
-      } else {
-        const allowedSuites = new Set(['functional', 'secrecy', 'docker'])
-        const hasValidSuiteTest = matchingTests.some((t) => allowedSuites.has(t.suite))
-        if (!hasValidSuiteTest) {
-          errors.push(
-            `Criterion ${id} (lot ${lot.id}) must be covered in functional, secrecy, or docker suite (found only in: ${matchingTests.map((t) => t.file).join(', ')})`
-          )
-        }
+      } else if (options.requireReports) {
+        errors.push(
+          `Missing execution report for criterion ${id} (lot ${lot.id}, expected suite: ${allowedSuites.join(' or ')})`
+        )
+      }
+    }
+  }
+
+  if (options.requireReports) {
+    for (const suite of dueSuites) {
+      const report = getReport(suite)
+      if (!report) {
+        errors.push(`Missing execution report for due suite "${suite}"`)
+      } else if (report.hasError) {
+        errors.push(`Execution report for suite "${suite}" has errors`)
+      } else if (report.tests.length === 0) {
+        errors.push(`Execution report for due suite "${suite}" is empty`)
       }
     }
   }
@@ -308,7 +473,8 @@ export function checkCriteria(rootDir: string): CriteriaCheckResult {
 
 function main() {
   const rootDir = resolve(process.cwd())
-  const result = checkCriteria(rootDir)
+  const requireReports = process.argv.includes('--require-reports')
+  const result = checkCriteria(rootDir, { requireReports })
 
   if (!result.ok) {
     console.error('Criteria check FAILED:')
