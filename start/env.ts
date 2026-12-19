@@ -20,32 +20,21 @@ let parsedAppUrl: URL
 try {
   parsedAppUrl = new URL(appUrlRaw)
 } catch {
-  throw new Error(`Invalid environment variable APP_URL: "${appUrlRaw}" is not a valid URL`)
+  throw new Error('Invalid environment variable APP_URL: must be a valid URL')
 }
 
-if (
-  parsedAppUrl.username !== '' ||
-  parsedAppUrl.password !== '' ||
-  appUrlRaw.endsWith('/') ||
-  parsedAppUrl.pathname !== '/' ||
-  parsedAppUrl.search !== '' ||
-  parsedAppUrl.hash !== ''
-) {
-  throw new Error(
-    `Invalid environment variable APP_URL: must be an origin without credentials, path, query, or hash (received "${appUrlRaw}")`
-  )
+if (parsedAppUrl.protocol !== 'https:' && parsedAppUrl.protocol !== 'http:') {
+  throw new Error('Invalid environment variable APP_URL: protocol must be http:// or https://')
 }
 
 const nodeEnv = env.get('NODE_ENV')
 if (nodeEnv === 'production' && parsedAppUrl.protocol !== 'https:') {
-  throw new Error(
-    `Invalid environment variable APP_URL: production requires an https:// URL (received "${appUrlRaw}")`
-  )
+  throw new Error('Invalid environment variable APP_URL: production requires an https:// origin')
 }
 
-if (parsedAppUrl.protocol !== 'https:' && parsedAppUrl.protocol !== 'http:') {
+if (parsedAppUrl.origin === 'null' || appUrlRaw !== parsedAppUrl.origin) {
   throw new Error(
-    `Invalid environment variable APP_URL: unsupported protocol "${parsedAppUrl.protocol}"`
+    'Invalid environment variable APP_URL: must be a bare origin without credentials, path, query, hash, or whitespace'
   )
 }
 
