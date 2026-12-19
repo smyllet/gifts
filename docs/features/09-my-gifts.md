@@ -20,7 +20,7 @@ Retrouver tout ce qu'on s'est engagé à offrir, et savoir ce qui a changé depu
 - L'application compare la copie à l'état actuel. Comptent : titre, note, lien, prix, image et Variantes (la choisie en premier). Ne comptent pas : l'ordre, le coup de cœur, le nom de la Liste et la date, qui sont simplement mis à jour à l'affichage.
 - **Modifié** : badge « Léa a modifié ce souhait », avec l'avant et l'après de chaque champ. « J'ai vu » remplace la copie par l'état actuel. La Réservation reste.
 - **Variante choisie retirée** : signalé à part, car il faut en choisir une autre. Il suffit d'en choisir une nouvelle, ou « Je garde l'ancienne », si elle est déjà achetée : la Variante reste dans la copie avec `variantKept: true`, l'alerte disparaît, et « J'ai vu » ne l'efface pas.
-- **Retiré** : « Léa a retiré ce souhait. Elle ne sait pas que tu l'avais réservé. » La copie reste lisible, image comprise. On choisit « Je l'offre quand même » (remplit `acknowledged_at` : l'alerte disparaît, le cadeau reste dans À offrir) ou « Je ne l'offre plus » (supprime la Réservation).
+- **Retiré** : « Léa a retiré ce souhait. Léa ne sait pas que tu l'avais réservé. » La copie reste lisible, image comprise. On choisit « Je l'offre quand même » (remplit `acknowledged_at` : l'alerte disparaît, le cadeau reste dans À offrir) ou « Je ne l'offre plus » (supprime la Réservation).
 - **Reçu** : « Léa a noté l'avoir reçu ». Va dans Passés.
 - Si l'on n'a plus accès à la Liste, la ligne le dit et montre la copie, sans comparer. Un retrait est tout de même signalé.
 

@@ -24,7 +24,7 @@ Permettre à quelqu'un d'agir pour une Personne qui n'utilise pas l'application,
 - Retirer un Manager ne change rien aux Réservations ni aux Surprises faites au nom de la Personne.
 
 ### Un seul Manager
-Une Personne **sans Compte** qui n'a qu'un Manager affiche un avertissement, sur sa fiche d'administration et dans « Mes listes » de ce Manager : « Tu es seule à gérer Papy. S'il veut t'offrir quelque chose, personne ne pourra l'enregistrer. Demande à un admin d'ajouter quelqu'un. » Il ne dépend que du nombre de Managers et s'affiche toujours dans ce cas.
+Une Personne **sans Compte** qui n'a qu'un Manager affiche un avertissement, sur sa fiche d'administration et dans « Mes listes » de ce Manager : « Tu gères Papy sans personne d'autre. Si Papy veut t'offrir quelque chose, personne ne pourra l'enregistrer. Demande à un admin d'ajouter quelqu'un. » Il ne dépend que du nombre de Managers et s'affiche toujours dans ce cas.
 
 ### Interface
 Pas de mode « agir en tant que ». Les Listes de Papy sont dans « Mes listes », sous son nom ; ses cadeaux dans un onglet de « Mes cadeaux » ; et au moment de réserver, on choisit « Moi » ou « Papy » ([07](07-reservations.md#réserver)).

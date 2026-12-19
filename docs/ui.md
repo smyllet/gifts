@@ -3,7 +3,7 @@
 Les maquettes validées sont dans `docs/mockups/`. Elles font foi pour l'apparence, ce document pour les règles. Tant qu'elles ne sont pas validées, aucun lot d'interface ne commence.
 
 ## Ton
-Chaleureux et sobre : fond clair et doux, grandes photos, coins arrondis, un seul accent. Les cadeaux servent toute l'année, donc ni sapin ni neige. Pas de thème sombre en v1.
+Chaleureux et sobre : fond clair et doux, coins arrondis, une couleur pastel et une forme d'avatar par Personne, et un seul accent cobalt pour les actions. La couleur d'une Personne ne signale jamais un état. Quand une Liste a une date, elle est suivie de « dans N jours ». Les cadeaux servent toute l'année, donc ni sapin ni neige. Pas de thème sombre en v1.
 
 L'application **tutoie**, avec des phrases courtes et des mots courants. On n'écrit jamais « passkey » sans l'expliquer : « Tu te connectes avec ton visage, ton empreinte ou le code de ton téléphone ».
 
@@ -11,14 +11,14 @@ L'application **tutoie**, avec des phrases courtes et des mots courants. On n'é
 - Texte courant de 18 px, jamais moins de 15 px. La page reste utilisable avec le texte agrandi à 200 %.
 - Zones tactiles d'au moins 48 × 48 px.
 - Contraste AA (WCAG 2.2). Une information n'est jamais donnée par la couleur seule.
-- Un bouton porte un texte. Une icône seule est réservée à `⋯`, à la cloche et à la fermeture, avec un libellé pour les lecteurs d'écran.
+- Un bouton porte un texte. Une icône seule est réservée à `⋯`, à la cloche, au retour et à la fermeture, avec un libellé pour les lecteurs d'écran.
 - Tout ce qui se fait en glissant se fait aussi avec des boutons.
 - `prefers-reduced-motion` est respecté.
 
 ## Ossature
 Conçue pour le téléphone d'abord.
 
-- **Barre du bas** sur téléphone, barre latérale sur ordinateur : **Accueil**, **Mes listes**, **Mes cadeaux**, **Moi**.
+- **Barre du bas** sur téléphone, barre latérale sur ordinateur : **Accueil**, **Mes listes**, **Mes cadeaux**, **Moi**. Avec un texte très agrandi, elle passe sur deux lignes et ne reste plus collée en bas de l'écran.
 - **En-tête** : titre, retour si nécessaire, cloche des notifications, et `⋯` pour les actions secondaires.
 - « Administration » se trouve dans **Moi**, pour les Admins seulement.
 - Pages sans session (connexion, invitation, récupération, lien d'appareil) : une colonne étroite, centrée, sans navigation.

@@ -13,7 +13,7 @@ Créer une Liste, choisir qui la voit, et trouver facilement celles des autres.
 - Un nom (1 à 80 caractères) et une date d'occasion facultative.
 - Elle appartient à une Personne, et ne change jamais de Destinataire.
 - Le Destinataire et ses Managers peuvent la modifier, la partager, l'archiver ([14](14-after-occasion.md)) et la supprimer.
-- À la création, tous les Groupes du Destinataire sont cochés. On peut en décocher. Sans aucun Groupe, c'est un **Brouillon**, présenté comme tel (« Toi seule la vois », et ses Managers s'il y en a).
+- À la création, tous les Groupes du Destinataire sont cochés. On peut en décocher. Sans aucun Groupe, c'est un **Brouillon**, présenté comme tel (« Personne d'autre que toi ne la voit », et ses Managers s'il y en a).
 - Seuls les Groupes du **Destinataire** peuvent être choisis, jamais ceux du Manager qui agit.
 - **Supprimer** demande une confirmation au texte fixe : « La liste et ses souhaits seront supprimés. Si quelqu'un avait réservé un souhait, il sera prévenu. »
 
@@ -34,6 +34,7 @@ Ce que chacun voit des Réservations est dans [secrecy.md](../secrecy.md#qui-voi
 - Une Liste partagée avec deux de mes Groupes apparaît dans les deux. C'est la même.
 - Moi-même, je n'apparais pas dans les Groupes : mes Listes sont dans « Mes listes ».
 - Une Personne sans Liste est montrée avec « Pas encore de liste ».
+- Une Liste montre les images de ses premiers Souhaits qui en ont une, trois au plus, dans l'ordre de la Liste. Sans image, une icône de cadeau. Ni une Surprise ni une Réservation n'y change rien, pour personne.
 - Le nombre de Souhaits peut être montré. Aucun compteur de Réservations : « 3 déjà pris » n'apparaît nulle part, pour personne.
 
 ### Vue neutre
@@ -67,3 +68,4 @@ Un Manager du Destinataire, ou tout membre qui voit la Liste, peut choisir « Vu
 - **LST-10** Supprimer une Liste supprime Souhaits, Surprises et lien de partage ; le texte de confirmation est toujours le même.
 - **LST-11** (e2e) Léa crée une Liste partagée avec Famille ; Paul, de Famille, la voit sur son accueil ; Zoé, d'un autre Groupe, ne la voit pas.
 - **LST-12** Une Personne qui obtient un Compte retrouve dans « Mes listes » celles que ses Managers avaient créées pour elle.
+- **LST-13** Les vignettes d'une Liste sont celles de ses trois premiers Souhaits avec image. Ajouter une Surprise avec image ou réserver un Souhait ne change ni leur choix ni leur ordre, pour aucun lecteur.

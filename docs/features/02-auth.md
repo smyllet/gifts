@@ -31,7 +31,7 @@ Règles communes aux trois sortes :
 - **Ouvrir le lien ne le consomme pas** : les messageries visitent les liens pour en faire un aperçu. Il est consommé quand la passkey est enregistrée, dans la même transaction.
 - Un lien inconnu, expiré, remplacé ou déjà utilisé affiche la même page : « Ce lien n'est plus valable », avec quoi faire ensuite.
 - La page d'un lien salue la Personne par son nom. L'aperçu d'une messagerie ne contient que le nom de l'application.
-- Si l'on est déjà connecté à un **autre** Compte, la page le dit (« Tu es connectée en tant que Marie ») et demande de se déconnecter d'abord. Un Admin ne peut donc pas créer par erreur le Compte de quelqu'un sur son propre téléphone sans le voir.
+- Si l'on est déjà connecté à un **autre** Compte, la page le dit (« Session ouverte au nom de Marie ») et demande de se déconnecter d'abord. Un Admin ne peut donc pas créer par erreur le Compte de quelqu'un sur son propre téléphone sans le voir.
 - Enregistrer la passkey ouvre la session.
 
 ### Session

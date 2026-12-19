@@ -33,7 +33,7 @@
 | Colonne | Type | Notes |
 |---|---|---|
 | `name` | texte, 1–60 | Prénom ou nom d'usage. Non unique |
-| `color` | texte | Couleur de l'avatar, choisie par l'application dans la palette |
+| `color` | texte | Entrée de la palette (couleur et forme ensemble), choisie par l'application de préférence parmi les entrées libres des mêmes Groupes |
 
 ### `accounts`
 | Colonne | Type | Notes |

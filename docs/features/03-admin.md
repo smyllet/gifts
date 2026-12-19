@@ -18,7 +18,7 @@ Faire entrer les gens et les ranger dans des Groupes. Un Admin gère les personn
 - Créer : un nom, et les Groupes où l'ajouter. Si une Personne porte un nom proche (sans tenir compte de la casse, des accents et des espaces), l'application avertit : « Une Léa existe déjà, dans Famille », avec un lien vers elle. On peut créer quand même.
 - Renommer. Une Personne renomme aussi la sienne depuis Moi.
 - Une Personne sans Compte et sans Manager est signalée : personne ne peut gérer ses Listes.
-- **Supprimer** : le nom doit être saisi. Le texte est toujours le même : « Ses listes, son accès et ce qu'elle s'était engagée à offrir seront supprimés ». Un Admin ne peut pas se supprimer lui-même.
+- **Supprimer** : le nom doit être saisi. Le texte est toujours le même : « Ses listes, son accès et ce que cette personne s'était engagée à offrir seront supprimés ». Un Admin ne peut pas se supprimer lui-même.
   - Ses Réservations disparaissent : les Souhaits redeviennent libres.
   - Ceux qui avaient réservé sur ses Listes sont prévenus du retrait et gardent leur trace ([09](09-my-gifts.md)).
   - Les Surprises qu'elle avait proposées restent, sans auteur (« proposée par quelqu'un »).
