@@ -51,6 +51,10 @@ _Aucune._
 - **A70** → L09 (suite anti-spoil) : prouver qu'un scénario appelle bien la route qu'il couvre.
 - **A72** → L09 (suite anti-spoil) : déclarer le statut attendu de chaque observation, pour que deux erreurs ou deux redirections identiques ne passent pas pour une preuve.
 - **A83** → L09 (suite anti-spoil) : le scénario de SEC-9 compare deux mondes presque identiques. Leur donner une vraie différence de données secrètes dès que les premières tables secrètes existent.
+- **A90** → L05 (revérification de session) : la session est lue avant la prise du verrou d'écriture. Si une commande d'administration écrit au même moment, la personne peut recevoir une erreur 500. Prendre le verrou d'abord, sans perdre la revérification.
+- **A91** → L05 (règle de nom commune) : un nom fait du seul caractère braille vide (U+2800) est accepté alors qu'il est invisible.
+- **R7** → L05 (revérification de session) : aucun test n'échoue si l'on retire la revérification dans `AccountMiddleware` ou à l'acceptation d'un lien, ni le contrôle d'expiration de la session.
+- **R8** → L05 (règle de nom commune) : aucun test n'échoue si `admin:invite` n'applique plus la règle de nom.
 - **B1** → L06, par une PR de portes avant la fin du jalon : un accord creux (« non nécessaire », « à obtenir ») ou sur un autre sujet passe encore. Exiger les identifiants touchés et lister dans la sortie les changements couverts.
 - **B2** → L06, par la même PR : permettre, avec accord, de corriger le texte d'un critère d'un lot fait, de le déplacer dans une autre spec, d'abandonner un critère ou un lot, de fusionner deux lots à faire.
 - **B3** → L06, par la même PR : une scission ne doit pas sortir un critère d'un lot « en attente » sans accord.
@@ -63,3 +67,4 @@ _Aucune._
 | L01 | #1 | 3 | 28 | Presque tous dans le code des portes. Répartition revue avant L02. Deux abandons d'agent pendant les corrections. L'utilisateur avait permis jusqu'à cinq allers-retours pour ce lot ; trois ont suffi. |
 | L02 | #5 | 1 | 2 | Registre qui ignorait les routes sans nom, et page vide en production quand le rendu serveur échouait. Une interruption d'agent pour limite d'usage, reprise sans remplacement. |
 | L03 | #7 | 2 | 3 | Tests des passkeys incomplets, page connectée visible avec le bouton retour depuis un second onglet, puis plafond commun de défis ajouté par la première correction, qui permettait de bloquer la connexion de tous. Deux interruptions d'agent, en attaque et en correction, reprises par un autre fournisseur. |
+| L04 | #9 | 1 | 1 | Un test de rattachement du lien d'appareil qui restait vert quand la règle était cassée. L'attaque a aussi montré qu'un téléphone retiré pouvait encore utiliser un code d'ajout déjà créé. |
