@@ -61,6 +61,9 @@ _Aucune._
 
 ## Constats reportés
 - **V29** → L06a (couvert par UI-5) : sur la fiche d'administration d'une Personne, annuler un lien en attente retire aussi la zone qui annonce le résultat. La confirmation n'est donc ni affichée ni lue. Garder cette zone montée.
+- **I1** → L06b (migration) : `color` et `shape` sont obligatoires. Le `CHECK` laisse passer `NULL` : ajouter chaque colonne en `NOT NULL`, avec un `DEFAULT` de la palette que SQLite exige, et tester le refus de `NULL`. Ce `DEFAULT` peut masquer un oubli à la création : les tests d'ADM-15 doivent le détecter.
+- **I2** → L06b (avatars) : la maquette affiche encore « Profil enregistré. », un terme que le glossaire écarte. Choisir un autre message dans l'application et dans la maquette.
+- **I3** → L17 (Notifications) : en Vue neutre, ni nombre ni indication de nouveauté, pas même une pastille. L'écrire dans `docs/features/13-notifications.md` et étendre le scénario SEC-4 à un membre qui a une Notification non lue.
 - **A69** → L08 (images) : les fichiers temporaires d'un envoi restent sur le disque, même si la requête est refusée. Les supprimer dans tous les cas, refuser une requête sans session avant d'écrire, et corriger `docs/architecture.md`.
 - **A70** → L09 (suite anti-spoil) : prouver qu'un scénario appelle bien la route qu'il couvre.
 - **A72** → L09 (suite anti-spoil) : déclarer le statut attendu de chaque observation, pour que deux erreurs ou deux redirections identiques ne passent pas pour une preuve.
