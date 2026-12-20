@@ -62,6 +62,8 @@ _Aucune._
 ## Constats reportés
 - **I1** → L06b (migration) : `color` et `shape` sont obligatoires. Le `CHECK` laisse passer `NULL` : ajouter chaque colonne en `NOT NULL`, avec un `DEFAULT` de la palette que SQLite exige, et tester le refus de `NULL`. Ce `DEFAULT` peut masquer un oubli à la création : les tests d'ADM-15 doivent le détecter.
 - **I2** → L06b (avatars) : la maquette affiche encore « Profil enregistré. », un terme que le glossaire écarte. Choisir un autre message dans l'application et dans la maquette.
+- **V52** → L06b (avatars) : dans la liste des Groupes, la maquette montre les membres sous le nom de chaque Groupe. L'application n'affiche que le nom.
+- **R30** → L06b : le test « UI-4 opens a panel from a keyboard menu and restores focus » échoue parfois sous charge (3 fois sur 160), le focus restant sur le menu au lieu de sa première action. Un mouvement de pointeur pendant l'ouverture donne le même symptôme. Trouver la cause et la corriger sans retirer de vérification ; relancer la CI une fois si elle tombe dessus d'ici là.
 - **I3** → L17 (Notifications) : en Vue neutre, ni nombre ni indication de nouveauté, pas même une pastille. L'écrire dans `docs/features/13-notifications.md` et étendre le scénario SEC-4 à un membre qui a une Notification non lue.
 - **A69** → L08 (images) : les fichiers temporaires d'un envoi restent sur le disque, même si la requête est refusée. Les supprimer dans tous les cas, refuser une requête sans session avant d'écrire, et corriger `docs/architecture.md`.
 - **A70** → L09 (suite anti-spoil) : prouver qu'un scénario appelle bien la route qu'il couvre.
@@ -83,3 +85,4 @@ _Aucune._
 | L04 | #9 | 1 | 1 | Un test de rattachement du lien d'appareil qui restait vert quand la règle était cassée. L'attaque a aussi montré qu'un téléphone retiré pouvait encore utiliser un code d'ajout déjà créé. |
 | L05 | #13 | 1 | 1 | Le test des deux Admins simultanés restait vert sans la revérification des droits dans la transaction. Une interruption d'agent pour limite d'usage pendant la correction, terminée par un autre fournisseur sans rien refaire. |
 | L06 | #15 | 1 | 1 | Le test qui refuse un Manager sans Compte passait grâce à une autre règle, celle qui interdit d'être son propre Manager. Le contrôle visuel a fait corriger un espacement et des messages de résultat perdus. Une interruption d'agent avant tout travail, relancée sans perte. |
+| L06a | #19 | 2 | 0 | Le premier passage s'écartait trop de la maquette et le premier contrôle visuel n'en avait vu qu'une partie ; mesurer les styles a réglé le reste. La première correction avait retiré d'un test le parcours par Tab, ce qui a demandé un second aller-retour. Une interruption d'agent pour limite d'usage, reprise sans perte. |
