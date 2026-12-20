@@ -1418,14 +1418,18 @@ test('UI-1 places navigation at the bottom or side and withholds Admin links fro
     .getByRole('navigation', { name: 'Administration' })
     .getByRole('link', { name: 'Personnes' })
     .click()
+  await page.waitForURL('**/admin/people')
   await page.setViewportSize({ width: 800, height: 800 })
   await page.getByRole('link', { name: 'Accueil' }).click()
+  await page.waitForURL(`${production.httpsUrl}/`)
+  await current.waitFor()
   const groups = page
     .getByRole('navigation', { name: 'Administration' })
     .getByRole('link', { name: 'Groupes' })
   await groups.waitFor({ timeout: 5000 })
   assert.isBelow((await groups.boundingBox())!.x, 264)
   await groups.click()
+  await page.waitForURL('**/admin/groups')
   await page
     .getByRole('navigation', { name: 'Administration' })
     .getByRole('link', { name: 'Personnes' })
