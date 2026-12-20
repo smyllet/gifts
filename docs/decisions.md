@@ -14,6 +14,14 @@ Les plus récentes en haut. Une décision annulée reste, avec un renvoi vers ce
 **Pour revenir en arrière.** Ce qu'il faudrait changer.
 ```
 
+## 2026-12-20 — Fermeture des accès et messages des appareils (lot L04, PR #9)
+
+- Un retrait de passkey ou une déconnexion des autres appareils révoque aussi le lien d’appareil en cours. Les deux révocations sont atomiques et protègent le Compte lorsqu’un appareil égaré avait déjà demandé un code.
+- Les écritures au nom d’un Compte revérifient dans leur transaction la session qui les autorise. Le lien d’appareil conserve la Personne qui l’a créé, y compris lors d’un remplacement.
+- Une récupération peut enregistrer une nouvelle passkey sur un appareil qui détient encore l’ancienne. Pour un lien d’appareil, un authentificateur déjà enregistré reçoit un message dédié.
+- La règle commune des noms conserve le texte Unicode visible. Le menu de récupération neutralise les caractères de contrôle des anciens noms à l’affichage.
+- Les boîtes de dialogue placent le focus après le rendu de leur contenu. Les annonces restent montées et le retrait précise le nom de l’appareil. Les titres, les actions de déconnexion et les libellés du code ont une hiérarchie visuelle cohérente.
+
 ## 2026-12-20 — Présentation des appareils (lot L04)
 **Question.** Comment présenter les appareils et leur ajout sur la page Moi ?
 **Choix.** Les appareils sont classés par date d’ajout croissante. L’adresse courte mène à la saisie du code et le QR code ouvre directement le lien. Les actions secondaires et le QR code utilisent la boîte de dialogue native.

@@ -65,6 +65,7 @@ export default class InvitationsController {
       failure: i18n.t(
         kind === 'invitation' ? 'auth.registration_failed' : 'auth.device_registration_failed'
       ),
+      alreadyRegistered: kind === 'device' ? i18n.t('auth.device_already_registered') : undefined,
       unsupported: i18n.t('auth.unsupported'),
       copyLabel: i18n.t('auth.copy_address'),
       copied: i18n.t('auth.copied'),

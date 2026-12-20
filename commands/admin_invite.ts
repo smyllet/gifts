@@ -1,5 +1,6 @@
 import { randomUUIDv7 } from 'node:crypto'
 import { args, BaseCommand } from '@adonisjs/core/ace'
+import { nameIssue, normalizeName } from '#validators/name'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 
 export default class AdminInvite extends BaseCommand {
@@ -11,13 +12,13 @@ export default class AdminInvite extends BaseCommand {
   declare name?: string
 
   async run() {
-    const name = this.name?.trim().normalize('NFC')
-    if (!name || [...name].length > 60) {
+    if (!this.name || nameIssue(this.name)) {
       this.logger.error('Indique un nom de 1 à 60 caractères.')
       this.exitCode = 1
       return
     }
 
+    const name = normalizeName(this.name)
     const { default: db } = await import('@adonisjs/lucid/services/db')
     const { createInvitation } = await import('#services/one_time_link_service')
     const { default: env } = await import('#start/env')

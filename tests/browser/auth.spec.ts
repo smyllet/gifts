@@ -422,3 +422,179 @@ test('A cancelled Invitation confirmation focuses a plain-language retry message
     'false'
   )
 })
+
+async function enrollForDeviceTest(assert: Assert, browserContext: BrowserContext, name: string) {
+  // These independent scenarios share the production fixture's IP and rate limit counters.
+  const fixture = new DatabaseSync(production.databasePath)
+  try {
+    fixture.exec('DELETE FROM rate_limits')
+  } finally {
+    fixture.close()
+  }
+  return enroll(assert, browserContext, name)
+}
+
+function addSecondDevice(name: string) {
+  const fixture = new DatabaseSync(production.databasePath)
+  try {
+    fixture
+      .prepare(
+        `
+      INSERT INTO passkeys (id, account_id, credential_id, public_key, counter, transports, label)
+      SELECT people.id || '-fixture', accounts.id, people.id || '-fixture', X'01', 0, '[]', 'Tablette de démo'
+      FROM accounts JOIN people ON people.id = accounts.person_id WHERE people.name = ?
+    `
+      )
+      .run(name)
+  } finally {
+    fixture.close()
+  }
+}
+
+test('Recovery registers a new passkey on a browser that still holds the old one', async ({
+  assert,
+  browserContext,
+}) => {
+  const name = 'Étoile-de-Lune'
+  const page = await enrollForDeviceTest(assert, browserContext, name)
+  const fixture = new DatabaseSync(production.databasePath)
+  const person = fixture.prepare('SELECT id FROM people WHERE name = ?').get(name)!
+  fixture.close()
+  const { stdout } = await production.command('admin:recover', `--person=${person.id}`)
+  await page.goto(stdout.trim().split('\n').at(-1)!)
+  const accepted = page.waitForResponse(
+    (response) =>
+      /\/link\/recovery\/[^/]+$/.test(response.url()) && response.request().method() === 'POST',
+    { timeout: 5000 }
+  )
+  await page.getByRole('button', { name: 'Récupérer mon Compte' }).click()
+  const response = await accepted
+  assert.equal(response.status(), 200)
+  await page.getByRole('heading', { name: `Bonjour ${name}` }).waitFor()
+})
+
+test('A device link explains when this authenticator is already registered', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enrollForDeviceTest(assert, browserContext, 'Florétoile')
+  await page.goto(`${production.httpsUrl}/me`)
+  await page.getByRole('button', { name: 'Ajouter un appareil' }).click()
+  const code = await page.locator('dialog code').innerText()
+  await page.goto(`${production.httpsUrl}/device/${code}`)
+  await page.getByRole('button', { name: 'Ajouter cet appareil' }).click()
+  const alert = page.getByRole('alert')
+  assert.equal(await alert.innerText(), 'Cet appareil est déjà enregistré.')
+  assert.isTrue(await alert.evaluate((element) => element === document.activeElement))
+})
+
+test('Moi dialogs focus the active control and restore the trigger', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enrollForDeviceTest(assert, browserContext, 'Brumelande')
+  addSecondDevice('Brumelande')
+  await page.goto(`${production.httpsUrl}/me`)
+  const modal = page.getByRole('dialog')
+  for (const [label, target] of [
+    ['Renommer Tablette de démo', 'textbox'],
+    ['Déconnecter mes autres appareils', 'cancel'],
+    ['Retirer Tablette de démo', 'cancel'],
+  ]) {
+    const trigger = page.getByRole('button', { name: label })
+    await trigger.focus()
+    await page.keyboard.press('Enter')
+    await modal.waitFor()
+    const active =
+      target === 'textbox'
+        ? modal.getByRole('textbox')
+        : modal.getByRole('button', { name: 'Annuler' })
+    assert.isTrue(await active.evaluate((element) => element === document.activeElement), label)
+    await page.keyboard.press('Escape')
+    await modal.waitFor({ state: 'hidden' })
+    assert.isTrue(await trigger.evaluate((element) => element === document.activeElement), label)
+  }
+})
+
+test('Moi identifies the selected device in the removal confirmation', async ({
+  assert,
+  browserContext,
+}) => {
+  const name = 'Nacre-de-Lune'
+  const page = await enrollForDeviceTest(assert, browserContext, name)
+  addSecondDevice(name)
+  await page.goto(`${production.httpsUrl}/me`)
+  await page.getByRole('button', { name: 'Retirer Tablette de démo' }).click()
+  assert.include(await page.getByRole('dialog').innerText(), 'Tablette de démo')
+})
+
+test('Moi keeps its live regions mounted before writing status messages', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enrollForDeviceTest(assert, browserContext, 'Orée-de-Lune')
+  await page.goto(`${production.httpsUrl}/me`)
+  const status = await page.locator('.me-page [role=status]').elementHandles()
+  const progress = await page.locator('dialog [role=status]').elementHandles()
+  assert.lengthOf(status, 1)
+  assert.lengthOf(progress, 1)
+  await page.getByRole('button', { name: 'Déconnecter mes autres appareils' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Déconnecter mes autres appareils' })
+    .click()
+  await page.getByText('Tes autres sessions sont fermées.').waitFor()
+  assert.equal(await status[0]!.textContent(), 'Tes autres sessions sont fermées.')
+  assert.isTrue(await progress[0]!.evaluate((element) => element.isConnected))
+})
+
+test('Moi emphasizes headings over date labels', async ({ assert, browserContext }) => {
+  const page = await enrollForDeviceTest(assert, browserContext, 'Aube-Rosée')
+  await page.goto(`${production.httpsUrl}/me`)
+  const weight = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((element) => Number(getComputedStyle(element).fontWeight))
+  const dateWeight = await weight('.device-card dt')
+  assert.isAbove(await weight('#devices-heading'), dateWeight)
+  assert.isAbove(await weight('.device-card h3'), dateWeight)
+  await page.getByRole('button', { name: 'Ajouter un appareil' }).click()
+  await page.getByRole('img', { name: 'QR code du lien d’appareil' }).waitFor()
+  assert.isAbove(await weight('#device-dialog-title'), dateWeight)
+})
+
+test('Moi aligns account actions and separates device codes from their labels', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enrollForDeviceTest(assert, browserContext, 'Rosée-d’Aube')
+  await page.goto(`${production.httpsUrl}/me`)
+  const disconnect = await page
+    .getByRole('button', { name: 'Déconnecter mes autres appareils' })
+    .boundingBox()
+  const logout = await page.getByRole('button', { name: 'Se déconnecter' }).boundingBox()
+  assert.closeTo(disconnect!.width, logout!.width, 1)
+  await page.getByRole('button', { name: 'Ajouter un appareil' }).click()
+  await page.getByRole('img', { name: 'QR code du lien d’appareil' }).waitFor()
+  assert.match(
+    await page.getByRole('dialog').innerText(),
+    /Adresse\s*:\s*https:[^\s]+\s+Code\s*:\s*[A-Z2-9]{10}/
+  )
+})
+
+test('Moi and recovery describe authentication in plain French', async ({
+  assert,
+  browserContext,
+}) => {
+  const name = 'Mousse-de-Lune'
+  const page = await enrollForDeviceTest(assert, browserContext, name)
+  await page.goto(`${production.httpsUrl}/me`)
+  assert.notInclude(await page.locator('main').innerText(), 'passkey')
+  const fixture = new DatabaseSync(production.databasePath)
+  const person = fixture.prepare('SELECT id FROM people WHERE name = ?').get(name)!
+  fixture.close()
+  const { stdout } = await production.command('admin:recover', `--person=${person.id}`)
+  await page.goto(stdout.trim().split('\n').at(-1)!)
+  assert.notInclude(await page.locator('main').innerText(), 'passkey')
+})

@@ -61,7 +61,7 @@
 | `person_id` | → `people`, cascade | |
 | `token_hash` | texte, unique | Le jeton n'est jamais stocké |
 | `grants_admin` | booléen, faux | Invitation du premier Admin |
-| `created_by_id` | → `people`, null | Vide si créé par une commande |
+| `created_by_id` | → `people`, null | Personne à l’origine du lien. Pour un lien d’appareil, c’est la Personne du Compte connecté. Vide si créé par une commande ou si la Personne a été supprimée. |
 | `expires_at` | date | |
 
 Unique (`kind`, `person_id`) : un nouveau lien remplace le précédent. Un lien utilisé est supprimé.

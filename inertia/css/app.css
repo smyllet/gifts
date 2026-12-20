@@ -322,8 +322,22 @@ body {
   margin-block: 0.75rem;
 }
 
-.device-card dt {
+.device-fields h2,
+.device-card h3 {
+  font-size: 1.25rem;
   font-weight: 800;
+}
+
+.device-card dt {
+  font-weight: 600;
+}
+
+.me-page > form > button {
+  width: 100%;
+}
+
+.device-status:empty {
+  position: absolute;
 }
 
 .device-card dd + dt {

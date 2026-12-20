@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { createDemoLogin, demoPeople } from '#services/demo_account'
-import { createLink } from '#services/one_time_link_service'
+import { createLink, tokenDigest } from '#services/one_time_link_service'
 import {
   demoSession,
   makeInvitation,
@@ -78,7 +78,7 @@ test('Invitation routes show only the named Person and accept only a verified re
     registration(options.body().challenge)
   )
   accepted.assertStatus(200)
-  assert.isDefined(await db.from('accounts').where('person_id', id).first())
+  assert.isObject(await db.from('accounts').where('person_id', id).first())
   const home = await client.get('/').cookies(sessionCookies(accepted))
   home.assertTextIncludes('Bonjour Prunelle-Saule')
 })
@@ -172,9 +172,9 @@ test('Moi only exposes and changes the active Account’s devices and sessions',
   link.assertStatus(200)
   const stored = await db
     .from('one_time_links')
-    .where({ person_id: account.person_id, kind: 'device' })
-    .first()
-  assert.isDefined(stored)
+    .where({ token_hash: tokenDigest(link.body().code), kind: 'device' })
+    .firstOrFail()
+  assert.equal(stored.person_id, account.person_id)
   assert.notInclude(JSON.stringify(stored), link.body().code)
   const disconnected = await request('delete', '/me/sessions', member)
   disconnected.assertStatus(200)

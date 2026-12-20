@@ -1,9 +1,13 @@
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
-export function revokeOtherSessions(
+import type Account from '#models/account'
+import { revokeDeviceLink } from '#services/one_time_link_service'
+
+export async function revokeOtherSessions(
   trx: TransactionClientContract,
-  accountId: string,
+  account: Pick<Account, 'id' | 'personId'>,
   sessionId: string
 ) {
-  return trx.from('sessions').where('user_id', accountId).whereNot('id', sessionId).delete()
+  await trx.from('sessions').where('user_id', account.id).whereNot('id', sessionId).delete()
+  await revokeDeviceLink(trx, account.personId)
 }

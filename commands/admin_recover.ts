@@ -1,6 +1,10 @@
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 
+function terminalLabel(text: string) {
+  return text.replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, '�')
+}
+
 export default class AdminRecover extends BaseCommand {
   static commandName = 'admin:recover'
   static description = 'Créer un lien de récupération pour un Compte Admin'
@@ -24,7 +28,10 @@ export default class AdminRecover extends BaseCommand {
     if (person === undefined && admins.length) {
       person = await this.prompt.choice(
         'Choisis le Compte Admin à récupérer.',
-        admins.map(({ id, name }) => ({ name: id, message: `${name} (${id})` }))
+        admins.map(({ id, name }) => ({
+          name: id,
+          message: `${terminalLabel(name)} (${terminalLabel(id)})`,
+        }))
       )
     }
     if (!admins.some(({ id }) => id === person)) {

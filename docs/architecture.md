@@ -27,7 +27,7 @@ On n'écrit pas ce que le framework fournit. Consulter ce tableau avant d'ajoute
 |---|---|---|
 | Session | `@adonisjs/auth`, guard session sur `Account` | Pas de « se souvenir de moi » : la session est longue |
 | Stockage des sessions | `@adonisjs/session`, store `database` | Permet de lister et de révoquer. Chaque session est étiquetée avec l'identifiant du Compte (`tag`, `tagged`). Store et étiquettes présents dans le paquet depuis la 8.4 : rien à écrire |
-| Validation | VineJS, un validator par action | Messages en français |
+| Validation | VineJS, un validator par action | Messages en français. `nameField` dans `app/validators/name.ts` porte la règle commune pour les noms d’appareil, de Personne et de Groupe. Elle normalise en NFC, accepte 1 à 60 caractères Unicode après retrait des espaces aux extrémités, exige du texte visible et refuse les caractères de contrôle. Les accents, les émojis composés et les écritures de droite à gauche sont acceptés. |
 | Autorisations | Policies Bouncer | 404 pour ce que l'Acteur n'a pas le droit de voir, 403 pour une action refusée sur ce qu'il voit |
 | Réservations et Surprises | `SecrecyService` seulement | [secrecy.md](secrecy.md#garantie-dans-le-code) |
 | Données vers les pages | Transformers | Jamais de modèle sérialisé brut |
@@ -85,14 +85,15 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 - Le fichier est sur un disque local, jamais sur un partage réseau.
 
 ## Sessions et sécurité
-- Cookie `HttpOnly`, `Secure` en production, `SameSite=Lax`. Session connectée de **180 jours**, prolongée à chaque usage. La session avant connexion est conservée 30 minutes dans un cookie chiffré et expirant côté serveur. Les options de passkey ne comptent pas comme des essais et ne créent aucune session SQLite. Le défi en attente vit dans la session, un seul à la fois : en demander un autre le remplace. SQLite ne retient que les défis déjà utilisés, jusqu’à leur échéance de cinq minutes, pour refuser un ancien cookie. Seule une soumission acceptée par la limite de débit y écrit, et chaque écriture retire les lignes expirées. Aucun plafond n’est partagé entre visiteurs.
+- Cookie `HttpOnly`, `Secure` en production, `SameSite=Lax`. Session connectée de **180 jours**, prolongée à chaque usage. La session avant connexion est conservée 30 minutes dans un cookie chiffré et expirant côté serveur. Les options de passkey ne comptent pas dans les quotas de soumission et ne créent aucune session SQLite. Le défi en attente vit dans la session, un seul à la fois : en demander un autre le remplace. SQLite ne retient que les défis déjà utilisés, jusqu’à leur échéance de cinq minutes, pour refuser un ancien cookie. Seule une soumission acceptée par la limite de débit y écrit, et chaque écriture retire les lignes expirées.
+- Toute écriture autorisée par la session d’un Compte appelle `accountSessionIsActive(trx, { accountId, sessionId })` dans sa transaction avant de modifier les données. Le contrôle vérifie que la session appartient toujours au Compte et qu’elle est encore valide au moment de l’écriture. Une requête qui s’appuie sur une session révoquée peut ainsi être refusée même si le guard avait déjà chargé le Compte.
 - Toute réponse d'une page non publique : `Cache-Control: private, no-store`.
 - `robots.txt` interdit tout, et chaque page porte `X-Robots-Tag: noindex, nofollow`.
 - Liens externes : `rel="noopener noreferrer"`, et `Referrer-Policy: same-origin`.
 - Session et Shield sont exécutés séparément par le routeur sur chaque route applicative, sauf la sonde de santé. AdonisJS écrit les modifications et messages temporaires de session après le traitement d’une erreur.
 - CSP : ressources de la même origine et nonce sur les scripts. En développement, Vite utilise des styles injectés et son WebSocket local. Les images distantes sont copiées sur le serveur, jamais affichées depuis leur site.
 - Historique Inertia chiffré partout, vidé à la déconnexion et à l’arrivée sur une page sans session.
-- Limites de débit, par adresse IP : connexion et liens à usage unique, 20 soumissions par 10 minutes, de façon indépendante pour la connexion et les liens ; lien de partage, 60 pages par minute (ses images ne comptent pas). Pré-remplissage : 30 par heure et par Compte. Le serveur retire lui-même, toutes les cinq minutes, les compteurs expirés depuis plus d’une heure.
+- Limites de débit, par adresse IP : connexion et liens à usage unique, 20 soumissions par 10 minutes, de façon indépendante pour la connexion et les liens. `GET /device/:token` et `POST /link/device/:token/options` partagent une limite distincte de 20 requêtes par IP en 10 minutes. Lien de partage : 60 pages par minute (ses images ne comptent pas). Pré-remplissage : 30 par heure et par Compte. Le serveur retire lui-même, toutes les cinq minutes, les compteurs expirés depuis plus d’une heure.
 - `TRUSTED_PROXIES` liste les adresses ou réseaux CIDR des proxys autorisés, séparés par des virgules. Adonis remonte la chaîne depuis la connexion directe jusqu’au premier relais non approuvé. Si la liste est vide, seule l’adresse de la connexion directe compte.
 
 ## Images

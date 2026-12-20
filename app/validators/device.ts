@@ -1,5 +1,6 @@
 import vine from '@vinejs/vine'
+import { nameField } from '#validators/name'
 
 export const renameDeviceValidator = vine.create({
-  name: vine.string().trim().minLength(1).maxLength(60),
+  name: nameField(),
 })

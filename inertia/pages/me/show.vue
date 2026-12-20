@@ -34,6 +34,9 @@ const props = defineProps<{
 }>()
 
 const dialog = ref<HTMLDialogElement>()
+const dialogTitle = ref<HTMLElement>()
+const nameInput = ref<HTMLInputElement>()
+const cancelButton = ref<HTMLButtonElement>()
 const errorTarget = ref<HTMLElement>()
 const linkTarget = ref<HTMLElement>()
 const addButton = ref<HTMLButtonElement>()
@@ -46,7 +49,7 @@ const status = ref('')
 const link = ref<DeviceLink>()
 let opener: HTMLElement | null = null
 
-function open(nextAction: Action, target?: Device) {
+async function open(nextAction: Action, target?: Device) {
   opener = document.activeElement as HTMLElement
   action.value = nextAction
   device.value = target
@@ -54,8 +57,13 @@ function open(nextAction: Action, target?: Device) {
   error.value = ''
   link.value = undefined
   status.value = ''
+  await nextTick()
   dialog.value?.showModal()
-  if (nextAction === 'add') void submit()
+  if (nextAction === 'rename') nameInput.value?.focus()
+  else if (nextAction === 'add') {
+    dialogTitle.value?.focus()
+    void submit()
+  } else cancelButton.value?.focus()
 }
 
 function closed() {
@@ -130,7 +138,7 @@ async function submit() {
     <div class="me-page">
       <p class="me-name">{{ props.name }}</p>
       <p v-if="usePage().flash.error" role="alert">{{ usePage().flash.error }}</p>
-      <p v-if="status" role="status">{{ status }}</p>
+      <p class="device-status" role="status">{{ status }}</p>
       <section class="device-fields" aria-labelledby="devices-heading">
         <h2 id="devices-heading">{{ labels.devices }}</h2>
         <button ref="addButton" class="button" type="button" @click="open('add')">
@@ -186,8 +194,8 @@ async function submit() {
       @cancel="busy && $event.preventDefault()"
     >
       <form class="device-fields" @submit.prevent="submit">
-        <h2 id="device-dialog-title">{{ labels[action] }}</h2>
-        <p v-if="busy" role="status">{{ labels.busy }}</p>
+        <h2 id="device-dialog-title" ref="dialogTitle" tabindex="-1">{{ labels[action] }}</h2>
+        <p class="device-status" role="status">{{ busy ? labels.busy : '' }}</p>
         <p v-if="error" ref="errorTarget" role="alert" tabindex="-1">{{ error }}</p>
         <template v-if="link">
           <p ref="linkTarget" tabindex="-1">{{ labels.scan }}</p>
@@ -209,11 +217,23 @@ async function submit() {
         </template>
         <template v-else-if="action === 'rename'">
           <label for="device-name">{{ labels.device_name }}</label>
-          <input id="device-name" v-model="deviceName" required maxlength="60" :readonly="busy" />
+          <input id="device-name" ref="nameInput" v-model="deviceName" required :readonly="busy" />
         </template>
-        <p v-else-if="action !== 'add'">{{ labels[`${action}_help`] }}</p>
+        <template v-else-if="action === 'remove'">
+          <p>
+            <bdi>{{ device?.name }}</bdi>
+          </p>
+          <p>{{ labels.remove_help }}</p>
+        </template>
+        <p v-else-if="action === 'disconnect'">{{ labels.disconnect_help }}</p>
         <div class="device-actions">
-          <button class="device-secondary" type="button" :disabled="busy" @click="dialog?.close()">
+          <button
+            ref="cancelButton"
+            class="device-secondary"
+            type="button"
+            :disabled="busy"
+            @click="dialog?.close()"
+          >
             {{ link ? labels.close : labels.cancel }}
           </button>
           <button

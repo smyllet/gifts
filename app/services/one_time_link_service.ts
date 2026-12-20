@@ -3,6 +3,7 @@ import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { WebAuthnCredential } from '@simplewebauthn/server'
 import Account from '#models/account'
+import { accountSessionIsActive, type AccountSession } from '#services/account_session'
 
 const lifetimes = {
   invitation: 30 * 24 * 60 * 60 * 1000,
@@ -37,7 +38,8 @@ export async function createLink(
   trx: TransactionClientContract,
   kind: LinkKind,
   personId: string,
-  grantsAdmin = false
+  grantsAdmin = false,
+  createdById: string | null = null
 ) {
   const token =
     kind === 'device'
@@ -51,10 +53,11 @@ export async function createLink(
       person_id: personId,
       token_hash: tokenDigest(token),
       grants_admin: grantsAdmin,
+      created_by_id: createdById,
       expires_at: Date.now() + lifetimes[kind],
     })
     .onConflict(['kind', 'person_id'])
-    .merge(['id', 'token_hash', 'grants_admin', 'expires_at'])
+    .merge(['id', 'token_hash', 'grants_admin', 'created_by_id', 'expires_at'])
   return token
 }
 
@@ -77,6 +80,10 @@ export function findLink(kind: LinkKind, token: string) {
     .first()
 }
 
+export function revokeDeviceLink(trx: TransactionClientContract, personId: string) {
+  return trx.from('one_time_links').where({ person_id: personId, kind: 'device' }).delete()
+}
+
 class DuplicateCredential extends Error {}
 
 export function acceptLink(
@@ -85,11 +92,14 @@ export function acceptLink(
   accountId: string | null,
   credential: WebAuthnCredential,
   userHandle: string,
-  label: string
+  label: string,
+  activeSession?: AccountSession
 ) {
   return db
     .transaction(async (trx) => {
-      // Deleting first acquires SQLite's write lock before reading or creating the account.
+      if (activeSession && !(await accountSessionIsActive(trx, activeSession)))
+        return 'revoked' as const
+      // Claim the link before reading or creating the account.
       const [link] = await trx.rawQuery<{ person_id: string; grants_admin: number }[]>(
         `DELETE FROM one_time_links
         WHERE id = ? AND kind = ? AND expires_at > ?
@@ -136,10 +146,7 @@ export function acceptLink(
           .whereNot('id', keys[0].id)
           .delete()
         await trx.from('sessions').where('user_id', account.id).delete()
-        await trx
-          .from('one_time_links')
-          .where({ person_id: account.personId, kind: 'device' })
-          .delete()
+        await revokeDeviceLink(trx, account.personId)
       }
       return account
     })

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   browserSupportsWebAuthn,
+  WebAuthnError,
   startAuthentication,
   startRegistration,
 } from '@simplewebauthn/browser'
@@ -14,6 +15,7 @@ const props = defineProps<{
   label: string
   busyLabel: string
   failure: string
+  alreadyRegistered?: string
   unsupported: string
   copyLabel: string
   copied: string
@@ -56,7 +58,14 @@ async function submit() {
         : await startAuthentication({ optionsJSON })
     const { redirect } = await post(props.submitUrl, result)
     window.location.replace(redirect)
-  } catch {
+  } catch (error) {
+    if (
+      props.alreadyRegistered &&
+      error instanceof WebAuthnError &&
+      error.code === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED'
+    ) {
+      failureMessage.value = props.alreadyRegistered
+    }
     failureMessage.value ||= props.failure
     await nextTick()
     alert.value?.focus()

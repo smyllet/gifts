@@ -2,6 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import router from '@adonisjs/core/services/router'
 import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
+import { accountSessionIsActive } from '#services/account_session'
 import { instanceBrand } from '#services/instance_brand'
 import { revokeOtherSessions } from '#services/revoke_sessions'
 
@@ -80,8 +81,20 @@ export default class MeController {
     })
   }
 
-  async destroyOtherSessions({ auth, session, i18n }: HttpContext) {
-    await db.transaction((trx) => revokeOtherSessions(trx, auth.user!.id, session.sessionId))
+  async destroyOtherSessions({ auth, session, i18n, response }: HttpContext) {
+    const account = auth.user!
+    const closed = await db.transaction(async (trx) => {
+      if (
+        !(await accountSessionIsActive(trx, {
+          accountId: account.id,
+          sessionId: session.sessionId,
+        }))
+      )
+        return false
+      await revokeOtherSessions(trx, account, session.sessionId)
+      return true
+    })
+    if (!closed) return response.unauthorized({ message: i18n.t('auth.sign_in_failed') })
     return { message: i18n.t('me.disconnected') }
   }
 }

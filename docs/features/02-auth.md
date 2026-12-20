@@ -32,7 +32,7 @@ Règles communes aux trois sortes :
 - Un lien inconnu, expiré, remplacé ou déjà utilisé affiche la même page : « Ce lien n'est plus valable », avec quoi faire ensuite.
 - La page d'un lien salue la Personne par son nom. L'aperçu d'une messagerie ne contient que le nom de l'application.
 - Si l'on est déjà connecté à un **autre** Compte, la page le dit (« Session ouverte au nom de Marie ») et demande de se déconnecter d'abord. Un Admin ne peut donc pas créer par erreur le Compte de quelqu'un sur son propre téléphone sans le voir.
-- Enregistrer la passkey ouvre la session.
+- Enregistrer la passkey ouvre la session. Une récupération peut se faire depuis un appareil qui détient encore une ancienne passkey. Un lien d’appareil indique si la passkey présentée est déjà enregistrée sur ce Compte.
 
 ### Session
 - Session connectée de 180 jours, prolongée à chaque usage. Identifiant de session renouvelé à la connexion.
@@ -41,10 +41,11 @@ Règles communes aux trois sortes :
 Le serveur utilise le store SQLite de la session Adonis pour les Comptes connectés. Avant la connexion, la session dure 30 minutes et reste dans un cookie chiffré. Une page restée ouverte affiche un message si le formulaire a expiré. Chaque onglet vide son historique Inertia quand il arrive sur une page sans session. Les aperçus et demandes d’options des Invitations et liens de récupération restent hors du quota de soumissions. Les ouvertures et demandes d’options d’un lien d’appareil partagent une limite de 20 requêtes par IP en 10 minutes, en plus de la limite commune de soumission. Le code saisi accepte les minuscules et les espaces. La récupération révoque aussi le lien d’appareil encore en cours. La déconnexion renouvelle l’identifiant, ferme la session précédente et demande à Inertia d’effacer son historique. Le nettoyage des abonnements push sera appliqué lorsque les abonnements seront disponibles.
 
 ### Mes appareils (page Moi)
-- Liste des passkeys : nom, date d'ajout, dernière utilisation. On peut les renommer.
+- Liste des passkeys : nom, date d'ajout, dernière utilisation. On peut les renommer. Le nom doit contenir au moins un caractère visible et ne doit pas contenir de caractères de contrôle.
 - « Ajouter un appareil » affiche un QR code, l'adresse courte et le code.
 - Retirer une passkey ferme toutes les autres sessions du Compte : on ne sait pas relier sûrement une session à un appareil, donc on ferme large. La dernière passkey ne peut pas être retirée.
 - « Déconnecter mes autres appareils » ferme les autres sessions sans retirer de passkey.
+- Retirer une passkey ou déconnecter les autres appareils conserve la session courante et révoque le lien d’appareil en cours dans la transaction qui ferme les autres sessions.
 
 ## Données
 `accounts`, `passkeys`, `one_time_links`, `sessions`.

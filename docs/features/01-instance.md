@@ -9,8 +9,8 @@ Démarrer une instance neuve et y faire entrer le premier Admin, sans page d'ins
 
 ## Règles métier
 - **Aucune page d'installation.** Une instance sans Compte affiche la page de connexion, comme les autres.
-- `node ace admin:invite "Prénom"` crée une Personne et une invitation qui donne les droits d'Admin, puis affiche le lien. La commande marche aussi quand un Admin existe déjà : avoir accès au serveur, c'est avoir tous les droits.
-- `node ace admin:recover` liste les Admins et affiche un lien de récupération pour celui qu'on choisit. `--person=<id>` évite la question.
+- `node ace admin:invite "Prénom"` crée une Personne et une invitation qui donne les droits d'Admin, puis affiche le lien. Le nom suit la règle commune des noms visibles décrite dans [l’architecture](../architecture.md#besoin--brique). La commande marche aussi quand un Admin existe déjà : avoir accès au serveur, c'est avoir tous les droits.
+- `node ace admin:recover` liste les Admins et affiche un lien de récupération pour celui qu'on choisit. `--person=<id>` évite la question. Dans le menu, les caractères de contrôle sont remplacés à l’affichage.
 - Tous les liens créés par l'application (invitation, récupération, appareil, partage) sont construits avec `APP_URL`. **En production, elle doit être en `https`**, sinon le serveur refuse de démarrer, avec un message clair. `http://localhost` n'est accepté qu'en développement et en test.
 - `GET /health/live` répond 200 sans session et sans détail.
 - Une page inconnue affiche « Page introuvable » et un bouton vers l'accueil. Une erreur du serveur affiche « Un problème est survenu » sans détail technique. Les demandes JSON et Inertia reçoivent le même statut avec une réponse dans leur format.
