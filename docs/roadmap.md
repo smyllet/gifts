@@ -18,7 +18,7 @@ Les lots se font dans l'ordre. `scripts/check_criteria.ts` lit ces tableaux : ga
 |---|---|---|---|---|---|
 | L01 | Projet, SQLite, CI, image Docker, `pnpm check`, `check_criteria`, `gates`, `maintenance:run` | surveillé | — | INS-5, INS-8, INS-9, DEP-4 | fait |
 | L02 | Ossature de l'interface, erreurs, textes, suite navigateur, registre des routes, harnais « deux mondes » vide, `dev:setup` | surveillé | L01 | INS-6, INS-7, SEC-1 | fait |
-| L03 | Connexion, invitations, `admin:invite`, `dev:login` | sensible | L02 | INS-1, INS-2, INS-4, AUTH-1, AUTH-2, AUTH-3, AUTH-4, AUTH-5, AUTH-6, AUTH-10, AUTH-12, AUTH-13, AUTH-14, AUTH-15, AUTH-16, SEC-9, DEP-3 | à faire |
+| L03 | Connexion, invitations, `admin:invite`, `dev:login` | sensible | L02 | INS-1, INS-2, INS-4, AUTH-1, AUTH-2, AUTH-3, AUTH-4, AUTH-5, AUTH-6, AUTH-10, AUTH-12, AUTH-13, AUTH-14, AUTH-15, AUTH-16, SEC-9, DEP-3 | fait |
 | L04 | Appareils et récupération, page Moi | sensible | L03 | INS-3, AUTH-7, AUTH-8, AUTH-9, AUTH-11 | à faire |
 | L05 | Administration : Personnes, Groupes, Admins | ordinaire | L04 | ADM-1, ADM-2, ADM-4, ADM-5, ADM-6, ADM-7, ADM-13, ADM-14 | à faire |
 | L06 | Managers | ordinaire | L05 | MGR-1, MGR-4, MGR-6, MGR-7, MGR-8, MGR-9 | à faire |
@@ -47,12 +47,6 @@ Les lots se font dans l'ordre. `scripts/check_criteria.ts` lit ces tableaux : ga
 _Aucune._
 
 ## Constats reportés
-- **A16** → L03 (limites par adresse IP) : `TRUSTED_PROXIES` est retiré de `start/env.ts` d'ici là, puisqu'il n'a pas encore d'effet.
-- **A66** → L03 (premières pages connectées) : avec la propagation des erreurs du rendu serveur (`inertia/ssr.ts`), un `onServerPrefetch`, un `watchEffect` ou un `watch` immédiat asynchrone qui échoue répond 200 puis arrête tout le serveur. Corriger avant d'ajouter une page, avec un test sur le build de production.
-- **A67** → L03 (premières routes) : deux tests de `tests/secrecy/routes.spec.ts` comparent un routeur fictif au vrai registre et échouent dès qu'une route est ajoutée. Leur donner un registre fictif, sans changer leur titre.
-- **A68** → L03 (premiers scénarios) : accepter un scénario écrit avec `.with([...])` quand tous ses jeux de données ont réussi.
-- **A71** → L03 (registre anti-spoil) : remplacer l'exemption de l'accueil par un scénario dès que son contenu dépend du Compte.
-- **A73** → L03 (parcours passkey) : le serveur de test navigateur doit utiliser une adresse et un `APP_URL` acceptés pour créer une passkey.
 - **A69** → L08 (images) : les fichiers temporaires d'un envoi restent sur le disque, même si la requête est refusée. Les supprimer dans tous les cas, refuser une requête sans session avant d'écrire, et corriger `docs/architecture.md`.
 - **A70** → L09 (suite anti-spoil) : prouver qu'un scénario appelle bien la route qu'il couvre.
 - **A72** → L09 (suite anti-spoil) : déclarer le statut attendu de chaque observation, pour que deux erreurs ou deux redirections identiques ne passent pas pour une preuve.

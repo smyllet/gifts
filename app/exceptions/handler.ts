@@ -1,4 +1,5 @@
 import { instanceBrand } from '#services/instance_brand'
+import { isPrivateLinkPath } from '#services/private_link_path'
 import type { HttpError } from '@adonisjs/core/types/http'
 import { ExceptionHandler, type HttpContext } from '@adonisjs/core/http'
 import { InertiaManager } from '@adonisjs/inertia'
@@ -8,6 +9,26 @@ import edge from 'edge.js'
 
 export default class HttpExceptionHandler extends ExceptionHandler {
   protected debug = false
+
+  async report(error: unknown, ctx: HttpContext) {
+    if (!isPrivateLinkPath(ctx.request.url())) return super.report(error, ctx)
+    const httpError = this.toHttpError(error)
+    if (httpError.status >= 500) {
+      ctx.logger.error(
+        { status: httpError.status, route: ctx.route?.name },
+        'Private link request failed'
+      )
+    }
+  }
+
+  async handle(error: unknown, ctx: HttpContext) {
+    const httpError = this.toHttpError(error)
+    if (isPrivateLinkPath(ctx.request.url())) {
+      ctx.response.header('Referrer-Policy', 'no-referrer')
+      if (httpError.code !== 'E_TOO_MANY_REQUESTS') return this.renderError(httpError, ctx)
+    }
+    return super.handle(error, ctx)
+  }
 
   async renderError(error: HttpError, ctx: HttpContext) {
     const status =
@@ -36,6 +57,17 @@ export default class HttpExceptionHandler extends ExceptionHandler {
       ...instanceBrand(),
       homeLabel: i18n.t('interface.back_to_home'),
       homeUrl: router.urlBuilder.urlFor('home'),
+    }
+
+    if (isPrivateLinkPath(ctx.request.url())) {
+      if (ctx.request.header('X-Inertia')) return response.send({ message: title })
+      return response.send(
+        await ctx.view.render('invitation_status', {
+          ...props,
+          label: props.homeLabel,
+          url: props.homeUrl,
+        })
+      )
     }
 
     try {

@@ -66,6 +66,10 @@
 
 Unique (`kind`, `person_id`) : un nouveau lien remplace le précédent. Un lien utilisé est supprimé.
 
+### Défis et liens de démo
+- `login_challenges` associe l’identifiant de session et le contexte (connexion ou identifiant d’Invitation) au défi, à l’identifiant WebAuthn temporaire pour l’inscription et à la date d’expiration en millisecondes. Une suppression SQL renvoie le défi à vérifier et réserve sa consommation à une seule requête.
+- `dev_login_links` conserve le hachage du jeton, l’identifiant du Compte (cascade) et la date d’expiration en millisecondes. Seuls les environnements de développement et de test utilisent ces lignes.
+
 ### `groups`, `group_people`
 `groups` : `name` (1–60) et `name_key` (**unique**), le nom en minuscules et en forme Unicode NFC, calculé en JavaScript : SQLite ne sait pas rapprocher « Noël » et « NOËL ». `group_people` : (`group_id`, `person_id`) unique, cascade des deux côtés.
 

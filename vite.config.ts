@@ -9,7 +9,7 @@ export default defineConfig({
     vue(),
     tailwindcss(),
     adonisjs({
-      entryPoints: ['inertia/app.ts'],
+      entryPoints: ['inertia/app.ts', 'inertia/css/app.css'],
       serverEntryPoints: ['inertia/ssr.ts'],
       reload: ['resources/views/**/*.edge'],
     }),

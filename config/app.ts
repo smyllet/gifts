@@ -1,3 +1,4 @@
+import env from '#start/env'
 import app from '@adonisjs/core/services/app'
 import { defineConfig } from '@adonisjs/core/http'
 
@@ -5,6 +6,12 @@ import { defineConfig } from '@adonisjs/core/http'
  * The configuration settings used by the HTTP server
  */
 export const http = defineConfig({
+  trustProxy:
+    env
+      .get('TRUSTED_PROXIES')
+      ?.split(',')
+      .map((proxy) => proxy.trim())
+      .filter(Boolean) || false,
   /**
    * Generate a unique request id for each incoming request.
    * Useful to correlate logs and debug a request flow.

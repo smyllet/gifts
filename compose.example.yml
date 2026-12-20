@@ -25,7 +25,7 @@ services:
       APP_KEY: ${APP_KEY:?APP_KEY est obligatoire}
       # Obligatoire : adresse publique en HTTPS (nom d'hôte des passkeys)
       APP_URL: ${APP_URL:?APP_URL est obligatoire et doit être en https://}
-      # Pris en compte à partir de L03 (limites de débit par IP derrière un reverse proxy) :
+      # Adresses ou réseaux CIDR des relais de confiance, séparés par des virgules :
       # TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       STORAGE_PATH: /app/storage
     volumes:

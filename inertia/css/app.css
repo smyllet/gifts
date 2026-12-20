@@ -195,3 +195,84 @@ body {
     transition-duration: 0s !important;
   }
 }
+
+.invite-art {
+  overflow: hidden;
+  border: 1.5px solid #9ae5cc;
+  border-radius: 1.125rem;
+}
+
+.invite-art svg {
+  display: block;
+  width: 100%;
+}
+
+.invite-copy,
+.invite-cta,
+.auth-controls {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.invite-hello,
+.invite-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.invite-hello h1,
+.invite-note p {
+  flex: 1 1 min(14rem, 100%);
+}
+
+.invite-avatar {
+  width: 3rem;
+  height: 3rem;
+  flex: none;
+  font: 800 25px var(--font-display);
+  fill: var(--color-foreground);
+}
+
+.invite-note {
+  align-items: flex-start;
+  padding: 0.875rem;
+  border-radius: 1rem;
+  border: 1.5px solid var(--color-border);
+  background: var(--color-card);
+}
+
+.invite-note svg {
+  flex: none;
+  color: var(--color-primary);
+}
+
+.invite-footnote {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--color-muted-foreground);
+}
+
+.auth-controls button[aria-disabled='true'] {
+  cursor: wait;
+}
+
+.account-home .topbar {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.account-home .topbar .page-title {
+  flex: 1 1 min(14rem, 100%);
+}
+
+.copy-address {
+  min-height: 48px;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--color-input);
+  border-radius: 0.5rem;
+  padding-inline: 0.75rem;
+}

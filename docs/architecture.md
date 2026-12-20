@@ -93,7 +93,7 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 - CSP : ressources de la même origine et nonce sur les scripts. En développement, Vite utilise des styles injectés et son WebSocket local. Les images distantes sont copiées sur le serveur, jamais affichées depuis leur site.
 - Historique Inertia chiffré partout, vidé à la déconnexion.
 - Limites de débit, par adresse IP : connexion et liens à usage unique, 20 essais par 10 minutes ; lien de partage, 60 pages par minute (ses images ne comptent pas). Pré-remplissage : 30 par heure et par Compte.
-- `TRUSTED_PROXIES` indique les proxys dont on croit l'en-tête `X-Forwarded-For` (pris en compte à partir de L03, sans effet avant).
+- `TRUSTED_PROXIES` liste les adresses ou réseaux CIDR des proxys autorisés, séparés par des virgules. Adonis remonte la chaîne depuis la connexion directe jusqu’au premier relais non approuvé. Si la liste est vide, seule l’adresse de la connexion directe compte.
 
 ## Images
 - Formats acceptés : JPEG, PNG, WebP. 15 Mo au plus par fichier.
@@ -113,19 +113,21 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 | `APP_NAME` | non | Nom affiché (`Gifts`) |
 | `APP_TIMEZONE` | non | Fuseau d'affichage (`Europe/Paris`) |
 | `STORAGE_PATH` | non | Dossier de la base, des images et des sauvegardes (`storage/`) |
-| `TRUSTED_PROXIES` | derrière un proxy (à partir de L03) | Adresses des proxys de confiance (sans effet avant L03) |
+| `TRUSTED_PROXIES` | derrière un proxy | Adresses ou réseaux CIDR des proxys de confiance |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | pour le push | Sans elles, le push est désactivé et l'interface n'en parle pas |
 | `PORT`, `HOST`, `LOG_LEVEL` | non | Valeurs par défaut |
 
 ## Développement
 - Aucun service externe, pas de Docker : SQLite est un fichier de chaque checkout, donc plusieurs worktrees ne se gênent pas.
-- `pnpm dev:setup` crée `.env`, migre et charge les données de démo. Relançable sans risque, la commande conserve le fichier `.env` existant et refuse `NODE_ENV=production`. Git ignore les répertoires temporaires laissés par une interruption. En L02, le seeder de démo ne crée encore aucun enregistrement.
+- `pnpm dev:setup` crée `.env`, migre et charge les données de démo. Relançable sans risque, la commande conserve le fichier `.env` existant et refuse `NODE_ENV=production`. Git ignore les répertoires temporaires laissés par une interruption.
 - **Données de démo** : des Personnes **inventées** seulement, qui couvrent chaque cas des specs (enfant sans Compte, Papy à deux Managers, Personne à un seul Manager, deux Groupes qui se recoupent, Réservations, Surprises, Souhait modifié après Réservation, Liste archivée).
-- `pnpm dev:login <prénom>` affiche un lien à usage unique qui ouvre une session de ce Compte de démo. Il n'existe qu'en développement et en test : la route n'est pas enregistrée en production, et un test le vérifie.
+- `pnpm dev:login <prénom>` affiche un lien à usage unique qui ouvre une session de ce Compte de démo. Le lien expire après dix minutes. Avec `pnpm dev:login Églantelle` on ouvre un Compte Admin de démo, avec `pnpm dev:login Orcelin` un Compte ordinaire. Le premier `pnpm dev:setup` affiche l’Invitation de Célestambre, sans la recréer lors des prochains lancements. Pour générer une autre Invitation et essayer l’ouverture d’un Compte avec une vraie passkey, lancer `node ace admin:invite "Prunelle-Saule"` et ouvrir l’Invitation dans un navigateur sans session.
 - Vite refuse de servir le dossier de stockage. L’application et ses ressources de développement utilisent la même origine.
 - Passkeys en local sur `http://localhost:3333` : `localhost` est accepté par les navigateurs sans HTTPS.
 
 ## Tests
+- La suite navigateur exécute le build de production. Elle utilise un proxy HTTPS local sur `localhost` avec un certificat éphémère produit par OpenSSL. Chromium crée les passkeys avec son authentificateur virtuel.
+- Pour toute opération asynchrone dont dépend le rendu serveur, utiliser `async setup` ou `onServerPrefetch`. Vue n’attend pas les promesses des watchers. L’instance Vue propre à chaque rendu collecte ses erreurs. Une erreur reçue avant la fin du rendu donne une réponse 500, et un rejet tardif ne quitte pas le processus.
 - Chaque critère d'acceptation (dans `features/`, `secrecy.md` et `deployment.md`) a au moins un test dont le titre **commence** par son identifiant (`RSV-3 …`). Un critère marqué (e2e) est testé dans le navigateur (`tests/browser/`), les autres par un test fonctionnel, anti-spoil ou Docker (`tests/docker/`, exécuté par le job CI `docker` pour `DEP-4`).
 - Les tests fonctionnels passent par HTTP, sur une vraie base SQLite, isolés par une transaction annulée. Un test de concurrence ou de migration vide la base à la place.
 - L'horloge est figée quand une date compte. Aucun test n'accède à Internet : les pages lues par le pré-remplissage viennent d'un serveur local de test.

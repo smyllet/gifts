@@ -158,6 +158,22 @@ test.group('Docker image', () => {
         'absent'
       )
 
+      const developmentRoute = await fetch(`${baseUrl1}/dev-login/fixture`, { redirect: 'manual' })
+      assert.equal(developmentRoute.status, 404)
+      assert.notInclude(
+        docker(['exec', container1, 'node', 'ace', 'list:routes']),
+        'dev_login.show'
+      )
+      const developmentCommand = docker([
+        'exec',
+        container1,
+        'sh',
+        '-c',
+        'node ace dev:login Églantelle 2>&1; echo "exit=$?"',
+      ])
+      assert.include(developmentCommand, 'réservé au développement et aux tests')
+      assert.include(developmentCommand, 'exit=1')
+
       const fixturePage = await fetch(`${baseUrl1}/test/app-shell`)
       assert.equal(fixturePage.status, 404)
 

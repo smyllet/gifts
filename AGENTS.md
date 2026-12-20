@@ -39,7 +39,8 @@ Créées par les premiers lots ; tenir cette liste à jour.
 | `pnpm gates --pr N` | Portes de fusion sur le dernier SHA distant de la PR |
 | `node ace maintenance:run` | Entretien périodique de l'instance |
 | `pnpm dev:setup` | Prépare `.env`, la base et les données de démo |
-| `pnpm dev:login <prénom>` | Prévu en L03 : lien de connexion à un Compte de démo |
+| `node ace admin:invite "Prénom"` | Crée une Personne et affiche son Invitation pour un Compte Admin |
+| `pnpm dev:login <prénom>` | Affiche un lien de connexion à un Compte de démo |
 
 ## Définition du fini
 - [ ] Chaque critère du lot a un test qui porte son identifiant, vu échouer avant le code.

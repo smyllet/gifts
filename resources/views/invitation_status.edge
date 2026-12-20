@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{ brand }}</title>
+    @vite(['inertia/css/app.css'], { nonce: cspNonce })
+  </head>
+  <body>
+    <main class="guest-layout">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">{{ brandInitial }}</span>
+        {{ brand }}
+      </div>
+      <h1 class="page-title">{{ title }}</h1>
+      @if(instructions)
+        <p>{{ instructions }}</p>
+      @endif
+      @if(csrf)
+        <form method="post" action="{{ url }}">
+          <input type="hidden" name="_csrf" value="{{ csrf }}" />
+          <button class="button" type="submit">{{ label }}</button>
+        </form>
+      @else
+        <a class="button" href="{{ url }}">{{ label }}</a>
+      @endif
+    </main>
+  </body>
+</html>

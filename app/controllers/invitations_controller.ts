@@ -1,0 +1,56 @@
+import type { HttpContext } from '@adonisjs/core/http'
+import router from '@adonisjs/core/services/router'
+import db from '@adonisjs/lucid/services/db'
+import { instanceBrand } from '#services/instance_brand'
+import { findInvitation } from '#services/one_time_link_service'
+
+export default class InvitationsController {
+  async show(ctx: HttpContext) {
+    const { request, response, params, i18n, inertia, auth, view } = ctx
+    const invitation = await findInvitation(params.token)
+    const account = (await auth.check()) ? auth.user! : undefined
+
+    if (!invitation || account) {
+      const current =
+        invitation && account
+          ? await db.from('people').where('id', account.personId).select('name').firstOrFail()
+          : null
+      const title = current
+        ? i18n.t('auth.account_open', { name: current.name })
+        : i18n.t('auth.link_invalid')
+      const status = current ? 403 : 404
+      if (request.accepts(['html', 'json']) === 'json' || request.header('X-Inertia')) {
+        return response.status(status).send({ message: title })
+      }
+      return response.status(status).send(
+        await view.render('invitation_status', {
+          ...instanceBrand(),
+          title,
+          instructions: i18n.t(current ? 'auth.sign_out_first' : 'auth.link_help'),
+          url: router.urlBuilder.urlFor(current ? 'sessions.destroy' : 'sessions.create'),
+          label: i18n.t(current ? 'auth.sign_out' : 'auth.sign_in'),
+          csrf: current ? request.csrfToken : undefined,
+        })
+      )
+    }
+
+    const linkParams = { kind: 'invitation', token: params.token }
+    return inertia.render('auth/invitation', {
+      ...instanceBrand(),
+      greeting: i18n.t('auth.greeting', { name: invitation.name }),
+      initial: [...invitation.name][0].toLocaleUpperCase('fr'),
+      intro: i18n.t('auth.invitation_intro'),
+      noteTitle: i18n.t('auth.invitation_note_title'),
+      note: i18n.t('auth.invitation_note'),
+      confirmation: i18n.t('auth.invitation_confirmation'),
+      artLabel: i18n.t('auth.invitation_art'),
+      optionsUrl: router.urlBuilder.urlFor('one_time_links.options', linkParams),
+      submitUrl: router.urlBuilder.urlFor('one_time_links.accept', linkParams),
+      label: i18n.t('auth.enter'),
+      failure: i18n.t('auth.registration_failed'),
+      unsupported: i18n.t('auth.unsupported'),
+      copyLabel: i18n.t('auth.copy_address'),
+      copied: i18n.t('auth.copied'),
+    })
+  }
+}

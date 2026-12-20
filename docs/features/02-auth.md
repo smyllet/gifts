@@ -38,6 +38,8 @@ Règles communes aux trois sortes :
 - 180 jours, prolongée à chaque usage. Identifiant de session renouvelé à la connexion.
 - « Se déconnecter » ferme la session de l'appareil, retire son abonnement push et vide l'historique Inertia.
 
+Le serveur utilise le store SQLite de la session Adonis. La déconnexion renouvelle l’identifiant, ferme la session précédente et demande à Inertia d’effacer son historique. Le nettoyage des abonnements push sera appliqué lorsque les abonnements seront disponibles.
+
 ### Mes appareils (page Moi)
 - Liste des passkeys : nom, date d'ajout, dernière utilisation. On peut les renommer.
 - « Ajouter un appareil » affiche un QR code, l'adresse courte et le code.
@@ -83,6 +85,8 @@ Règles communes aux trois sortes :
 - **AUTH-14** Toute route hors connexion, liens, partage, santé et fichiers publics renvoie à la connexion sans session, puis ramène à la page demandée. L'adresse de retour n'accepte qu'un chemin de l'application.
 - **AUTH-15** Le jeton n'apparaît ni en base ni dans les journaux.
 - **AUTH-16** (e2e) Après déconnexion, le bouton « précédent » n'affiche aucune page de l'application.
+
+Les pages et actions des liens à usage unique appliquent `Referrer-Policy: no-referrer`. Le serveur refuse le retour vers une adresse extérieure, y compris si ses séparateurs sont encodés.
 
 ## Vérification manuelle (jalon 1)
 Sur un vrai iPhone et un vrai Android : invitation ouverte depuis WhatsApp, connexion, ajout d'un ordinateur par QR code, récupération.

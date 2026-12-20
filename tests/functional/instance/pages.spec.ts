@@ -1,5 +1,6 @@
 import env from '#start/env'
 import { test } from '@japa/runner'
+import { sessionCookies, demoSession } from '../../helpers/auth.js'
 
 test.group('Instance pages', () => {
   test('INS-6 renders an unknown page and keeps internal errors generic', async ({
@@ -28,7 +29,11 @@ test.group('Instance pages', () => {
       assert.notInclude(html.text(), 'test/ssr-error')
     }
 
-    const home = await client.get('/').header('X-Inertia', 'true').header('X-Inertia-Version', '1')
+    const home = await client
+      .get('/')
+      .cookies(sessionCookies(await demoSession(client)))
+      .header('X-Inertia', 'true')
+      .header('X-Inertia-Version', '1')
     home.assertBodyContains({ component: 'home', encryptHistory: true })
 
     const json = await client.get('/test/internal-error').accept('json')
@@ -46,7 +51,7 @@ test.group('Instance pages', () => {
     client,
     assert,
   }) => {
-    for (const path of ['/', '/unknown-page', '/test/internal-error']) {
+    for (const path of ['/login', '/unknown-page', '/test/internal-error']) {
       const response = await client.get(path).accept('html')
       response.assertHeader('x-robots-tag', 'noindex, nofollow')
       response.assertHeader('cache-control', 'private, no-store')
@@ -193,8 +198,10 @@ test('R5 uses the customized instance name and monogram on home and error pages'
   const oldName = env.get('APP_NAME')
   env.set('APP_NAME', 'étoile')
   try {
-    for (const path of ['/', '/unknown-page']) {
-      const response = await client.get(path).header('X-Inertia', 'true')
+    const cookies = sessionCookies(await demoSession(client))
+    for (const path of ['/', '/login', '/unknown-page']) {
+      const request = client.get(path).header('X-Inertia', 'true').header('X-Inertia-Version', '1')
+      const response = await (path === '/' ? request.cookies(cookies) : request)
       response.assertBodyContains({ props: { brand: 'étoile', brandInitial: 'É' } })
     }
   } finally {

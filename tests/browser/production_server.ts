@@ -1,5 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { request } from 'node:http'
+import { createServer as createHttpsServer } from 'node:https'
 import { appendFile, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -20,8 +22,9 @@ async function allocatePort() {
   return address.port
 }
 
-export async function startProductionServer() {
+export async function startProductionServer({ trustedProxies }: { trustedProxies?: string } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'gifts-browser-production-'))
+  let proxy: ReturnType<typeof createHttpsServer> | undefined
   let server: ReturnType<typeof spawn> | undefined
   async function cleanup() {
     if (server?.pid && server.exitCode === null && server.signalCode === null) {
@@ -29,6 +32,7 @@ export async function startProductionServer() {
       server.kill()
       await exited
     }
+    if (proxy?.listening) await new Promise<void>((done) => proxy!.close(() => done()))
     await rm(directory, { recursive: true, force: true })
   }
 
@@ -66,27 +70,79 @@ export async function startProductionServer() {
     await writeFile(
       ssr,
       entry.replace(
-        'export default function render(page: any) {',
-        `export default function render(page: any) {
+        'export default async function render(page: any) {',
+        `export default async function render(page: any) {
   if (page.component === 'error' && page.url === '/test/emergency') {
     throw new Error('INTERNAL_TEST_DETAIL')
   }`
       )
     )
     const port = await allocatePort()
-    const baseUrl = `http://127.0.0.1:${port}`
+    const baseUrl = `http://localhost:${port}`
+    await run(
+      'openssl',
+      [
+        'req',
+        '-x509',
+        '-newkey',
+        'rsa:2048',
+        '-nodes',
+        '-days',
+        '1',
+        '-subj',
+        '/CN=localhost',
+        '-addext',
+        'subjectAltName=DNS:localhost',
+        '-keyout',
+        'localhost.key',
+        '-out',
+        'localhost.crt',
+      ],
+      { cwd: directory }
+    )
+    const [key, cert] = await Promise.all(
+      ['localhost.key', 'localhost.crt'].map((file) => readFile(join(directory, file)))
+    )
+    proxy = createHttpsServer({ key, cert }, (incoming, outgoing) => {
+      const upstream = request(
+        baseUrl + incoming.url,
+        {
+          method: incoming.method,
+          headers: incoming.headers,
+        },
+        (response) => {
+          outgoing.writeHead(response.statusCode!, response.headers)
+          response.pipe(outgoing)
+        }
+      )
+      upstream.on('error', () => outgoing.writeHead(502).end())
+      incoming.pipe(upstream)
+    }).listen(0)
+    await once(proxy, 'listening')
+    const address = proxy.address()
+    if (typeof address !== 'object' || !address) throw new Error('Missing HTTPS proxy address')
+    const httpsUrl = `https://localhost:${address.port}`
     const env = {
       ...process.env,
       NODE_ENV: 'production',
+      LOG_LEVEL: 'info',
       HOST: '127.0.0.1',
       PORT: String(port),
-      APP_URL: 'https://gifts.example.test',
+      APP_URL: httpsUrl,
       APP_KEY: 'browser_fixture_only_key_32_characters_minimum',
       APP_NAME: 'Gifts',
-      SESSION_DRIVER: 'cookie',
+      TRUSTED_PROXIES: trustedProxies ?? '',
+      SESSION_DRIVER: 'database',
       STORAGE_PATH: join(directory, 'storage'),
     }
     await run(process.execPath, ['ace', 'build'], { cwd: directory, env, timeout: 90000 })
+    const command = (...args: string[]) =>
+      run(process.execPath, ['ace', ...args], {
+        cwd: join(directory, 'build'),
+        env,
+        timeout: 10000,
+      })
+    await command('migration:run', '--force', '--no-schema-generate')
     server = spawn(process.execPath, ['bin/server.js'], {
       cwd: join(directory, 'build'),
       env,
@@ -104,7 +160,14 @@ export async function startProductionServer() {
       const response = await fetch(`${baseUrl}/health/live`, {
         signal: AbortSignal.timeout(1000),
       }).catch(() => undefined)
-      if (response?.ok) return { baseUrl, cleanup }
+      if (response?.ok)
+        return {
+          baseUrl,
+          httpsUrl,
+          cleanup,
+          logs: () => output,
+          command,
+        }
       await setTimeout(100)
     }
     throw new Error(`Production server did not start: ${output}`)

@@ -21,7 +21,9 @@ Seul l'utilisateur déploie. Un agent prépare l'image et la documentation, mais
 Le dépôt fournit `compose.example.yml`, commenté.
 
 ## HTTPS et reverse proxy
-Obligatoire : les passkeys, les cookies et le push l'exigent. Renseigner `TRUSTED_PROXIES` à partir de L03 (sans effet avant L03, qui ajoute les limites de débit par adresse IP). Laisser passer des corps de 16 Mo.
+Le proxy fournit HTTPS aux passkeys et aux cookies. Renseigner `TRUSTED_PROXIES` avec les adresses ou réseaux CIDR des seuls relais maîtrisés, séparés par des virgules. Utiliser l’adresse du pair telle qu’Adonis la voit dans le conteneur. Le proxy de bordure doit écraser `X-Forwarded-For` reçu du client, et le conteneur doit rester inaccessible directement depuis Internet. Laisser passer des corps de 16 Mo.
+
+Désactiver les journaux d’accès pour `/invitation/` et `/link/` et garder les traces de requête brutes désactivées. Le lien affiché par `admin:invite` est à remettre en privé à la Personne.
 
 ## Premier Admin
 `docker compose exec app node ace admin:invite "Prénom"` affiche le lien à ouvrir sur son téléphone ([01](features/01-instance.md)).

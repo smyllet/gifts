@@ -24,7 +24,7 @@ Conçue pour le téléphone d'abord.
 - Pages sans session (connexion, invitation, récupération, lien d'appareil) : une colonne étroite, centrée, sans navigation.
 - Lien de partage : la Liste sans navigation, avec le nom de l'application en petit.
 
-En L02, l’accueil sans session affiche le nom de l’instance. Les pages d’erreur reprennent la colonne de l’invitation. Le navigateur vérifie la navigation et l’en-tête dans un montage de test, avant le premier écran connecté.
+La connexion et l’Invitation reprennent la colonne étroite de la maquette. L’accueil connecté de L03 salue la Personne et donne accès à la déconnexion. Les onglets s’ajoutent quand leurs pages deviennent disponibles. Les pages d’erreur reprennent la colonne de l’Invitation.
 
 ## Pages
 | Page | Contenu |

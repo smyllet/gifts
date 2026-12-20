@@ -13,7 +13,7 @@ const sessionConfig = defineConfig({
     secure: app.inProduction,
     sameSite: 'lax',
   },
-  store: env.get('SESSION_DRIVER', 'cookie'),
+  store: app.inTest ? env.get('SESSION_DRIVER', 'memory') : 'database',
   stores: {
     cookie: stores.cookie(),
     database: stores.database(),
