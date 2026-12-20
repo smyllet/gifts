@@ -11,7 +11,7 @@ L'application **tutoie**, avec des phrases courtes et des mots courants. On n'é
 - Texte courant de 18 px, jamais moins de 15 px. La page reste utilisable avec le texte agrandi à 200 %.
 - Zones tactiles d'au moins 48 × 48 px.
 - Contraste AA (WCAG 2.2). Une information n'est jamais donnée par la couleur seule.
-- Un bouton porte un texte. Une icône seule est réservée à `⋯`, à la cloche, au crayon du profil, au retour et à la fermeture, avec un libellé pour les lecteurs d'écran.
+- Un bouton porte un texte. Une icône seule est réservée à `⋯`, à la cloche, au crayon de la page Moi, aux flèches « Monter » et « Descendre », au retour et à la fermeture, avec un libellé pour les lecteurs d'écran.
 - Tout ce qui se fait en glissant se fait aussi avec des boutons.
 - `prefers-reduced-motion` est respecté.
 
@@ -20,6 +20,7 @@ Conçue pour le téléphone d'abord, puis composée pour l'ordinateur : pas une 
 
 - **Téléphone** : barre du bas avec **Accueil**, **Mes listes**, **Mes cadeaux**, **Moi**. Les quatre onglets tiennent sur une ligne à 360 px. Avec un texte agrandi à 200 %, elle passe sur deux lignes et ne reste plus collée en bas.
 - **Ordinateur**, à partir de 48 rem : barre latérale de 16,5 rem avec les mêmes pages, **Notifications** et son compteur, puis **Administration** (Personnes, Groupes) pour les Admins.
+- **Vue neutre** : le compteur de Notifications n'est ni affiché ni envoyé, car une Notification peut venir d'une Réservation.
 - **En-tête** : titre, retour si nécessaire, action de la page, et `⋯` pour les actions secondaires. La cloche y est sur téléphone seulement.
 - **Administration sur téléphone** : une entrée dans Moi, puis deux onglets, Personnes et Groupes.
 - **Largeurs** : 42 rem au plus pour Moi, Notifications et Administration, qui sont des listes à lire. 70 rem au plus pour Accueil, Mes listes, Liste, Souhait et Mes cadeaux, qui se disposent en grille. L'en-tête et le contenu ont les mêmes marges.
@@ -42,7 +43,7 @@ Un onglet s'ajoute quand sa page existe. Chaque page a son titre de navigateur.
 | Souhait | Grande image, prix, lien, note, Variantes, action principale. Deux colonnes sur ordinateur ; sur téléphone, l'action principale reste en bas de l'écran |
 | Mes listes | Mes Listes, puis celles des Personnes que je gère, puis les archivées |
 | Mes cadeaux | Ce que j'offre, par Destinataire ; un onglet par Personne gérée |
-| Moi | Mon profil, mes appareils, mes Managers, les Personnes que je gère, notifications, déconnexion |
+| Moi | Mon nom et mon avatar, mes appareils, mes Managers, les Personnes que je gère, notifications, déconnexion |
 | Administration | Personnes, Groupes |
 
 Les deux vues d'une Liste se distinguent au premier regard : la vue d'un autre porte un bandeau « Léa ne voit pas ces informations ». La vue du Destinataire ne porte **aucun** bandeau équivalent : elle ne dit pas que quelque chose est caché.
@@ -60,7 +61,7 @@ Un Souhait pris reste à sa place dans la Liste, atténué mais lisible.
 
 ## Actions
 - Une seule action principale par écran. Les autres sont dans `⋯`.
-- Une action qui retire quelque chose demande une confirmation, qui nomme ce qui est retiré. Son texte ne dépend jamais d'un secret.
+- Une action qui retire quelque chose demande une confirmation, qui nomme ce qui est retiré. Son texte ne dépend jamais d'un secret. Quand plusieurs lignes portent la même action (« Retirer », « Renoncer »), le libellé accessible du bouton nomme la Personne ou l'appareil.
 - Après une action, une notification brève dit ce qui a été fait.
 - Formulaire court dans un panneau qui monte du bas sur téléphone, dans une fenêtre sur ordinateur. Une saisie n'est pas perdue en cas d'erreur réseau ou de validation.
 - Ajouter des gens ou des Groupes se fait par cases à cocher, plusieurs à la fois.
@@ -70,7 +71,7 @@ Un Souhait pris reste à sa place dans la Liste, atténué mais lisible.
 ## Composants
 shadcn-vue d'abord (`Button`, `Dialog`, `DropdownMenu`, `Field`, `Checkbox`, `RadioGroup`, `Empty`, `Sonner`…), ajoutés avec `pnpm shadcn-vue add` dans `inertia/components/ui/`, puis habillés avec les couleurs et les tailles de la maquette. Un composant écrit à la main doit avoir une raison. Les pages n'écrivent pas leurs propres styles de bouton, de champ, de panneau ou de ligne.
 
-- **CSP** : en production, les styles ne viennent que de fichiers de l'application. Un composant qui injecte une balise `<style>` est réglé pour charger sa feuille, ou remplacé. La CSP n'est pas assouplie.
+- **CSP** : en production, les styles ne viennent que de fichiers de l'application. Un composant qui injecte une balise `<style>` est réglé pour charger sa feuille, ou remplacé. Aucun attribut `style` dans le HTML rendu par le serveur, qui serait refusé lui aussi : les couleurs et les formes des avatars sont des classes. La CSP n'est pas assouplie.
 - **Panneau** : un seul composant, `Dialog`, placé en bas par le CSS sur téléphone. Pas de second paquet pour le tiroir.
 - **Régions d'annonce** : présentes avant l'action et conservées après, hors des éléments qu'une action peut retirer.
 - **Réponse tardive** : elle laisse intact le panneau ouvert ensuite, mais actualise la page et annonce le résultat.

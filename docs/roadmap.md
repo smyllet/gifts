@@ -33,13 +33,13 @@ Demandé après l'essai du jalon 1 : écrans mal alignés, navigation confuse, b
 
 Consignes :
 - **L06a** remplace les composants écrits à la main, sans en garder deux versions. Les routes et les règles serveur ne changent pas. Les avatars attendent L06b.
-- **L06b** : la migration ajoute les colonnes sans recréer ni supprimer `people`, dont la suppression entraînerait celle des Comptes, des Groupes et des Managers. La nouvelle route entre dans `tests/secrecy/routes.ts`. Les données de démo portent des avatars variés.
+- **L06b** : la migration, dans ses deux sens, ne recrée ni ne supprime `people`, car les Comptes, les appartenances aux Groupes et les Managers partiraient en cascade. Sur SQLite, `dropColumn`, `alter` et `setNullable` de Knex recréent la table sans le dire, et `foreign_key_check` ne voit pas cette perte. Employer `ALTER TABLE` en SQL brut : ajouter une colonne avec son `CHECK`, y copier les valeurs, supprimer l'ancienne, renommer la nouvelle. C'est aussi ainsi que `color`, qui existe déjà, reçoit son `CHECK`. Un test exécute `up` puis `down` sur une base remplie et compte Comptes, Passkeys, appartenances et Managers. La nouvelle route entre dans `tests/secrecy/routes.ts`. Les données de démo portent des avatars variés.
 - Les écrans des Listes, des Souhaits et des cadeaux restent dans leurs lots, avec la maquette comme référence.
 
 ## Jalon 2 — Cœur
 | Lot | Contenu | Niveau | Dépend de | Critères | Statut |
 |---|---|---|---|---|---|
-| L07 | Listes, visibilité, accueil | surveillé | L06b | LST-1, LST-2, LST-3, LST-4, LST-5, LST-6, LST-7, LST-8, LST-11, LST-12, ADM-11, ADM-12, MGR-2, MGR-5 | à faire |
+| L07 | Listes, visibilité, accueil | surveillé | L06b | LST-1, LST-2, LST-3, LST-4, LST-5, LST-6, LST-7, LST-8, LST-11, LST-12, LST-14, ADM-11, ADM-12, MGR-2, MGR-5 | à faire |
 | L08 | Souhaits, variantes, ordre, images | ordinaire | L07 | WSH-1, WSH-2, WSH-3, WSH-4, WSH-5, WSH-6, WSH-7, WSH-8, WSH-9, WSH-12, WSH-13 | à faire |
 | L09 | `SecrecyService`, réserver pour soi, copie et retrait, suite anti-spoil | sensible | L08 | RSV-1, RSV-2, RSV-5, RSV-6, RSV-10, RSV-11, RSV-13, WSH-10, SEC-2, SEC-3, SEC-5, SEC-6, SEC-7 | à faire |
 | L10 | Réserver au nom de quelqu'un, libération par un Admin, perte d'accès, suppressions, Vue neutre | sensible | L09 | RSV-3, RSV-4, RSV-7, RSV-8, RSV-9, RSV-12, RSV-14, MGR-10, LST-9, ADM-8, ADM-9, ADM-10, SEC-8 | à faire |

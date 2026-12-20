@@ -42,7 +42,7 @@ Pas de mode « agir en tant que ». Les Listes de Papy sont dans « Mes listes �
 | DELETE | `/me/managers/:managerId` | `me/managers.destroy` | — |
 | DELETE | `/me/managed/:personId` | `me/managed.destroy` | — |
 
-Les deux routes d'ajout reçoivent `personIds`, de 1 à 100 identifiants distincts.
+Les deux routes d'ajout reçoivent `personIds`, de 1 à 100 identifiants distincts. Un refus annule toute la transaction. Si la sélection cumule plusieurs refus, la réponse 404 l'emporte sur les autres.
 
 ## Critères d'acceptation
 - **MGR-1** Un Admin nomme un Manager pour n'importe quelle Personne ; un Compte non Admin, seulement pour lui-même. Un Manager ne peut pas en nommer pour la Personne qu'il gère. Nommer une Personne sans Compte, soi-même pour soi-même, ou deux fois la même est refusé.
@@ -55,7 +55,7 @@ Les deux routes d'ajout reçoivent `personIds`, de 1 à 100 identifiants distinc
 - **MGR-8** Supprimer la Personne d'un Manager retire son rôle et laisse la Personne gérée intacte.
 - **MGR-9** En choisissant soi-même, seules les Personnes d'un Groupe commun ayant un Compte sont proposées. Envoyer l'identifiant d'une autre Personne répond 404, et celui d'une Personne sans Compte est refusé.
 - **MGR-10** La liste des Personnes proposées et le texte de confirmation sont identiques, qu'elles aient ou non réservé pour moi, et que j'aie ou non réservé pour elles.
-- **MGR-11** Nommer plusieurs Managers les ajoute tous, par un Admin comme dans Moi. Si l'un d'eux est refusé pour une raison de MGR-1 ou de MGR-9, la réponse est celle de ce refus et aucun n'est ajouté. Une sélection vide est refusée.
+- **MGR-11** Nommer plusieurs Managers les ajoute tous, par un Admin comme dans Moi. Si l'un d'eux est refusé pour une raison de MGR-1 ou de MGR-9, la réponse est celle de ce refus et aucun n'est ajouté, même si un choix valide le précède dans l'envoi. Une sélection vide est refusée.
 - **MGR-12** (e2e) Dans Moi, une Personne coche deux Managers parmi ceux proposés, lit ce que cela leur permet, valide, et les deux apparaissent avec leur avatar.
 
 ## Disponibilité

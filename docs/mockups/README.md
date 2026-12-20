@@ -27,7 +27,7 @@ Pour l'ouvrir : `python3 -m http.server 4173 --bind 127.0.0.1 --directory docs/m
 | Groupes | `#groupes` | [téléphone](captures/tel-groupes.webp), [ordinateur](captures/ordi-groupes.webp) | L06a |
 | Fiche d'un Groupe | `#groupe/famille` | [téléphone](captures/tel-groupe-famille.webp), [ordinateur](captures/ordi-groupe-famille.webp) | L06a, L06b |
 | Connexion | `#connexion` | [téléphone](captures/tel-connexion.webp), [ordinateur](captures/ordi-connexion.webp) | L06a |
-| Invitation | `#invitation/mamie` | [téléphone](captures/tel-invitation.webp), [ordinateur](captures/ordi-invitation.webp) | L06a |
+| Invitation | `#invitation/mamie` | [téléphone](captures/tel-invitation.webp), [ordinateur](captures/ordi-invitation.webp) | L06a, L06b |
 | Lien de partage, vu par un Invité | `#partage/lea-noel` | [téléphone](captures/tel-partage-lea-noel.webp), [ordinateur](captures/ordi-partage-lea-noel.webp) | L13 |
 
 Les panneaux et les menus ne sont pas capturés : les ouvrir dans la maquette. Les pages de récupération, de lien d'appareil et d'erreur reprennent la colonne de l'Invitation.
