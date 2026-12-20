@@ -259,6 +259,11 @@ body {
   cursor: wait;
 }
 
+.account-home .topbar,
+.account-home #main-content {
+  padding-inline: 14px;
+}
+
 .account-home .topbar {
   flex-wrap: wrap;
   align-items: flex-start;

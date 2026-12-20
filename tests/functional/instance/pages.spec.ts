@@ -51,8 +51,10 @@ test.group('Instance pages', () => {
     client,
     assert,
   }) => {
-    for (const path of ['/login', '/unknown-page', '/test/internal-error']) {
-      const response = await client.get(path).accept('html')
+    const cookies = sessionCookies(await demoSession(client))
+    for (const path of ['/', '/login', '/unknown-page', '/test/internal-error']) {
+      const request = client.get(path).accept('html')
+      const response = await (path === '/' ? request.cookies(cookies) : request)
       response.assertHeader('x-robots-tag', 'noindex, nofollow')
       response.assertHeader('cache-control', 'private, no-store')
       response.assertHeader('referrer-policy', 'same-origin')
