@@ -33,7 +33,8 @@
 | Colonne | Type | Notes |
 |---|---|---|
 | `name` | texte, 1–60 | Prénom ou nom d'usage. Non unique |
-| `color` | texte | Entrée de la palette (couleur et forme ensemble), choisie par l'application de préférence parmi les entrées libres des mêmes Groupes |
+| `color` | texte, `CHECK` | Une des douze [couleurs](mockups/README.md#couleurs), attribuée selon [03](features/03-admin.md#couleur-et-forme) |
+| `shape` | texte, `CHECK` | Une des douze [formes](mockups/README.md#formes), indépendante de la couleur |
 
 ### `accounts`
 | Colonne | Type | Notes |

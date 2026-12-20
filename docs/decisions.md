@@ -115,3 +115,15 @@ Les plus récentes en haut. Une décision annulée reste, avec un renvoi vers ce
 ## L06 — Choix d’un Manager
 
 Les panneaux d’administration et de Moi réutilisent le sélecteur natif des Groupes. Dans Moi, le texte de confirmation apparaît dès qu’une Personne est sélectionnée. L’ajout, le retrait et le renoncement restent dans la page courante. Sur la fiche d’administration, l’avertissement reprend le texte commun de la spec et apparaît sous le titre « Managers ».
+
+## 2026-12-20 — Jalon d'interface avant les Listes
+**Question.** L'essai du jalon 1 a montré des écrans mal alignés et une navigation confuse. Faut-il corriger au fil des lots suivants ?
+**Choix.** Un jalon 1 bis, L06a puis L06b, avant L07. Une maquette interactive de tous les écrans, téléphone et ordinateur, remplace les maquettes statiques. Les briques de shadcn-vue remplacent les composants écrits à la main. Les critères communs sont dans la spec 15, lue par `check_criteria`.
+**Autres possibilités.** Corriger dans L07 : écarté, chaque lot aurait repris les défauts des briques. Un seul lot : écarté, la relecture aurait mêlé une refonte visuelle, une migration et des droits.
+**Pour revenir en arrière.** Les anciennes maquettes sont dans l'historique Git, avant la PR de ce jalon.
+
+## 2026-12-20 — Couleur et forme séparées
+**Question.** Douze avatars couleur et forme liées suffisent-ils, et qui les choisit ?
+**Choix.** Deux choix indépendants, soit 144 combinaisons. L'application attribue, chacun modifie le sien, un Admin ceux de tous. Les doublons sont permis sans avertissement. Framboise devient Abricot, et Tilleul et Sauge s'écartent, car ils se confondaient.
+**Autres possibilités.** Interdire les doublons : écarté, le refus révélerait une Personne d'un autre Groupe.
+**Pour revenir en arrière.** Déduire la forme de la couleur et retirer la colonne `shape`.

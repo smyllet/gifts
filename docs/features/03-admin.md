@@ -16,12 +16,18 @@ Faire entrer les gens et les ranger dans des Groupes. Un Admin gère les personn
 
 ### Personnes
 - Créer : un nom, et les Groupes où l'ajouter. Si une Personne porte un nom proche (sans tenir compte de la casse, des accents et des espaces), l'application avertit : « Une Léa existe déjà, dans Famille », avec un lien vers elle. On peut créer quand même.
-- Renommer. Une Personne renomme aussi la sienne depuis Moi.
+- Modifier : nom, couleur et forme d'avatar. Une Personne modifie aussi les siens depuis Moi.
 - Une Personne sans Compte et sans Manager est signalée : personne ne peut gérer ses Listes.
 - **Supprimer** : le nom doit être saisi. Le texte est toujours le même : « Ses listes, son accès et ce que cette personne s'était engagée à offrir seront supprimés ». Un Admin ne peut pas se supprimer lui-même.
   - Ses Réservations disparaissent : les Souhaits redeviennent libres.
   - Ceux qui avaient réservé sur ses Listes sont prévenus du retrait et gardent leur trace ([09](09-my-gifts.md)).
   - Les Surprises qu'elle avait proposées restent, sans auteur (« proposée par quelqu'un »).
+
+### Couleur et forme
+- Une couleur parmi douze et une forme parmi douze, choisies séparément ([palette](../mockups/README.md#couleurs)).
+- À la création, l'application tire au hasard une couleur que personne ne porte dans les Groupes de la Personne, et une forme de même. Quand toutes sont prises, elle choisit parmi les moins portées, en évitant une combinaison déjà prise tant qu'il en reste une. Sans Groupe, elle compare à toute l'instance.
+- Ajouter une Personne à un Groupe ne change pas son avatar.
+- Deux Personnes peuvent choisir la même combinaison. L'application ne le signale pas : elle dirait à l'une qu'une Personne d'un autre Groupe existe.
 
 ### Invitations et récupération
 - « Inviter » : Personne **sans** Compte. « Redonner l'accès » : Personne **avec** Compte, après une confirmation qui précise que ses appareils actuels seront déconnectés quand elle utilisera le lien.
@@ -33,6 +39,7 @@ Faire entrer les gens et les ranger dans des Groupes. Un Admin gère les personn
 
 ### Groupes
 - Créer, renommer, ajouter et retirer des Personnes.
+- **Ajouter** : plusieurs Personnes à un Groupe, ou une Personne à plusieurs Groupes depuis sa fiche. C'est [tout ou rien](15-interface.md#choix-multiple). Une Personne déjà dans le Groupe y reste, sans erreur.
 - **Retirer** une Personne : ses Listes ne sont plus partagées avec ce Groupe. Ce qu'elle avait réservé reste réservé, pour éviter un doublon ([07](07-reservations.md#perte-daccès)).
 - **Supprimer** un Groupe : après confirmation. Les Personnes et les Listes restent ; une Liste qui n'a plus aucun Groupe devient un Brouillon.
 
@@ -47,6 +54,7 @@ Faire entrer les gens et les ranger dans des Groupes. Un Admin gère les personn
 | GET | `/admin/people/:id` | `admin/people.show` | `admin/people/show` |
 | PUT | `/admin/people/:id` | `admin/people.update` | — |
 | DELETE | `/admin/people/:id` | `admin/people.destroy` | — |
+| POST | `/admin/people/:id/groups` | `admin/person_groups.store` | — |
 | POST | `/admin/people/:id/link` | `admin/links.store` | — |
 | DELETE | `/admin/people/:id/link` | `admin/links.destroy` | — |
 | PUT | `/admin/people/:id/admin` | `admin/admins.update` | — |
@@ -58,6 +66,8 @@ Faire entrer les gens et les ranger dans des Groupes. Un Admin gère les personn
 | POST | `/admin/groups/:id/people` | `admin/group_people.store` | — |
 | DELETE | `/admin/groups/:id/people/:personId` | `admin/group_people.destroy` | — |
 | PUT | `/me` | `me.update` | — |
+
+`admin/people.update` et `me.update` enregistrent ensemble `name`, `color` et `shape`. `admin/group_people.store` reçoit `personIds`, et `admin/person_groups.store` reçoit `groupIds` : de 1 à 100 identifiants distincts.
 
 La recherche de noms proches se fait à l'envoi : le formulaire revient avec l'avertissement et un bouton « Créer quand même ».
 
@@ -76,7 +86,12 @@ La recherche de noms proches se fait à l'envoi : le formulaire revient avec l'a
 - **ADM-12** Une Personne dans deux Groupes est une seule Personne, avec les mêmes Listes ; l'ajouter à un Groupe n'y partage aucune Liste.
 - **ADM-13** Deux Groupes ne peuvent pas porter le même nom, sans tenir compte de la casse.
 - **ADM-14** (e2e) Un Admin crée un Groupe et une Personne, l'invite, et cette Personne entre avec le lien affiché.
+- **ADM-15** Une Personne créée dans un Groupe reçoit une couleur et une forme que personne n'y porte, tant qu'il en reste. Quand les douze couleurs et les douze formes sont prises, sa combinaison est encore différente de celles du Groupe. `admin:invite` attribue aussi une couleur et une forme de la palette.
+- **ADM-16** Une Personne change son nom, sa couleur et sa forme depuis Moi ; un Admin, ceux de n'importe qui. Une valeur hors de la palette est refusée et ne change rien. Reprendre la combinaison d'un autre est accepté, avec la même réponse qu'une combinaison libre.
+- **ADM-17** Ajouter plusieurs Personnes à un Groupe, ou une Personne à plusieurs Groupes, les ajoute toutes. Avec un seul identifiant inconnu, la réponse est 404 et rien n'est ajouté. Une sélection vide est refusée.
+- **ADM-18** La mise à jour d'une instance existante donne à chaque Personne une couleur et une forme de la palette, en combinaisons distinctes jusqu'à 144 Personnes, et conserve les Comptes, les Groupes et les Managers.
+- **ADM-19** (e2e) Un Admin coche deux Personnes, voit « Ajouter (2) », valide, et les deux apparaissent dans le Groupe avec leur avatar. Sans case cochée, le bouton est désactivé. Une Personne change sa couleur et sa forme dans Moi, et son nouvel avatar s'affiche sans recharger la page.
 
 ## Disponibilité
 
-L05 fournit les Personnes, les Groupes, les Comptes et leurs liens. L06 ajoute les Managers. Les effets sur les Listes, les Réservations et les Surprises arrivent avec les lots qui créent ces données.
+L05 fournit les Personnes, les Groupes, les Comptes et leurs liens. L06 ajoute les Managers. L06b ajoute la couleur, la forme et les ajouts multiples. Les effets sur les Listes, les Réservations et les Surprises arrivent avec les lots qui créent ces données.

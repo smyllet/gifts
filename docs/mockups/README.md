@@ -1,41 +1,74 @@
-# Maquettes
+# Maquette
 
-**Statut : validées par l'utilisateur le 19 décembre 2026.**
+**Statut : validée par l'utilisateur le 20 décembre 2026.** Elle remplace les maquettes statiques du 19 décembre.
 
-Pages HTML statiques au format téléphone (390 px), avec des données inventées. Les captures sont dans [captures/](captures/).
+[index.html](index.html) est une maquette interactive de tous les écrans, aux formats téléphone et ordinateur, avec des données inventées. Marie y est connectée : Admin, Manager de Papy, de Léo et de Mamie. Les actions sont simulées et rien n'est enregistré.
 
-| Fichier | Écran | Qui regarde | Capture |
+Pour l'ouvrir : `python3 -m http.server 4173 --bind 127.0.0.1 --directory docs/mockups`, puis <http://127.0.0.1:4173/>.
+
+## Ce qui fait foi
+- Pour la composition, les tailles, les couleurs, les états des boutons et les panneaux : la maquette.
+- Pour les règles, les droits et les textes entre guillemets : la [spec](../features/) de la feature.
+- Son code est jetable. On en reprend les valeurs et les tracés, pas la structure : l'application utilise [shadcn-vue](../ui.md#composants).
+
+## Écrans
+| Écran | Adresse | Captures | Lots |
 |---|---|---|---|
-| [1-accueil.html](1-accueil.html) | Accueil | Marie, Manager de Papy et de Léo | [png](captures/1-accueil.png) |
-| [2-liste-vue-par-un-autre.html](2-liste-vue-par-un-autre.html) | Liste de Léa vue par un autre membre | Marie, Manager de Papy et de Léo | [png](captures/2-liste-vue-par-un-autre.png) |
-| [3-liste-vue-par-son-destinataire.html](3-liste-vue-par-son-destinataire.html) | La même Liste vue par Léa | Léa, Destinataire | [png](captures/3-liste-vue-par-son-destinataire.png) |
-| [4a-souhait.html](4a-souhait.html) | Souhait, avant la réservation | Marie, Manager de Papy et de Léo | [png](captures/4a-souhait.png) |
-| [4b-souhait-reservation.html](4b-souhait-reservation.html) | Souhait, pendant la réservation | Marie, Manager de Papy et de Léo | [png](captures/4b-souhait-reservation.png) |
-| [5-mes-cadeaux.html](5-mes-cadeaux.html) | Mes cadeaux | Marie, Manager de Papy et de Léo | [png](captures/5-mes-cadeaux.png) |
-| [6-invitation.html](6-invitation.html) | Invitation | Mamie, pas encore de Compte | [png](captures/6-invitation.png) |
+| Accueil | `#accueil` | [téléphone](captures/tel-accueil.webp), [ordinateur](captures/ordi-accueil.webp) | L07 |
+| Mes listes | `#listes` | [téléphone](captures/tel-listes.webp), [ordinateur](captures/ordi-listes.webp) | L07 |
+| Liste de Léa, vue par Marie | `#liste/lea-noel` | [téléphone](captures/tel-liste-lea-noel.webp), [ordinateur](captures/ordi-liste-lea-noel.webp) | L07 à L11 |
+| Liste de Marie, vue par elle-même | `#liste/marie-noel` | [téléphone](captures/tel-liste-marie-noel.webp), [ordinateur](captures/ordi-liste-marie-noel.webp) | L07, L08 |
+| Souhait | `#souhait/w1` | [téléphone](captures/tel-souhait-w1.webp), [ordinateur](captures/ordi-souhait-w1.webp) | L08 à L10 |
+| Mes cadeaux | `#cadeaux` | [téléphone](captures/tel-cadeaux.webp), [ordinateur](captures/ordi-cadeaux.webp) | L12 |
+| Notifications | `#notifications` | [téléphone](captures/tel-notifications.webp), [ordinateur](captures/ordi-notifications.webp) | L17 |
+| Moi | `#moi` | [téléphone](captures/tel-moi.webp), [ordinateur](captures/ordi-moi.webp) | L06a, L06b |
+| Personnes | `#personnes` | [téléphone](captures/tel-personnes.webp), [ordinateur](captures/ordi-personnes.webp) | L06a, L06b |
+| Fiche d'une Personne | `#personne/papy` | [téléphone](captures/tel-personne-papy.webp), [ordinateur](captures/ordi-personne-papy.webp) | L06a, L06b |
+| Groupes | `#groupes` | [téléphone](captures/tel-groupes.webp), [ordinateur](captures/ordi-groupes.webp) | L06a |
+| Fiche d'un Groupe | `#groupe/famille` | [téléphone](captures/tel-groupe-famille.webp), [ordinateur](captures/ordi-groupe-famille.webp) | L06a, L06b |
+| Connexion | `#connexion` | [téléphone](captures/tel-connexion.webp), [ordinateur](captures/ordi-connexion.webp) | L06a |
+| Invitation | `#invitation/mamie` | [téléphone](captures/tel-invitation.webp), [ordinateur](captures/ordi-invitation.webp) | L06a, L06b |
+| Lien de partage, vu par un Invité | `#partage/lea-noel` | [téléphone](captures/tel-partage-lea-noel.webp), [ordinateur](captures/ordi-partage-lea-noel.webp) | L13 |
 
-4a et 4b sont le même écran, avant et pendant la réservation. 4b montre l'état après les choix (Variante et Personne cochées) : à l'ouverture, rien n'est coché d'avance et la Variante préférée est seulement signalée.
+Les panneaux et les menus ne sont pas capturés : les ouvrir dans la maquette. Les pages de récupération, de lien d'appareil et d'erreur reprennent la colonne de l'Invitation.
 
 Les vignettes d'une Liste sont les images des premiers Souhaits qui en ont une, trois au plus : elles ne dépendent jamais d'un secret.
 
-## Palette des Personnes
+## Couleurs
+Le code emploie le nom de la première colonne. Une couleur se combine avec n'importe quelle forme.
 
-Douze entrées distinctes (fond pastel, avatar, trait et forme d'avatar) :
-
-| Nom | Fond | Avatar | Trait | Forme |
+| Code | Nom affiché | Fond | Avatar | Trait |
 |---|---|---|---|---|
-| Rose | `#FDE2EC` | `#F7B5CE` | `#B8567D` | Trèfle |
-| Bleu ciel | `#DDF0FF` | `#A7D8FF` | `#3F7EB3` | Carré arrondi |
-| Jaune | `#FEF3C7` | `#FDE07A` | `#9A7616` | Arche |
-| Vert d'eau | `#D6F5EA` | `#9AE5CC` | `#2E856B` | Médaillon festonné |
-| Lavande | `#EAE6FF` | `#C7BCFF` | `#6B5BB5` | Fleur |
-| Turquoise | `#D6F6F7` | `#95E3E6` | `#288287` | Cercle |
-| Lilas | `#F7E4FC` | `#E3B4F2` | `#9B51B3` | Losange arrondi |
-| Tilleul | `#EAF7D1` | `#C8E88E` | `#5E8522` | Hexagone arrondi |
-| Pervenche | `#E0E9FF` | `#B2C8FF` | `#4768B5` | Gélule verticale |
-| Framboise | `#FCE0E4` | `#F4A6B4` | `#B84558` | Pentagone arrondi |
-| Sauge | `#DFF2E1` | `#ACDCAC` | `#3E8247` | Gélule horizontale |
-| Brume | `#E4ECF5` | `#B8CAE0` | `#546E8C` | Écusson |
+| `rose` | Rose | `#FDE2EC` | `#F7B5CE` | `#B8567D` |
+| `apricot` | Abricot | `#FFE9DC` | `#FFB98F` | `#B0552A` |
+| `yellow` | Jaune | `#FEF3C7` | `#FDE07A` | `#9A7616` |
+| `lime` | Tilleul | `#EFF8CC` | `#CDE86B` | `#5F7F14` |
+| `sage` | Sauge | `#DCEEDC` | `#9CCB9C` | `#3A7A42` |
+| `mint` | Vert d'eau | `#D6F5EA` | `#9AE5CC` | `#2E856B` |
+| `turquoise` | Turquoise | `#D6F6F7` | `#95E3E6` | `#288287` |
+| `sky` | Bleu ciel | `#DDF0FF` | `#A7D8FF` | `#3F7EB3` |
+| `periwinkle` | Pervenche | `#E0E9FF` | `#B2C8FF` | `#4768B5` |
+| `lavender` | Lavande | `#EAE6FF` | `#C7BCFF` | `#6B5BB5` |
+| `lilac` | Lilas | `#F7E4FC` | `#E3B4F2` | `#9B51B3` |
+| `mist` | Brume | `#E4ECF5` | `#B8CAE0` | `#546E8C` |
+
+## Formes
+Les tracés sont dans l'objet `shapes` de [app.js](app.js), sous le nom de la deuxième colonne.
+
+| Code | Tracé | Nom affiché |
+|---|---|---|
+| `clover` | `trefle` | Trèfle |
+| `square` | `carre` | Carré |
+| `arch` | `arche` | Arche |
+| `medallion` | `medaillon` | Médaillon |
+| `flower` | `fleur` | Fleur |
+| `circle` | `cercle` | Cercle |
+| `diamond` | `losange` | Losange |
+| `hexagon` | `hexagone` | Hexagone |
+| `pill` | `gelule` | Gélule verticale |
+| `pentagon` | `pentagone` | Pentagone |
+| `capsule` | `couchee` | Gélule horizontale |
+| `shield` | `ecusson` | Écusson |
 
 ## Crédits
 

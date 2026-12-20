@@ -33,7 +33,7 @@ Ce que chacun voit des Réservations est dans [secrecy.md](../secrecy.md#qui-voi
 - Les Groupes des Personnes gérées qui ne sont pas les miens suivent, sous l'intitulé « Groupes de Papy ».
 - Une Liste partagée avec deux de mes Groupes apparaît dans les deux. C'est la même.
 - Moi-même, je n'apparais pas dans les Groupes : mes Listes sont dans « Mes listes ».
-- Une Personne sans Liste est montrée avec « Pas encore de liste ».
+- Une Personne dont aucune Liste non archivée n'est partagée avec ce Groupe apparaît à la fin du Groupe, sous « Pas encore de liste ». C'est le même affichage qu'elle n'ait aucune Liste, ou seulement un Brouillon, une Liste archivée ou une Liste partagée avec un autre Groupe : l'accueil ne dit pas qu'une Liste cachée existe.
 - Une Liste montre les images de ses premiers Souhaits qui en ont une, trois au plus, dans l'ordre de la Liste. Sans image, une icône de cadeau. Ni une Surprise ni une Réservation n'y change rien, pour personne.
 - Le nombre de Souhaits peut être montré. Aucun compteur de Réservations : « 3 déjà pris » n'apparaît nulle part, pour personne.
 
@@ -69,3 +69,4 @@ Un Manager du Destinataire, ou tout membre qui voit la Liste, peut choisir « Vu
 - **LST-11** (e2e) Léa crée une Liste partagée avec Famille ; Paul, de Famille, la voit sur son accueil ; Zoé, d'un autre Groupe, ne la voit pas.
 - **LST-12** Une Personne qui obtient un Compte retrouve dans « Mes listes » celles que ses Managers avaient créées pour elle.
 - **LST-13** Les vignettes d'une Liste sont celles de ses trois premiers Souhaits avec image. Ajouter une Surprise avec image ou réserver un Souhait ne change ni leur choix ni leur ordre, pour aucun lecteur.
+- **LST-14** Sur l'accueil d'un membre du Groupe, une Personne qui n'a qu'un Brouillon, une Liste archivée ou une Liste partagée avec un autre Groupe apparaît sous « Pas encore de liste », exactement comme une Personne qui n'a aucune Liste.
