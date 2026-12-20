@@ -89,7 +89,8 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 - Toute réponse d'une page non publique : `Cache-Control: private, no-store`.
 - `robots.txt` interdit tout, et chaque page porte `X-Robots-Tag: noindex, nofollow`.
 - Liens externes : `rel="noopener noreferrer"`, et `Referrer-Policy: same-origin`.
-- CSP : ressources de la même origine seulement. Les images distantes sont copiées sur le serveur, jamais affichées depuis leur site.
+- Session et Shield sont exécutés séparément par le routeur sur chaque route applicative, sauf la sonde de santé. AdonisJS écrit les modifications et messages temporaires de session après le traitement d’une erreur.
+- CSP : ressources de la même origine et nonce sur les scripts. En développement, Vite utilise des styles injectés et son WebSocket local. Les images distantes sont copiées sur le serveur, jamais affichées depuis leur site.
 - Historique Inertia chiffré partout, vidé à la déconnexion.
 - Limites de débit, par adresse IP : connexion et liens à usage unique, 20 essais par 10 minutes ; lien de partage, 60 pages par minute (ses images ne comptent pas). Pré-remplissage : 30 par heure et par Compte.
 - `TRUSTED_PROXIES` indique les proxys dont on croit l'en-tête `X-Forwarded-For` (pris en compte à partir de L03, sans effet avant).
@@ -99,7 +100,7 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 - `sharp` les redresse, retire leurs métadonnées (dont la position GPS) et produit deux WebP : 1200 px et 400 px de côté au plus. L'original n'est pas gardé. Le nombre de pixels décodés est limité.
 - Une image ne change jamais : en choisir une autre crée un nouvel identifiant.
 - Elle est servie par un contrôleur qui vérifie les droits ([06](features/06-wishes.md#images)).
-- Seules les routes qui attendent un fichier lisent le multipart. Les fichiers temporaires sont supprimés à la fin de la requête, quelle que soit l'issue.
+- Seules les routes qui attendent un fichier lisent le multipart. Ajouter le motif complet du routeur (par exemple `/lists/:id/images`) à `multipart.autoProcess` dans `config/bodyparser.ts`. La liste est vide en L02. Les fichiers temporaires sont supprimés à la fin de la requête, quelle que soit l'issue.
 
 ## Entretien
 `node ace maintenance:run` supprime les liens à usage unique expirés, les sessions expirées, les notifications lues de plus de 90 jours et les images que plus rien ne référence depuis 24 heures (`unreferenced_at`, ou date d'envoi si elle n'a jamais été rattachée). Chaque lot y ajoute le nettoyage de ses propres tables. La commande est sans risque si on la relance. Le conteneur l'exécute au démarrage, puis le serveur l'exécute chaque jour.
@@ -118,9 +119,10 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 
 ## Développement
 - Aucun service externe, pas de Docker : SQLite est un fichier de chaque checkout, donc plusieurs worktrees ne se gênent pas.
-- `pnpm dev:setup` crée `.env`, migre et charge les données de démo. Relançable sans risque.
+- `pnpm dev:setup` crée `.env`, migre et charge les données de démo. Relançable sans risque, la commande conserve le fichier `.env` existant et refuse `NODE_ENV=production`. Git ignore les répertoires temporaires laissés par une interruption. En L02, le seeder de démo ne crée encore aucun enregistrement.
 - **Données de démo** : des Personnes **inventées** seulement, qui couvrent chaque cas des specs (enfant sans Compte, Papy à deux Managers, Personne à un seul Manager, deux Groupes qui se recoupent, Réservations, Surprises, Souhait modifié après Réservation, Liste archivée).
 - `pnpm dev:login <prénom>` affiche un lien à usage unique qui ouvre une session de ce Compte de démo. Il n'existe qu'en développement et en test : la route n'est pas enregistrée en production, et un test le vérifie.
+- Vite refuse de servir le dossier de stockage. L’application et ses ressources de développement utilisent la même origine.
 - Passkeys en local sur `http://localhost:3333` : `localhost` est accepté par les navigateurs sans HTTPS.
 
 ## Tests
@@ -128,7 +130,7 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 - Les tests fonctionnels passent par HTTP, sur une vraie base SQLite, isolés par une transaction annulée. Un test de concurrence ou de migration vide la base à la place.
 - L'horloge est figée quand une date compte. Aucun test n'accède à Internet : les pages lues par le pré-remplissage viennent d'un serveur local de test.
 - Ce que la page **affiche** est vérifié sur le HTML rendu par le serveur, pas seulement sur les props.
-- Suite navigateur : Chromium, au format téléphone (390 × 844) pour tous les parcours, et au format ordinateur pour l'accueil et une Liste. Chaque parcours vérifie l'absence d'erreur dans la console et passe un contrôle d'accessibilité `axe` (aucun défaut sérieux).
+- Suite navigateur : Chromium sur un build isolé démarré avec `NODE_ENV=production` et sa CSP. En L02, l’ossature est vérifiée à 360 × 640, 390 × 844 et 1280 × 800, avec texte agrandi à 200 %. Les pages de test copiées pour cette compilation restent dans une copie temporaire. Chaque parcours vérifie l'absence d'erreur dans la console et passe un contrôle d'accessibilité `axe` (aucun défaut sérieux).
 - Pas d'attente fixe (`sleep`) ni de nouvel essai automatique pour faire passer un test instable : on le corrige.
 
 ## CI
@@ -137,7 +139,7 @@ GitHub Actions, sur chaque PR et sur `main` :
 2. `test` : suites `functional` et `secrecy` ;
 3. `browser` : parcours e2e, captures d'écran jointes en cas d'échec ;
 4. `criteria` : `scripts/check_criteria.ts` ;
-5. `docker` : construction de l'image et démarrage réel (migrations, `/health/live`, page de connexion rendue par le serveur, fichiers `/assets/` servis).
+5. `docker` : construction de l'image et démarrage réel (migrations, `/health/live`, page publique rendue par le serveur, fichiers `/assets/` servis).
 
 La publication de l'image est décrite dans [deployment.md](deployment.md#publication). Actions épinglées par SHA, permissions minimales.
 

@@ -22,7 +22,7 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
     await this.init(ctx)
 
     const output = await next()
-    this.dispose(ctx)
+    if (ctx.response.getStatus() < 400) this.dispose(ctx)
 
     return output
   }

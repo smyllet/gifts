@@ -1,0 +1,13 @@
+router.get('/test/failing-page/:phase', ({ inertia, params }) =>
+  inertia.render('failing_page', { phase: params.phase })
+)
+router.get('/test/emergency', () => {
+  throw new Error('INTERNAL_TEST_DETAIL')
+})
+router.get('/test/app-shell', ({ inertia }) =>
+  inertia.render('app_shell', {
+    labels: ['Accueil', 'Mes listes', 'Mes cadeaux', 'Moi'],
+    navigationLabel: 'Navigation',
+    skipLabel: 'Aller au contenu',
+  })
+)

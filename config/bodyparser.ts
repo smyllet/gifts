@@ -49,9 +49,9 @@ const bodyParserConfig = defineConfig({
    */
   multipart: {
     /**
-     * Automatically process uploaded files into the system tmp directory.
+     * Route patterns that explicitly opt in to processing uploaded files.
      */
-    autoProcess: true,
+    autoProcess: [],
 
     /**
      * Normalize empty string values to null.

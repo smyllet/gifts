@@ -13,7 +13,7 @@ Démarrer une instance neuve et y faire entrer le premier Admin, sans page d'ins
 - `node ace admin:recover` liste les Admins et affiche un lien de récupération pour celui qu'on choisit. `--person=<id>` évite la question.
 - Tous les liens créés par l'application (invitation, récupération, appareil, partage) sont construits avec `APP_URL`. **En production, elle doit être en `https`**, sinon le serveur refuse de démarrer, avec un message clair. `http://localhost` n'est accepté qu'en développement et en test.
 - `GET /health/live` répond 200 sans session et sans détail.
-- Une page inconnue affiche « Page introuvable » et un bouton vers l'accueil. Une erreur du serveur n'affiche aucun détail technique.
+- Une page inconnue affiche « Page introuvable » et un bouton vers l'accueil. Une erreur du serveur affiche « Un problème est survenu » sans détail technique. Les demandes JSON et Inertia reçoivent le même statut avec une réponse dans leur format.
 - `GET /` mène à l'accueil si l'on est connecté, sinon à la connexion.
 
 ## Données

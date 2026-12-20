@@ -1,0 +1,11 @@
+{
+  "brand": "Gifts",
+  "back_to_home": "Retour à l’accueil",
+  "not_found": "Page introuvable",
+  "internal_error": "Un problème est survenu",
+  "bad_request": "Requête invalide",
+  "request_too_large": "La requête est trop volumineuse",
+  "unsupported_media": "Le format de la requête est incompatible",
+  "too_many_requests": "Trop de tentatives. Réessaie dans un instant.",
+  "request_error": "La requête a été refusée"
+}

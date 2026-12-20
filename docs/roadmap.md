@@ -17,7 +17,7 @@ Les lots se font dans l'ordre. `scripts/check_criteria.ts` lit ces tableaux : ga
 | Lot | Contenu | Niveau | Dépend de | Critères | Statut |
 |---|---|---|---|---|---|
 | L01 | Projet, SQLite, CI, image Docker, `pnpm check`, `check_criteria`, `gates`, `maintenance:run` | surveillé | — | INS-5, INS-8, INS-9, DEP-4 | fait |
-| L02 | Ossature de l'interface, erreurs, textes, suite navigateur, registre des routes, harnais « deux mondes » vide, `dev:setup` | surveillé | L01 | INS-6, INS-7, SEC-1 | à faire |
+| L02 | Ossature de l'interface, erreurs, textes, suite navigateur, registre des routes, harnais « deux mondes » vide, `dev:setup` | surveillé | L01 | INS-6, INS-7, SEC-1 | fait |
 | L03 | Connexion, invitations, `admin:invite`, `dev:login` | sensible | L02 | INS-1, INS-2, INS-4, AUTH-1, AUTH-2, AUTH-3, AUTH-4, AUTH-5, AUTH-6, AUTH-10, AUTH-12, AUTH-13, AUTH-14, AUTH-15, AUTH-16, SEC-9, DEP-3 | à faire |
 | L04 | Appareils et récupération, page Moi | sensible | L03 | INS-3, AUTH-7, AUTH-8, AUTH-9, AUTH-11 | à faire |
 | L05 | Administration : Personnes, Groupes, Admins | ordinaire | L04 | ADM-1, ADM-2, ADM-4, ADM-5, ADM-6, ADM-7, ADM-13, ADM-14 | à faire |
@@ -48,15 +48,6 @@ _Aucune._
 
 ## Constats reportés
 - **A16** → L03 (limites par adresse IP) : `TRUSTED_PROXIES` est retiré de `start/env.ts` d'ici là, puisqu'il n'a pas encore d'effet.
-- **A18** → L02 (pages d'erreur) : poser les en-têtes `X-Frame-Options` et `X-Content-Type-Options` sur les réponses 404 sans route.
-- **A40** → L02 (registre anti-spoil) : signaler en relecture tout scénario remplacé par une exemption dans `tests/secrecy/routes.ts`.
-- **A41** → L02 (pages d'erreur) : vérifier HSTS sur les réponses 404 sans route avec les en-têtes déjà reportés par A18.
-- **A42** → L02, par une PR de portes faite avant lui : « Accord du propriétaire : aucun », un gabarit recopié ou une ligne en commentaire HTML ne valent pas accord ; afficher la ligne retenue.
-- **A43** → L02, par la même PR : avec l'accord du propriétaire, accepter un lot ajouté et un changement de critères, de niveau ou de dépendances. Nécessaire aux retours de fin de jalon.
-- **A44** → L02, par la même PR : l'écartement et son accord demandent deux commentaires successifs ; le dire dans le protocole et dans le message d'échec.
-- **A45** → L02, par la même PR : refuser aussi au premier niveau d'un fichier de test une instruction interdite dans un groupe, comme `if (…) continue` dans une boucle.
-- **R26** → L02, par la même PR : une gravité entre soulignés dans un avis doit être lue ou refusée, jamais ignorée.
-- **R27** → L02, par la même PR : le protocole parle de déclarations Playwright alors que la suite navigateur passe par Japa.
 - **B1** → L06, par une PR de portes avant la fin du jalon : un accord creux (« non nécessaire », « à obtenir ») ou sur un autre sujet passe encore. Exiger les identifiants touchés et lister dans la sortie les changements couverts.
 - **B2** → L06, par la même PR : permettre, avec accord, de corriger le texte d'un critère d'un lot fait, de le déplacer dans une autre spec, d'abandonner un critère ou un lot, de fusionner deux lots à faire.
 - **B3** → L06, par la même PR : une scission ne doit pas sortir un critère d'un lot « en attente » sans accord.

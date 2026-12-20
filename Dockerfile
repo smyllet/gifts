@@ -16,9 +16,11 @@ COPY app ./app
 COPY bin/console.ts bin/server.ts ./bin/
 COPY commands ./commands
 COPY config ./config
-COPY database ./database
+COPY database/migrations ./database/migrations
+COPY database/schema_rules.ts ./database/
 COPY inertia ./inertia
 COPY resources ./resources
+COPY public ./public
 COPY start ./start
 
 RUN NODE_ENV=production \

@@ -147,6 +147,20 @@ test.group('Docker image', () => {
       const assetResponse = await fetch(`${baseUrl1}${assetMatch![0]}`)
       assert.equal(assetResponse.status, 200)
 
+      assert.equal(
+        docker([
+          'exec',
+          container1,
+          'sh',
+          '-c',
+          'test -e database/seeders/demo_seeder.js && echo present || echo absent',
+        ]),
+        'absent'
+      )
+
+      const fixturePage = await fetch(`${baseUrl1}/test/app-shell`)
+      assert.equal(fixturePage.status, 404)
+
       // Write a persistence marker into the SQLite database on the volume
       const marker = `marker-${runId}`
       docker([

@@ -4,4 +4,5 @@
  */
 
 /// <reference path="../../adonisrc.ts" />
+/// <reference path="../../config/i18n.ts" />
 /// <reference path="../../config/logger.ts" />
