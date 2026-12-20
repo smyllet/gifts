@@ -21,6 +21,7 @@ defineProps<{
   label: string
   busyLabel: string
   failure: string
+  alreadyRegistered?: string
   unsupported: string
   copyLabel: string
   copied: string
@@ -63,6 +64,7 @@ defineProps<{
           label,
           busyLabel,
           failure,
+          alreadyRegistered,
           unsupported,
           copyLabel,
           copied,

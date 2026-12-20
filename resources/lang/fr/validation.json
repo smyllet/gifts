@@ -1,0 +1,10 @@
+{
+  "messages": {
+    "name": {
+      "required": "Indique un nom pour cet appareil.",
+      "string": "Indique un nom pour cet appareil.",
+      "visibleName": "Indique un nom pour cet appareil.",
+      "maxLength": "Indique un nom de 60 caractères maximum."
+    }
+  }
+}

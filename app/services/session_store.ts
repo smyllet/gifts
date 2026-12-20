@@ -1,4 +1,7 @@
+import db from '@adonisjs/lucid/services/db'
 import type { SessionStoreFactory, SessionStoreWithTaggingContract } from '@adonisjs/session/types'
+
+export const openingPasskey = Symbol('openingPasskey')
 
 export const guestSessionAge = 30 * 60
 
@@ -35,8 +38,24 @@ export function withGuestSessions(
         }
         return stored
       },
-      write(id, data) {
-        return id === persistentId ? database.write(id, data) : writeGuest(id, data)
+      async write(id, data) {
+        if (id !== persistentId) return writeGuest(id, data)
+        await database.write(id, data)
+        const credential = Reflect.get(ctx, openingPasskey)
+        if (typeof credential === 'string') {
+          // A recovery can finish between verification and the first session write.
+          // Recheck before returning the new session cookie to the browser.
+          await db
+            .from('sessions')
+            .where('id', id)
+            .whereNotExists(
+              db
+                .from('passkeys')
+                .where('credential_id', credential)
+                .whereColumn('passkeys.account_id', 'sessions.user_id')
+            )
+            .delete()
+        }
       },
       async touch(id) {
         if (id === persistentId) return database.touch(id)

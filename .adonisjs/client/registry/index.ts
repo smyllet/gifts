@@ -38,6 +38,24 @@ const routes = {
     tokens: [[0,"invitation"],[1,"token"]],
     types: placeholder as Registry['invitations.show']['types'],
   },
+  'recoveries.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/recovery/:token',
+    tokens: [[0,"recovery"],[1,"token"]],
+    types: placeholder as Registry['recoveries.show']['types'],
+  },
+  'devices.create': {
+    methods: ["GET","HEAD"],
+    pattern: '/device',
+    tokens: [[0,"device"]],
+    types: placeholder as Registry['devices.create']['types'],
+  },
+  'devices.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/device/:token',
+    tokens: [[0,"device"],[1,"token"]],
+    types: placeholder as Registry['devices.show']['types'],
+  },
   'one_time_links.options': {
     methods: ["POST"],
     pattern: '/link/:kind/:token/options',
@@ -55,6 +73,36 @@ const routes = {
     pattern: '/',
     tokens: [[0,"/"]],
     types: placeholder as Registry['home']['types'],
+  },
+  'me.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/me',
+    tokens: [[0,"me"]],
+    types: placeholder as Registry['me.show']['types'],
+  },
+  'me.devices.store': {
+    methods: ["POST"],
+    pattern: '/me/devices',
+    tokens: [[0,"me"],[0,"devices"]],
+    types: placeholder as Registry['me.devices.store']['types'],
+  },
+  'me.devices.update': {
+    methods: ["PUT"],
+    pattern: '/me/devices/:id',
+    tokens: [[0,"me"],[0,"devices"],[1,"id"]],
+    types: placeholder as Registry['me.devices.update']['types'],
+  },
+  'me.devices.destroy': {
+    methods: ["DELETE"],
+    pattern: '/me/devices/:id',
+    tokens: [[0,"me"],[0,"devices"],[1,"id"]],
+    types: placeholder as Registry['me.devices.destroy']['types'],
+  },
+  'me.sessions.destroy': {
+    methods: ["DELETE"],
+    pattern: '/me/sessions',
+    tokens: [[0,"me"],[0,"sessions"]],
+    types: placeholder as Registry['me.sessions.destroy']['types'],
   },
   'sessions.destroy': {
     methods: ["POST"],

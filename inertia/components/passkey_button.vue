@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import {
   browserSupportsWebAuthn,
+  WebAuthnError,
   startAuthentication,
   startRegistration,
 } from '@simplewebauthn/browser'
 import { nextTick, onMounted, ref } from 'vue'
+import { jsonRequest } from '~/composables/json_request'
 
 const props = defineProps<{
   mode: 'login' | 'register'
@@ -13,6 +15,7 @@ const props = defineProps<{
   label: string
   busyLabel: string
   failure: string
+  alreadyRegistered?: string
   unsupported: string
   copyLabel: string
   copied: string
@@ -32,16 +35,7 @@ onMounted(() => {
 })
 
 async function post(url: string, body?: unknown) {
-  const xsrf = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/)?.[1]
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Accept': 'application/json',
-      'Content-Type': 'application/json',
-      'X-XSRF-TOKEN': xsrf ? decodeURIComponent(xsrf) : '',
-    },
-    body: JSON.stringify(body ?? {}),
-  })
+  const response = await jsonRequest('POST', url, body)
   const data = await response.json()
   if (!response.ok) {
     const detail = data.message ?? data.errors?.[0]?.message
@@ -64,7 +58,14 @@ async function submit() {
         : await startAuthentication({ optionsJSON })
     const { redirect } = await post(props.submitUrl, result)
     window.location.replace(redirect)
-  } catch {
+  } catch (error) {
+    if (
+      props.alreadyRegistered &&
+      error instanceof WebAuthnError &&
+      error.code === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED'
+    ) {
+      failureMessage.value = props.alreadyRegistered
+    }
     failureMessage.value ||= props.failure
     await nextTick()
     alert.value?.focus()

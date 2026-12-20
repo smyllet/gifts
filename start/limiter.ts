@@ -6,3 +6,10 @@ export const throttleLogin = limiter.define('login', () =>
 export const throttleLinks = limiter.define('links', () =>
   limiter.allowRequests(20).every('10 minutes')
 )
+
+// A short code can be checked by opening the page or asking for options.
+export const throttleDeviceLookup = limiter.define('device-lookup', (ctx) => {
+  return ctx.params.kind && ctx.params.kind !== 'device'
+    ? limiter.noLimit()
+    : limiter.allowRequests(20).every('10 minutes')
+})

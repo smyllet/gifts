@@ -2,15 +2,27 @@ import type { HttpContext } from '@adonisjs/core/http'
 import router from '@adonisjs/core/services/router'
 import db from '@adonisjs/lucid/services/db'
 import { instanceBrand } from '#services/instance_brand'
-import { findInvitation } from '#services/one_time_link_service'
+import { findLink, linkConflicts, type LinkKind } from '#services/one_time_link_service'
 
 export default class InvitationsController {
-  async show(ctx: HttpContext) {
+  show(ctx: HttpContext) {
+    return this.showLink(ctx, 'invitation')
+  }
+
+  recovery(ctx: HttpContext) {
+    return this.showLink(ctx, 'recovery')
+  }
+
+  device(ctx: HttpContext) {
+    return this.showLink(ctx, 'device')
+  }
+
+  private async showLink(ctx: HttpContext, kind: LinkKind) {
     const { request, response, params, i18n, inertia, auth, view } = ctx
-    const invitation = await findInvitation(params.token)
+    const invitation = await findLink(kind, params.token)
     const account = (await auth.check()) ? auth.user! : undefined
 
-    if (!invitation || account) {
+    if (!invitation || linkConflicts(invitation, account)) {
       const current =
         invitation && account
           ? await db.from('people').where('id', account.personId).select('name').firstOrFail()
@@ -35,22 +47,25 @@ export default class InvitationsController {
       )
     }
 
-    const linkParams = { kind: 'invitation', token: params.token }
+    const linkParams = { kind, token: params.token }
     return inertia.render('auth/invitation', {
       ...instanceBrand(),
-      title: i18n.t('auth.invitation_title'),
+      title: i18n.t(`auth.${kind}_title`),
       busyLabel: i18n.t('auth.confirming'),
       greeting: i18n.t('auth.greeting', { name: invitation.name }),
       initial: [...invitation.name][0].toLocaleUpperCase('fr'),
-      intro: i18n.t('auth.invitation_intro'),
+      intro: i18n.t(`auth.${kind}_intro`),
       noteTitle: i18n.t('auth.invitation_note_title'),
       note: i18n.t('auth.invitation_note'),
       confirmation: i18n.t('auth.invitation_confirmation'),
       artLabel: i18n.t('auth.invitation_art'),
       optionsUrl: router.urlBuilder.urlFor('one_time_links.options', linkParams),
       submitUrl: router.urlBuilder.urlFor('one_time_links.accept', linkParams),
-      label: i18n.t('auth.enter'),
-      failure: i18n.t('auth.registration_failed'),
+      label: i18n.t(kind === 'invitation' ? 'auth.enter' : `auth.${kind}_action`),
+      failure: i18n.t(
+        kind === 'invitation' ? 'auth.registration_failed' : 'auth.device_registration_failed'
+      ),
+      alreadyRegistered: kind === 'device' ? i18n.t('auth.device_already_registered') : undefined,
       unsupported: i18n.t('auth.unsupported'),
       copyLabel: i18n.t('auth.copy_address'),
       copied: i18n.t('auth.copied'),

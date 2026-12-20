@@ -1,0 +1,100 @@
+import type { HttpContext } from '@adonisjs/core/http'
+import router from '@adonisjs/core/services/router'
+import db from '@adonisjs/lucid/services/db'
+import env from '#start/env'
+import { accountSessionIsActive } from '#services/account_session'
+import { instanceBrand } from '#services/instance_brand'
+import { revokeOtherSessions } from '#services/revoke_sessions'
+
+export default class MeController {
+  async show({ auth, inertia, i18n }: HttpContext) {
+    const account = auth.user!
+    const person = await db
+      .from('people')
+      .where('id', account.personId)
+      .select('name')
+      .firstOrFail()
+    const keys = await db
+      .query<{ id: string; label: string; created_at: string; last_used_at: string | null }>()
+      .from('passkeys')
+      .where('account_id', account.id)
+      .select('id', 'label', 'created_at', 'last_used_at')
+      .orderBy('created_at')
+      .orderBy('id')
+    const url = router.urlBuilder
+    const format = new Intl.DateTimeFormat('fr-FR', {
+      dateStyle: 'medium',
+      timeZone: env.get('APP_TIMEZONE'),
+    })
+    const labels = [
+      'devices',
+      'empty',
+      'add',
+      'added_on',
+      'last_used',
+      'never_used',
+      'device_name',
+      'rename',
+      'remove',
+      'remove_help',
+      'last_device',
+      'disconnect',
+      'disconnect_help',
+      'cancel',
+      'close',
+      'busy',
+      'failure',
+      'qr',
+      'scan',
+      'address',
+      'code',
+      'expires',
+    ] as const
+    return inertia.render('me/show', {
+      ...instanceBrand(),
+      title: i18n.t('auth.me'),
+      name: person.name as string,
+      homeLabel: i18n.t('auth.home'),
+      homeUrl: url.urlFor('home'),
+      meUrl: url.urlFor('me.show'),
+      navigationLabel: i18n.t('auth.navigation'),
+      skipLabel: i18n.t('auth.skip'),
+      logoutLabel: i18n.t('auth.sign_out'),
+      addUrl: url.urlFor('me.devices.store'),
+      sessionsUrl: url.urlFor('me.sessions.destroy'),
+      labels: Object.fromEntries(labels.map((label) => [label, i18n.t(`me.${label}`)])) as Record<
+        (typeof labels)[number],
+        string
+      >,
+      devices: keys.map((key) => ({
+        id: key.id,
+        name: key.label,
+        added: format.format(
+          new Date(
+            key.created_at.includes('T') ? key.created_at : key.created_at.replace(' ', 'T') + 'Z'
+          )
+        ),
+        lastUsed: key.last_used_at ? format.format(new Date(key.last_used_at)) : null,
+        updateUrl: url.urlFor('me.devices.update', { id: key.id }),
+        deleteUrl: url.urlFor('me.devices.destroy', { id: key.id }),
+      })),
+    })
+  }
+
+  async destroyOtherSessions({ auth, session, i18n, response }: HttpContext) {
+    const account = auth.user!
+    const closed = await db.transaction(async (trx) => {
+      if (
+        !(await accountSessionIsActive(trx, {
+          accountId: account.id,
+          sessionId: session.sessionId,
+        }))
+      )
+        return false
+      await revokeOtherSessions(trx, account, session.sessionId)
+      return true
+    })
+    if (!closed) return response.unauthorized({ message: i18n.t('auth.sign_in_failed') })
+    return { message: i18n.t('me.disconnected') }
+  }
+}

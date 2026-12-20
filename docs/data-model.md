@@ -61,13 +61,13 @@
 | `person_id` | → `people`, cascade | |
 | `token_hash` | texte, unique | Le jeton n'est jamais stocké |
 | `grants_admin` | booléen, faux | Invitation du premier Admin |
-| `created_by_id` | → `people`, null | Vide si créé par une commande |
+| `created_by_id` | → `people`, null | Personne à l’origine du lien. Pour un lien d’appareil, c’est la Personne du Compte connecté. Vide si créé par une commande ou si la Personne a été supprimée. |
 | `expires_at` | date | |
 
 Unique (`kind`, `person_id`) : un nouveau lien remplace le précédent. Un lien utilisé est supprimé.
 
 ### Défis et liens de démo
-- Le défi en attente n’a pas de ligne : la session garde sa valeur, son contexte (connexion ou identifiant d’Invitation), l’identifiant WebAuthn temporaire pour l’inscription et sa date d’expiration.
+- Le défi en attente n’a pas de ligne : la session garde sa valeur, son contexte (connexion ou identifiant du lien à usage unique), l’identifiant WebAuthn pour l’inscription (nouveau pour une Invitation, celui du Compte sinon) et sa date d’expiration.
 - `used_challenges` conserve la valeur (clé primaire) d’un défi utilisé et sa date d’expiration en millisecondes. L’insertion précède la vérification et ne réussit que pour une seule requête.
 - `dev_login_links` conserve le hachage du jeton, l’identifiant du Compte (cascade) et la date d’expiration en millisecondes. Seuls les environnements de développement et de test utilisent ces lignes.
 
