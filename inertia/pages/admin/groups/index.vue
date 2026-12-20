@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronRight, UsersRound } from 'lucide-vue-next'
+import { ChevronRight, Plus, UsersRound } from 'lucide-vue-next'
 import Card from '~/components/ui/card.vue'
 import { Link } from '@adonisjs/inertia/vue'
 import { router } from '@inertiajs/vue3'
@@ -25,6 +25,8 @@ const props = defineProps<
         :url="createUrl"
         field="name"
         :submit-label="labels.create"
+        :icon="Plus"
+        :short-label="labels.create"
         primary
       />
     </template>

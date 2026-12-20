@@ -8,6 +8,7 @@
   "add": "Ajouter un Manager",
   "remove": "Retirer {name}",
   "remove_help": "Confirmer le retrait de ce Manager ?",
+  "resign_short": "Ne plus gérer",
   "resign": "Ne plus gérer {name}",
   "resign_help": "Confirmer que tu renonces à ce rôle ?",
   "add_help": "Un Manager peut modifier tes listes, voir les listes que tu vois et ce que tu offres, et réserver en ton nom.",

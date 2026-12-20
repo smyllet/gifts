@@ -9,6 +9,8 @@ defineProps<{
   brand?: string
   brandInitial?: string
   adminNavigation?: AdminLinks
+  mobileCurrent?: string
+  titleInContent?: boolean
   navigationLabel: string
   skipLabel: string
   items: Array<{ href: string; label: string; icon: Component; current?: boolean }>
@@ -21,8 +23,8 @@ defineProps<{
     <div class="app-content">
       <header class="topbar">
         <slot name="back" />
-        <h1 class="page-title">{{ title }}</h1>
-        <slot name="actions" />
+        <h1 v-if="!titleInContent" class="page-title">{{ title }}</h1>
+        <slot v-if="!titleInContent" name="actions" />
       </header>
       <main id="main-content" tabindex="-1"><slot /></main>
     </div>
@@ -35,6 +37,7 @@ defineProps<{
           v-for="item in items"
           :key="item.href"
           :href="item.href"
+          :data-mobile-current="item.href === mobileCurrent || undefined"
           :aria-current="item.current ? 'page' : undefined"
         >
           <component :is="item.icon" aria-hidden="true" />

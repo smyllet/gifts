@@ -734,7 +734,7 @@ test('Moi dialogs restore lost focus after removal and preserve focus moved duri
     }
     await page.locator('body[data-reload-finished]').waitFor({ state: 'attached' })
     await trigger.waitFor({ state: 'detached' })
-    const target = moveFocus ? next : page.getByRole('button', { name: 'Ajouter un appareil' })
+    const target = moveFocus ? next : page.getByRole('heading', { name: 'Mes appareils' })
     await page.assertVisible(target.and(page.locator(':focus')))
     assert.equal(await modal.count(), 0)
   })
@@ -829,7 +829,10 @@ test('Moi aligns account actions and separates device codes from their labels', 
     .getByRole('button', { name: 'Déconnecter mes autres appareils' })
     .boundingBox()
   const logout = await page.getByRole('button', { name: 'Se déconnecter' }).boundingBox()
-  assert.closeTo(disconnect!.width, logout!.width, 1)
+  const devices = await page.locator('.device-list').boundingBox()
+  assert.closeTo(disconnect!.width, devices!.width - 2, 1)
+  assert.isBelow(logout!.width, disconnect!.width)
+  assert.closeTo(logout!.x, devices!.x, 1)
   await page.getByRole('button', { name: 'Ajouter un appareil' }).click()
   await page.getByRole('img', { name: 'QR code du lien d’appareil' }).waitFor()
   assert.match(
@@ -868,7 +871,11 @@ test('ADM-14 creates a Group and a Person and opens the displayed Invitation', a
   await page.getByRole('dialog').getByLabel('Nom').fill('Rives bleues')
   await page.getByRole('dialog').getByRole('button', { name: 'Créer' }).click()
   await page.getByRole('heading', { name: 'Rives bleues' }).waitFor()
-  await page.getByRole('link', { name: 'Personnes' }).click()
+  await page.getByRole('banner').getByRole('link', { name: 'Groupes' }).click()
+  await page
+    .getByRole('navigation', { name: 'Administration' })
+    .getByRole('link', { name: 'Personnes' })
+    .click()
   await page.getByRole('button', { name: 'Créer une Personne' }).click()
   await page.getByRole('dialog').getByLabel('Nom').fill('Lunéclat')
   await page.getByRole('dialog').getByLabel('Rives bleues').check()
@@ -879,7 +886,7 @@ test('ADM-14 creates a Group and a Person and opens the displayed Invitation', a
   await link.waitFor()
   const address = await link.inputValue()
   await page.reload()
-  await page.getByText('Invitation en attente').waitFor()
+  await page.getByRole('region', { name: 'Accès' }).getByText('Invitation en attente').waitFor()
   assert.equal(await link.count(), 0)
   await page.goBack()
   await page.getByRole('heading', { name: 'Personnes' }).waitFor()
@@ -959,7 +966,7 @@ test('R12 and R14 preserve focus when a removal erases or disables the focused c
     }
     await trigger.waitFor({ state: 'detached' })
     await page.assertVisible(
-      page.getByRole('button', { name: 'Ajouter un appareil' }).and(page.locator(':focus'))
+      page.getByRole('heading', { name: 'Mes appareils' }).and(page.locator(':focus'))
     )
   })
 
@@ -1128,7 +1135,12 @@ test('V24 centers the Administration link like the other Moi actions', async ({
   await page.goto(`${production.httpsUrl}/me`)
   const link = page.getByRole('link', { name: 'Administration' })
   await link.waitFor()
-  assert.equal(await link.evaluate((element) => getComputedStyle(element).textAlign), 'center')
+  const description = link.getByText('Personnes, Groupes et invitations')
+  await description.waitFor()
+  assert.equal(
+    await description.evaluate((element) => getComputedStyle(element).textAlign),
+    'start'
+  )
 })
 
 test('V25 styles administration links and marks the current index page', async ({
@@ -1146,14 +1158,19 @@ test('V25 styles administration links and marks the current index page', async (
   await page.assertVisible(people.and(current))
   assert.isNull(await groups.getAttribute('aria-current'))
   for (const link of [people, groups, person]) {
-    assert.include(
-      await link.evaluate((element) => getComputedStyle(element).textDecorationLine),
-      'underline'
-    )
+    const style = await link.evaluate((element) => {
+      const computed = getComputedStyle(element)
+      return [computed.textDecorationLine, Number(computed.fontWeight)]
+    })
+    assert.equal(style[0], 'none')
+    assert.isAtLeast(style[1] as number, 700)
   }
   await person.click()
   await page.waitForURL('**/admin/people/*')
   await page.getByRole('heading', { name: 'Nivétoile', exact: true }).waitFor()
+  await page.assertElementsCount(page.locator('.admin-links'), 0)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await people.waitFor()
   assert.isNull(await people.getAttribute('aria-current'))
   await groups.click()
   await page.waitForURL('**/admin/groups')
@@ -1563,6 +1580,31 @@ test('UI-2 wraps unbroken names and keeps action labels inside the viewport', as
         await tab.getByRole('heading', { level: 1 }).first().waitFor()
         if (zoom) await tab.evaluate(() => (document.documentElement.style.fontSize = '200%'))
         await assertScreenFits(assert, tab, label)
+        if (label === 'personne' || label === 'groupe') {
+          assert.equal(await tab.locator('.admin-links').count(), 0)
+        }
+        if (label === 'personnes' || label === 'personne') {
+          const arrows = tab.locator('.admin-row-link .row-arrow')
+          await arrows.first().waitFor()
+          for (const arrow of await arrows.all())
+            assert.closeTo((await arrow.boundingBox())!.width, 22, 1)
+        }
+        if (label === 'groupe') {
+          const banner = tab.getByRole('banner')
+          const menu = banner.getByRole('button', { name: 'Autres actions' })
+          await menu.waitFor()
+          const header = (await banner.boundingBox())!
+          const trigger = (await menu.boundingBox())!
+          assert.closeTo(
+            trigger.x + trigger.width,
+            header.x + header.width - (width < 768 ? (zoom ? 28 : 14) : 0),
+            1
+          )
+          assert.equal(
+            await tab.locator('.admin-list').evaluate((list) => getComputedStyle(list).overflow),
+            'hidden'
+          )
+        }
         if (width === 390 || width === 1280) {
           await tab.screenshot({ path: `tmp/l06a-visual/${width}-${label}.png` })
         }
@@ -1572,6 +1614,17 @@ test('UI-2 wraps unbroken names and keeps action labels inside the viewport', as
       if (zoom) await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
       const panel = page.getByRole('dialog')
       await panel.getByLabel('Nom').fill('Florétoile'.repeat(6))
+      if (width < 768) {
+        const box = (await panel.boundingBox())!
+        assert.closeTo(box.x, 0, 1)
+        assert.closeTo(box.width, width, 1)
+        assert.isAtLeast(
+          await panel.evaluate((element) =>
+            Number.parseFloat(getComputedStyle(element).paddingBottom)
+          ),
+          18
+        )
+      }
       assert.isTrue(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth))
       await assertScreenFits(assert, page, 'create-person')
       if (width === 390 || width === 1280) {
@@ -1676,7 +1729,7 @@ test('UI-5 announces cancellation in a region that survives removal of the pendi
   await production.command('admin:invite', 'Pervençambre')
   await page.goto(`${production.httpsUrl}/admin/people`)
   await page.getByRole('link', { name: /^Pervençambre(?: |$)/ }).click()
-  await page.getByText('Invitation en attente').waitFor()
+  await page.getByRole('region', { name: 'Accès' }).getByText('Invitation en attente').waitFor()
   const cancel = page.getByRole('button', { name: 'Annuler le lien', exact: true })
   await page
     .getByRole('region', { name: 'Accès' })
@@ -1687,7 +1740,14 @@ test('UI-5 announces cancellation in a region that survives removal of the pendi
     })
   await cancel.click()
   await page.getByRole('dialog').getByRole('button', { name: 'Annuler le lien' }).click()
-  await page.getByText('Invitation en attente').waitFor({ state: 'hidden' })
+  await page
+    .getByRole('region', { name: 'Accès' })
+    .getByText('Invitation en attente')
+    .waitFor({ state: 'hidden' })
+  await page
+    .locator('.account-badges')
+    .getByText('Invitation en attente')
+    .waitFor({ state: 'hidden' })
   const status = page.locator('[data-original-link-status][role=status]')
   assert.equal(await status.count(), 1)
   await status.filter({ hasText: 'Modification enregistrée.' }).waitFor()
@@ -1748,4 +1808,68 @@ test('UI-6 retains rejected input and sends only one request for two quick press
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
   await page.getByRole('link', { name: 'Rives dorées', exact: true }).waitFor()
+})
+
+test('Group membership announces a change after the action disappears')
+  .with([
+    { id: 'group-remove-browser', name: 'Aubeclaire', add: false },
+    { id: 'group-add-browser', name: 'Aubevive', add: true },
+  ])
+  .run(async ({ assert, browserContext }, { id, name, add }) => {
+    const page = await enroll(assert, browserContext, name)
+    const fixture = new DatabaseSync(production.databasePath)
+    try {
+      fixture.prepare('INSERT INTO groups (id, name, name_key) VALUES (?, ?, ?)').run(id, name, id)
+      fixture
+        .prepare(
+          'INSERT INTO group_people (group_id, person_id) SELECT ?, id FROM people WHERE name <> ? OR ?'
+        )
+        .run(id, name, add ? 0 : 1)
+    } finally {
+      fixture.close()
+    }
+    await page.goto(`${production.httpsUrl}/admin/groups/${id}`)
+    const heading = page.locator('#group-people')
+    const section = page.locator('section[aria-labelledby="group-people"]')
+    const trigger = section.getByRole('button', {
+      name: add ? 'Ajouter une Personne' : `Retirer ${name} du Groupe`,
+      exact: true,
+    })
+    const expectStatus = await mountedManagerStatus(page, 'group-people')
+    await trigger.click()
+    const dialog = page.getByRole('dialog')
+    if (add) await dialog.getByRole('combobox').selectOption({ label: name })
+    await dialog
+      .getByRole('button', {
+        name: add ? 'Ajouter une Personne' : `Retirer ${name} du Groupe`,
+        exact: true,
+      })
+      .click()
+    await trigger.waitFor({ state: 'detached' })
+    await page.assertVisible(heading.and(page.locator(':focus')))
+    await expectStatus('Modification enregistrée.')
+  })
+
+test('Deleting a Group announces success in the destination list', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enroll(assert, browserContext, 'Givrétoile')
+  const fixture = new DatabaseSync(production.databasePath)
+  try {
+    fixture
+      .prepare('INSERT INTO groups (id, name, name_key) VALUES (?, ?, ?)')
+      .run('group-delete-browser', 'Rochebrume', 'rochebrume')
+  } finally {
+    fixture.close()
+  }
+  await page.goto(`${production.httpsUrl}/admin/groups/group-delete-browser`)
+  await page.getByRole('button', { name: 'Autres actions' }).click()
+  await page.getByRole('menuitem', { name: 'Supprimer le Groupe' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Supprimer le Groupe' }).click()
+  await page.waitForURL('**/admin/groups')
+  await page.assertVisible(page.locator('#main-content:focus'))
+  await page.assertVisible(
+    page.getByRole('status').filter({ hasText: 'Modification enregistrée.' })
+  )
 })

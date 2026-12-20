@@ -15,6 +15,7 @@ declare module '@inertiajs/core' {
 
 export type AdminNavigation = {
   label: string
+  subtitle: string
   people: { href: string; label: string }
   groups: { href: string; label: string }
 }

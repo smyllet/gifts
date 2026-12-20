@@ -38,6 +38,7 @@ export default class MeController {
       'devices',
       'empty',
       'add',
+      'add_short',
       'added_on',
       'last_used',
       'never_used',
@@ -54,6 +55,7 @@ export default class MeController {
       'failure',
       'qr',
       'scan',
+      'enter_code',
       'address',
       'code',
       'expires',
@@ -88,6 +90,7 @@ export default class MeController {
           'add',
           'remove_help',
           'resign_help',
+          'resign_short',
           'capabilities',
           'add_help',
         ].map((key) => [key, i18n.t(`managers.${key}`)])

@@ -4,6 +4,7 @@ import DialogTitle from '~/components/ui/dialog/dialog_title.vue'
 import ActionMenu from '~/components/action_menu.vue'
 import DropdownMenuItem from '~/components/ui/dropdown-menu/dropdown_menu_item.vue'
 import Input from '~/components/ui/input.vue'
+import Card from '~/components/ui/card.vue'
 import Status from '~/components/ui/status.vue'
 import { Button } from '~/components/ui/button'
 import { Form, Link } from '@adonisjs/inertia/vue'
@@ -11,10 +12,14 @@ import { Head, router, usePage } from '@inertiajs/vue3'
 import {
   ChevronRight,
   House,
+  LogOut,
+  MonitorOff,
   MonitorSmartphone,
   Pencil,
+  Plus,
+  Trash2,
   UserRound,
-  UsersRound,
+  UserRoundCog,
 } from 'lucide-vue-next'
 import { nextTick, ref } from 'vue'
 import { jsonRequest } from '~/composables/json_request'
@@ -65,7 +70,7 @@ const nameInput = ref<InstanceType<typeof Input>>()
 const cancelButton = ref<InstanceType<typeof Button>>()
 const submitButton = ref<InstanceType<typeof Button>>()
 const linkTarget = ref<HTMLElement>()
-const addButton = ref<InstanceType<typeof Button>>()
+const devicesHeading = ref<HTMLHeadingElement>()
 const action = ref<Action>('add')
 const device = ref<Device>()
 const deviceName = ref('')
@@ -113,7 +118,7 @@ function restoreLostFocus(opener: HTMLElement) {
   )
     return
   if (opener.isConnected && !opener.matches(':disabled, [aria-disabled=true]')) opener.focus()
-  else addButton.value?.$el.focus()
+  else devicesHeading.value?.focus()
 }
 
 function cleanUpClosedDialog() {
@@ -216,7 +221,7 @@ async function submit() {
   >
     <div class="me-page">
       <div class="account-identity">
-        <p class="me-name">{{ props.name }}</p>
+        <p class="identity-name">{{ props.name }}</p>
         <Button
           variant="ghost"
           size="icon"
@@ -229,38 +234,53 @@ async function submit() {
       </div>
       <Link
         v-if="adminNavigation"
-        class="account-admin-link ui-card"
+        class="account-admin-link admin-row-link ui-card"
+        :aria-label="adminNavigation.label"
+        aria-describedby="admin-entry-description"
         :href="adminNavigation.people.href"
       >
-        <UsersRound aria-hidden="true" />
-        {{ adminNavigation.label }}
+        <UserRoundCog class="row-icon" aria-hidden="true" />
+        <span class="row-label">
+          {{ adminNavigation.label }}
+          <small id="admin-entry-description" class="row-description">{{
+            adminNavigation.subtitle
+          }}</small>
+        </span>
         <ChevronRight class="row-arrow" aria-hidden="true" />
       </Link>
       <Status v-model="status" />
       <section class="device-fields" aria-labelledby="devices-heading">
         <div class="section-header">
-          <h2 id="devices-heading">{{ labels.devices }}</h2>
+          <h2 id="devices-heading" ref="devicesHeading" tabindex="-1">{{ labels.devices }}</h2>
           <Button
-            ref="addButton"
+            :aria-label="labels.add"
             variant="ghost"
             type="button"
             @click="open($event.currentTarget as HTMLElement, 'add')"
           >
-            {{ labels.add }}
+            <Plus aria-hidden="true" />{{ labels.add_short }}
           </Button>
         </div>
-        <p v-if="!devices.length">{{ labels.empty }}</p>
-        <ul v-else class="device-list">
+        <p v-if="!devices.length" class="section-help">{{ labels.empty }}</p>
+        <Card as="ul" class="device-list">
           <li v-for="item in devices" :key="item.id" class="device-card">
             <div class="device-row">
               <MonitorSmartphone class="row-icon" aria-hidden="true" />
               <div>
                 <h3>{{ item.name }}</h3>
                 <dl>
-                  <dt>{{ labels.added_on }}</dt>
-                  <dd>{{ item.added }}</dd>
-                  <dt>{{ labels.last_used }}</dt>
-                  <dd>{{ item.lastUsed ?? labels.never_used }}</dd>
+                  <div v-if="item.lastUsed">
+                    <dt>{{ labels.last_used }}</dt>
+                    <dd>{{ item.lastUsed }}</dd>
+                  </div>
+                  <div v-else>
+                    <dt class="sr-only">{{ labels.last_used }}</dt>
+                    <dd>{{ labels.never_used }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ labels.added_on }}</dt>
+                    <dd>{{ item.added }}</dd>
+                  </div>
                 </dl>
               </div>
               <ActionMenu
@@ -269,20 +289,33 @@ async function submit() {
                 :label="item.actionLabel"
               >
                 <DropdownMenuItem @select="openDeviceAction(triggerId, 'rename', item)">
-                  {{ labels.rename }} <span class="sr-only">{{ item.name }}</span>
+                  <Pencil aria-hidden="true" />{{ labels.rename }}
+                  <span class="sr-only">{{ item.name }}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   destructive
                   :disabled="devices.length === 1"
                   @select="openDeviceAction(triggerId, 'remove', item)"
                 >
-                  {{ labels.remove }} <span class="sr-only">{{ item.name }}</span>
+                  <Trash2 aria-hidden="true" />{{ labels.remove }}
+                  <span class="sr-only">{{ item.name }}</span>
                 </DropdownMenuItem>
               </ActionMenu>
             </div>
-            <p v-if="devices.length === 1">{{ labels.last_device }}</p>
+            <p v-if="devices.length === 1" class="section-help">{{ labels.last_device }}</p>
           </li>
-        </ul>
+          <li>
+            <button
+              type="button"
+              class="admin-row-link"
+              @click="open($event.currentTarget as HTMLElement, 'disconnect')"
+            >
+              <MonitorOff class="row-icon" aria-hidden="true" />
+              <span class="row-label">{{ labels.disconnect }}</span>
+              <ChevronRight class="row-arrow" aria-hidden="true" />
+            </button>
+          </li>
+        </Card>
       </section>
       <section class="device-fields" aria-labelledby="my-managers">
         <div class="section-header">
@@ -290,6 +323,9 @@ async function submit() {
           <AdminAction
             v-if="managerChoices.length"
             :title="managerLabels.add!"
+            :icon="Plus"
+            :button-label="labels.add_short"
+            :aria-label="managerLabels.add"
             :labels="labels"
             method="POST"
             :url="managerStoreUrl"
@@ -302,9 +338,10 @@ async function submit() {
           />
         </div>
         <Status v-model="managerStatus" :role="undefined" aria-live="polite" />
-        <p>{{ managerLabels.capabilities }}</p>
+        <p class="section-help">{{ managerLabels.capabilities }}</p>
         <ManagerList
           :people="managers"
+          :action-label="labels.remove!"
           :labels="labels"
           :empty="managerLabels.empty!"
           :help="managerLabels.remove_help!"
@@ -318,6 +355,7 @@ async function submit() {
         <Status v-model="managedPeopleStatus" :role="undefined" aria-live="polite" />
         <ManagerList
           :people="managedPeople"
+          :action-label="managerLabels.resign_short!"
           :labels="labels"
           :empty="managerLabels.empty_managed!"
           :help="managerLabels.resign_help!"
@@ -326,17 +364,10 @@ async function submit() {
         />
       </section>
 
-      <Button
-        variant="secondary"
-        type="button"
-        @click="open($event.currentTarget as HTMLElement, 'disconnect')"
-      >
-        {{ labels.disconnect }}
-      </Button>
       <p v-if="usePage().flash.error" role="alert">{{ usePage().flash.error }}</p>
       <Form v-slot="{ processing }" route="sessions.destroy">
         <Button variant="secondary" type="submit" :disabled="processing" :aria-busy="processing">
-          {{ processing ? labels.busy : logoutLabel }}
+          <LogOut aria-hidden="true" />{{ processing ? labels.busy : logoutLabel }}
         </Button>
       </Form>
     </div>
@@ -354,7 +385,7 @@ async function submit() {
         <p class="device-status" role="status">{{ busy ? labels.busy : '' }}</p>
         <p class="device-status" role="alert">{{ error }}</p>
         <template v-if="link">
-          <p ref="linkTarget" tabindex="-1">{{ labels.scan }}</p>
+          <p ref="linkTarget" tabindex="-1" class="device-link-details">{{ labels.scan }}</p>
           <svg
             class="device-qr"
             role="img"
@@ -363,20 +394,21 @@ async function submit() {
           >
             <path :d="link.qr.path" />
           </svg>
-          <p>
+          <p class="device-link-details">
+            {{ labels.enter_code }}<br />
             {{ labels.address }} <a :href="link.address">{{ link.address }}</a>
           </p>
-          <p>
-            {{ labels.code }} <code>{{ link.code }}</code>
+          <p class="device-link-details">
+            {{ labels.code }} <code class="device-code">{{ link.code }}</code>
           </p>
-          <p>{{ labels.expires }}</p>
+          <p class="device-link-details">{{ labels.expires }}</p>
         </template>
-        <template v-else-if="action === 'rename' || action === 'rename_person'">
+        <div v-else-if="action === 'rename' || action === 'rename_person'" class="panel-field">
           <label for="device-name">{{
             action === 'rename_person' ? labels.name : labels.device_name
           }}</label>
           <Input id="device-name" ref="nameInput" v-model="deviceName" required :readonly="busy" />
-        </template>
+        </div>
         <template v-else-if="action === 'remove'">
           <p>
             <bdi>{{ device?.name }}</bdi>
@@ -384,7 +416,7 @@ async function submit() {
           <p>{{ labels.remove_help }}</p>
         </template>
         <p v-else-if="action === 'disconnect'">{{ labels.disconnect_help }}</p>
-        <div class="device-actions panel-footer">
+        <div v-if="!link" class="device-actions panel-footer">
           <Button
             ref="cancelButton"
             variant="secondary"
@@ -392,10 +424,10 @@ async function submit() {
             :disabled="busy"
             @click="close()"
           >
-            {{ link ? labels.close : labels.cancel }}
+            {{ labels.cancel }}
           </Button>
           <Button
-            v-if="!link && (action !== 'add' || error)"
+            v-if="action !== 'add' || error"
             ref="submitButton"
             :variant="action === 'remove' || action === 'disconnect' ? 'destructive' : 'default'"
             type="submit"

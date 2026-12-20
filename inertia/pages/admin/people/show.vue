@@ -1,7 +1,18 @@
 <script setup lang="ts">
 import { Link } from '@adonisjs/inertia/vue'
-import { ref } from 'vue'
-import { ChevronRight, UsersRound } from 'lucide-vue-next'
+import { computed, ref } from 'vue'
+import {
+  ChevronRight,
+  Link2,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  ShieldOff,
+  Trash2,
+  TriangleAlert,
+  UsersRound,
+} from 'lucide-vue-next'
+import PersonBadges from '~/components/person_badges.vue'
 import ActionMenu from '~/components/action_menu.vue'
 import Card from '~/components/ui/card.vue'
 import DropdownMenuItem from '~/components/ui/dropdown-menu/dropdown_menu_item.vue'
@@ -29,6 +40,16 @@ const props = defineProps<
     groups: Array<{ name: string; href: string }>
   }
 >()
+const badges = computed(() => {
+  const values: string[] = []
+  if (props.isAdmin) values.push('admin_badge')
+  if (props.kind === 'invitation') {
+    if (props.pending) values.push('pending_invitation')
+    if (props.unmanaged) values.push('unmanaged')
+    else if (!props.pending) values.push('without_account')
+  }
+  return values
+})
 const managerStatus = ref('')
 function menuTrigger(id: string) {
   return document.getElementById(id)
@@ -45,9 +66,11 @@ const linkStatus = ref('')
     <template #actions>
       <ActionMenu v-slot="{ triggerId }" :label="labels.actions!">
         <DropdownMenuItem @select="rename?.open(menuTrigger(triggerId))">
-          {{ labels.rename }}
+          <Pencil aria-hidden="true" />{{ labels.rename }}
         </DropdownMenuItem>
         <DropdownMenuItem v-if="rightsUrl" @select="rights?.open(menuTrigger(triggerId))">
+          <ShieldOff v-if="isAdmin" aria-hidden="true" />
+          <ShieldCheck v-else aria-hidden="true" />
           {{ labels[isAdmin ? 'remove_admin' : 'make_admin'] }}
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -55,12 +78,17 @@ const linkStatus = ref('')
           destructive
           @select="remove?.open(menuTrigger(triggerId))"
         >
-          {{ labels.delete_person }}
+          <Trash2 aria-hidden="true" />{{ labels.delete_person }}
         </DropdownMenuItem>
       </ActionMenu>
     </template>
-    <p v-if="isAdmin" class="account-badge">{{ labels.admin_badge }}</p>
-    <p v-if="unmanaged" class="account-badge">{{ labels.unmanaged }}</p>
+    <template #badges>
+      <PersonBadges v-if="badges.length" :badges="badges" :labels="labels" />
+    </template>
+    <p v-if="managerWarning" class="account-notice">
+      <TriangleAlert aria-hidden="true" />
+      <span>{{ managerWarning }}</span>
+    </p>
     <section class="device-fields" aria-labelledby="person-access">
       <h2 id="person-access" tabindex="-1">{{ labels.access }}</h2>
       <Card class="empty-card access-card">
@@ -73,6 +101,7 @@ const linkStatus = ref('')
         <p v-else>{{ labels[kind === 'invitation' ? 'no_account' : 'has_account'] }}</p>
         <AdminAction
           :button-label="pending ? labels.replace_link : undefined"
+          :icon="Link2"
           :title="labels[kind === 'invitation' ? 'invite' : 'recover']!"
           :labels="labels"
           method="POST"
@@ -94,6 +123,37 @@ const linkStatus = ref('')
         <Status v-model="linkStatus" />
       </Card>
     </section>
+    <section class="device-fields" aria-labelledby="admin-managers">
+      <div class="section-header">
+        <h2 id="admin-managers" tabindex="-1">{{ managerLabels.title }}</h2>
+        <AdminAction
+          v-if="managerChoices.length"
+          :title="managerLabels.add!"
+          :icon="Plus"
+          :button-label="labels.add"
+          :aria-label="managerLabels.add"
+          :labels="labels"
+          method="POST"
+          :url="managerStoreUrl"
+          quiet
+          field="select"
+          :choices="managerChoices"
+          focus-target="admin-managers"
+          :announce="(message) => (managerStatus = message)"
+        />
+      </div>
+      <Status v-model="managerStatus" :role="undefined" aria-live="polite" />
+      <ManagerList
+        :people="managers"
+        :action-label="labels.remove!"
+        :labels="labels"
+        :empty="managerLabels.empty!"
+        :help="managerLabels.remove_help!"
+        focus-target="admin-managers"
+        :announce="(message) => (managerStatus = message)"
+      />
+      <p v-if="!managerChoices.length">{{ managerLabels.no_choices }}</p>
+    </section>
     <section class="device-fields" aria-labelledby="person-groups">
       <h2 id="person-groups">{{ labels.groups }}</h2>
       <Card v-if="!groups.length" class="empty-card">{{ labels.empty_groups }}</Card>
@@ -106,34 +166,6 @@ const linkStatus = ref('')
           </Link>
         </li>
       </Card>
-    </section>
-    <section class="device-fields" aria-labelledby="admin-managers">
-      <div class="section-header">
-        <h2 id="admin-managers" tabindex="-1">{{ managerLabels.title }}</h2>
-        <AdminAction
-          v-if="managerChoices.length"
-          :title="managerLabels.add!"
-          :labels="labels"
-          method="POST"
-          :url="managerStoreUrl"
-          quiet
-          field="select"
-          :choices="managerChoices"
-          focus-target="admin-managers"
-          :announce="(message) => (managerStatus = message)"
-        />
-      </div>
-      <Status v-model="managerStatus" :role="undefined" aria-live="polite" />
-      <p v-if="managerWarning">{{ managerWarning }}</p>
-      <ManagerList
-        :people="managers"
-        :labels="labels"
-        :empty="managerLabels.empty!"
-        :help="managerLabels.remove_help!"
-        focus-target="admin-managers"
-        :announce="(message) => (managerStatus = message)"
-      />
-      <p v-if="!managerChoices.length">{{ managerLabels.no_choices }}</p>
     </section>
     <AdminAction
       ref="rename"

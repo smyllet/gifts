@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Pencil, Plus, Trash2 } from 'lucide-vue-next'
+import Status from '~/components/ui/status.vue'
 import { ref } from 'vue'
 import { Link } from '@adonisjs/inertia/vue'
 import ActionMenu from '~/components/action_menu.vue'
@@ -27,6 +29,7 @@ function menuTrigger(id: string) {
   return document.getElementById(id)
 }
 
+const membershipStatus = ref('')
 const rename = ref<InstanceType<typeof AdminAction>>()
 const remove = ref<InstanceType<typeof AdminAction>>()
 </script>
@@ -34,12 +37,12 @@ const remove = ref<InstanceType<typeof AdminAction>>()
 <template>
   <AdminLayout :page="props" back="groups">
     <template #actions>
-      <ActionMenu v-slot="{ triggerId }" :label="labels.actions!">
+      <ActionMenu v-slot="{ triggerId }" :label="labels.actions!" framed>
         <DropdownMenuItem @select="rename?.open(menuTrigger(triggerId))">
-          {{ labels.rename }}
+          <Pencil aria-hidden="true" />{{ labels.rename }}
         </DropdownMenuItem>
         <DropdownMenuItem destructive @select="remove?.open(menuTrigger(triggerId))">
-          {{ labels.delete_group }}
+          <Trash2 aria-hidden="true" />{{ labels.delete_group }}
         </DropdownMenuItem>
       </ActionMenu>
     </template>
@@ -49,6 +52,11 @@ const remove = ref<InstanceType<typeof AdminAction>>()
         <AdminAction
           v-if="candidates.length"
           :title="labels.add_person!"
+          :icon="Plus"
+          :button-label="labels.add"
+          :aria-label="labels.add_person"
+          focus-target="group-people"
+          :announce="(message) => (membershipStatus = message)"
           :labels="labels"
           method="POST"
           :url="addUrl"
@@ -57,6 +65,7 @@ const remove = ref<InstanceType<typeof AdminAction>>()
           primary
         />
       </div>
+      <Status v-model="membershipStatus" />
       <Card v-if="!members.length" class="empty-card">{{ labels.empty_people }}</Card>
       <Card v-else as="ul" class="admin-list">
         <li
@@ -72,6 +81,7 @@ const remove = ref<InstanceType<typeof AdminAction>>()
             :button-label="labels.remove"
             :aria-label="member.removeLabel"
             focus-target="group-people"
+            :announce="(message) => (membershipStatus = message)"
             quiet
             :labels="labels"
             method="DELETE"

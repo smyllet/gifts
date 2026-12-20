@@ -7,6 +7,7 @@ export const adminUrl = router.urlBuilder
 export function adminNavigation({ i18n }: HttpContext) {
   return {
     label: i18n.t('admin.title'),
+    subtitle: i18n.t('admin.subtitle'),
     people: { href: adminUrl.urlFor('admin/people.index'), label: i18n.t('admin.people') },
     groups: { href: adminUrl.urlFor('admin/groups.index'), label: i18n.t('admin.groups') },
   }
@@ -42,6 +43,8 @@ export function adminPage(ctx: HttpContext, title: string) {
     'empty_people',
     'empty_groups',
     'unmanaged',
+    'without_account',
+    'add',
     'invite',
     'recover',
     'recover_help',

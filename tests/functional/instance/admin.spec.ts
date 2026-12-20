@@ -73,6 +73,44 @@ test.group('Administration', (group) => {
     }
   })
 
+  test('The Person index sends Group names and access badges only to Admins', async ({
+    client,
+    assert,
+  }) => {
+    const admin = api(client, await signedIn(client))
+    const { id } = await makeInvitation('Brumevive')
+    const created = await admin('post', '/admin/groups', { name: 'Rives' })
+    await admin('post', created.body().href + '/people', { personId: id })
+    const noAccount = await admin('post', '/admin/people', { name: 'Ondeclaire', groupIds: [] })
+    await db.table('managers').insert({
+      id: 'manager-fixture',
+      managed_person_id: noAccount.body().href.split('/').at(-1),
+      manager_person_id: first.id,
+    })
+    const index = (actor: ReturnType<typeof api>) =>
+      actor('get', '/admin/people').header('X-Inertia', 'true').header('X-Inertia-Version', '1')
+    const response = await index(admin)
+    response.assertStatus(200)
+    const people = response.body().props.people
+    assert.deepInclude(people, {
+      name: 'Brumevive',
+      href: '/admin/people/' + id,
+      groups: ['Rives'],
+      badges: ['pending_invitation', 'unmanaged'],
+    })
+    assert.deepEqual(people.find((person: { name: string }) => person.name === first.name).badges, [
+      'admin_badge',
+    ])
+    assert.deepEqual(
+      people.find((person: { name: string }) => person.name === 'Ondeclaire').badges,
+      ['without_account']
+    )
+    const refused = await index(api(client, await signedIn(client, second)))
+    refused.assertStatus(403)
+    assert.notInclude(refused.text(), 'Brumevive')
+    assert.notInclude(refused.text(), 'Rives')
+  })
+
   test('ADM-2 warns before creating a Person with a similar name', async ({ client, assert }) => {
     const admin = api(client, await signedIn(client))
     const { id } = await makeInvitation('Léa')

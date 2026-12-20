@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { Component } from 'vue'
+import { Copy, Share2 } from 'lucide-vue-next'
 import { Link } from '@adonisjs/inertia/vue'
 import { router } from '@inertiajs/vue3'
 import { nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
@@ -23,6 +25,8 @@ const props = defineProps<{
   help?: string
   submitLabel?: string
   buttonLabel?: string
+  shortLabel?: string
+  icon?: Component
   ariaLabel?: string
   primary?: boolean
   quiet?: boolean
@@ -152,6 +156,7 @@ async function submit() {
       if (stillOpen()) close()
       router.visit(result.href, {
         onSuccess: async () => {
+          if (result.message) router.flash('success', result.message)
           await nextTick()
           document.querySelector<HTMLElement>('#main-content')?.focus()
         },
@@ -208,11 +213,16 @@ async function share() {
   <Button
     v-if="!manual"
     :variant="primary ? 'default' : quiet ? 'ghost' : 'secondary'"
-    :aria-label="ariaLabel"
+    :aria-label="ariaLabel ?? (shortLabel ? title : undefined)"
     type="button"
     @click="open($event.currentTarget as HTMLElement)"
   >
-    {{ buttonLabel ?? title }}
+    <component :is="icon" v-if="icon" aria-hidden="true" />
+    <template v-if="shortLabel">
+      <span class="mobile-label">{{ shortLabel }}</span>
+      <span class="desktop-label">{{ buttonLabel ?? title }}</span>
+    </template>
+    <template v-else>{{ buttonLabel ?? title }}</template>
   </Button>
   <Status v-if="!props.announce" v-model="status" />
 
@@ -231,21 +241,21 @@ async function share() {
         <label :for="`${uid}-link`">{{ labels[linkKind] }}</label>
         <Input :id="`${uid}-link`" ref="linkField" :value="link" readonly />
         <div class="device-actions">
-          <Button type="button" @click="copy">{{ labels.copy }}</Button>
+          <Button type="button" @click="copy"><Copy aria-hidden="true" />{{ labels.copy }}</Button>
           <Button v-if="canShare" type="button" variant="secondary" @click="share">
-            {{ labels.share }}
+            <Share2 aria-hidden="true" />{{ labels.share }}
           </Button>
         </div>
       </template>
       <template v-else>
         <p v-if="help">{{ help }}</p>
-        <template v-if="field === 'name' || field === 'exact'">
+        <div v-if="field === 'name' || field === 'exact'" class="panel-field">
           <label :for="`${uid}-name`">{{
             field === 'exact' ? labels.exact_name : labels.name
           }}</label>
           <Input :id="`${uid}-name`" ref="nameInput" v-model="value" :readonly="busy" required />
-        </template>
-        <template v-if="field === 'select'">
+        </div>
+        <div v-if="field === 'select'" class="panel-field">
           <label :for="`${uid}-person`">{{ labels.select_person }}</label>
           <select :id="`${uid}-person`" ref="input" v-model="value" :disabled="busy" required>
             <option value="">{{ labels.select_person }}</option>
@@ -253,10 +263,10 @@ async function share() {
               {{ person.name }}
             </option>
           </select>
-          <p v-if="choices?.some((person) => person.help)" aria-live="polite">
-            {{ choices.find((person) => person.id === value)?.help }}
-          </p>
-        </template>
+        </div>
+        <p v-if="field === 'select' && choices?.some((person) => person.help)" aria-live="polite">
+          {{ choices.find((person) => person.id === value)?.help }}
+        </p>
         <fieldset v-if="groups?.length" :disabled="busy">
           <legend>{{ labels.groups }}</legend>
           <label v-for="group in groups" :key="group.id" class="admin-choice">

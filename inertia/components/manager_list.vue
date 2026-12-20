@@ -7,6 +7,7 @@ defineProps<{
   people: ManagerEntry[]
   labels: Record<string, string>
   empty: string
+  actionLabel: string
   help: string
   focusTarget: string
   announce: (message: string) => void
@@ -20,6 +21,8 @@ defineProps<{
       <bdi>{{ person.name }}</bdi>
       <AdminAction
         :title="person.action"
+        :aria-label="person.action"
+        :button-label="actionLabel"
         :labels="labels"
         quiet
         method="DELETE"
