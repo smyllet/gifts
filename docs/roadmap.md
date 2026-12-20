@@ -51,7 +51,14 @@ _Aucune._
 - **A18** → L02 (pages d'erreur) : poser les en-têtes `X-Frame-Options` et `X-Content-Type-Options` sur les réponses 404 sans route.
 - **A40** → L02 (registre anti-spoil) : signaler en relecture tout scénario remplacé par une exemption dans `tests/secrecy/routes.ts`.
 - **A41** → L02 (pages d'erreur) : vérifier HSTS sur les réponses 404 sans route avec les en-têtes déjà reportés par A18.
+- **A42** → L02, par une PR de portes faite avant lui : « Accord du propriétaire : aucun », un gabarit recopié ou une ligne en commentaire HTML ne valent pas accord ; afficher la ligne retenue.
+- **A43** → L02, par la même PR : avec l'accord du propriétaire, accepter un lot ajouté et un changement de critères, de niveau ou de dépendances. Nécessaire aux retours de fin de jalon.
+- **A44** → L02, par la même PR : l'écartement et son accord demandent deux commentaires successifs ; le dire dans le protocole et dans le message d'échec.
+- **A45** → L02, par la même PR : refuser aussi au premier niveau d'un fichier de test une instruction interdite dans un groupe, comme `if (…) continue` dans une boucle.
+- **R26** → L02, par la même PR : une gravité entre soulignés dans un avis doit être lue ou refusée, jamais ignorée.
+- **R27** → L02, par la même PR : le protocole parle de déclarations Playwright alors que la suite navigateur passe par Japa.
 
 ## Bilan des lots
 | Lot | PR | Allers-retours | Bloquants trouvés | Remarque |
 |---|---|---|---|---|
+| L01 | #1 | 3 | 28 | Presque tous dans le code des portes. Répartition revue avant L02. Deux abandons d'agent pendant les corrections. L'utilisateur avait permis jusqu'à cinq allers-retours pour ce lot ; trois ont suffi. |
