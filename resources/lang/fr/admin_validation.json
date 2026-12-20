@@ -1,0 +1,10 @@
+{
+  "messages": {
+    "name": {
+      "required": "Indique un nom.",
+      "string": "Indique un nom.",
+      "visibleName": "Indique un nom visible.",
+      "maxLength": "Indique un nom de 60 caractères maximum."
+    }
+  }
+}

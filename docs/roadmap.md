@@ -20,7 +20,7 @@ Les lots se font dans l'ordre. `scripts/check_criteria.ts` lit ces tableaux : ga
 | L02 | Ossature de l'interface, erreurs, textes, suite navigateur, registre des routes, harnais « deux mondes » vide, `dev:setup` | surveillé | L01 | INS-6, INS-7, SEC-1 | fait |
 | L03 | Connexion, invitations, `admin:invite`, `dev:login` | sensible | L02 | INS-1, INS-2, INS-4, AUTH-1, AUTH-2, AUTH-3, AUTH-4, AUTH-5, AUTH-6, AUTH-10, AUTH-12, AUTH-13, AUTH-14, AUTH-15, AUTH-16, SEC-9, DEP-3 | fait |
 | L04 | Appareils et récupération, page Moi | sensible | L03 | INS-3, AUTH-7, AUTH-8, AUTH-9, AUTH-11 | fait |
-| L05 | Administration : Personnes, Groupes, Admins | ordinaire | L04 | ADM-1, ADM-2, ADM-4, ADM-5, ADM-6, ADM-7, ADM-13, ADM-14 | à faire |
+| L05 | Administration : Personnes, Groupes, Admins | ordinaire | L04 | ADM-1, ADM-2, ADM-4, ADM-5, ADM-6, ADM-7, ADM-13, ADM-14 | fait |
 | L06 | Managers | ordinaire | L05 | MGR-1, MGR-4, MGR-6, MGR-7, MGR-8, MGR-9 | à faire |
 
 ## Jalon 2 — Cœur
@@ -51,14 +51,6 @@ _Aucune._
 - **A70** → L09 (suite anti-spoil) : prouver qu'un scénario appelle bien la route qu'il couvre.
 - **A72** → L09 (suite anti-spoil) : déclarer le statut attendu de chaque observation, pour que deux erreurs ou deux redirections identiques ne passent pas pour une preuve.
 - **A83** → L09 (suite anti-spoil) : le scénario de SEC-9 compare deux mondes presque identiques. Leur donner une vraie différence de données secrètes dès que les premières tables secrètes existent.
-- **A90** → L05 (revérification de session) : la session est lue avant la prise du verrou d'écriture. Si une commande d'administration écrit au même moment, la personne peut recevoir une erreur 500. Prendre le verrou d'abord, sans perdre la revérification.
-- **A91** → L05 (règle de nom commune) : un nom fait du seul caractère braille vide (U+2800) est accepté alors qu'il est invisible.
-- **R7** → L05 (revérification de session) : aucun test n'échoue si l'on retire la revérification dans `AccountMiddleware` ou à l'acceptation d'un lien, ni le contrôle d'expiration de la session.
-- **R8** → L05 (règle de nom commune) : aucun test n'échoue si `admin:invite` n'applique plus la règle de nom.
-- **R12** → L05 (page Moi) : la CI échoue parfois sur le test de focus des boîtes de dialogue, car la fermeture reprend le focus trop tard. Le correctif est prêt sur la branche `fix/moi-dialog-focus` (#11, fermée sans fusion) : le reprendre dans la PR de L05. Reste à corriger : après un retrait puis une fermeture forcée, ou si le focus est sur un autre « Retirer » pendant le rechargement, le focus se perd.
-- **R13** → L05 (page Moi) : avec ce correctif, après l'échec d'un retrait, d'une déconnexion ou d'un renommage validé par son bouton, le focus se perd alors que la boîte reste ouverte.
-- **R15** → L05 (socle des pages) : au chargement, Vue remplace la page envoyée par le serveur et perd un focus posé très tôt. Reprendre le HTML existant, puis retirer des tests de zoom l'attente qui contourne ce défaut.
-- **A93** → L05 (sessions) : quand la session a été fermée depuis un autre appareil, une action affiche « Le formulaire a expiré. Réessaie. » au lieu de renvoyer à la connexion.
 - **A94** → L09 (secret) : après une déconnexion, les données initiales de la page restent dans son HTML jusqu'au rechargement, visibles avec les outils du navigateur. À traiter avant que des Secrets y figurent.
 - **B1** → L13, par une PR de portes au début du jalon 3 : un accord creux (« non nécessaire », « à obtenir ») ou sur un autre sujet passe encore. Exiger les identifiants touchés et lister dans la sortie les changements couverts.
 - **B2** → L13, par la même PR : permettre, avec accord, de corriger le texte d'un critère d'un lot fait, de le déplacer dans une autre spec, d'abandonner un critère ou un lot, de fusionner deux lots à faire.

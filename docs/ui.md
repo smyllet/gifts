@@ -26,7 +26,7 @@ Conçue pour le téléphone d'abord.
 
 La connexion et l’Invitation reprennent la colonne étroite de la maquette. L’accueil connecté de L03 salue la Personne et donne accès à la déconnexion. Les onglets s’ajoutent quand leurs pages deviennent disponibles. Les pages d’erreur reprennent la colonne de l’Invitation. Les pages de connexion, d’Invitation et d’accueil ont chacune un titre de navigateur. Pendant une confirmation, le bouton indique l’attente. En cas d’échec, le message reçoit le focus et est annoncé. La consigne de confirmation disparaît quand l’écran propose de copier l’adresse.
 
-L’onglet Moi présente le nom de la Personne et ses appareils. Le QR code et la saisie manuelle donnent deux chemins pour ouvrir un lien d’appareil. Les confirmations de retrait et de déconnexion sont dans un panneau en bas sur téléphone et une fenêtre centrée sur ordinateur. Au clavier, le renommage place le focus dans le champ et les confirmations sur « Annuler ». La confirmation de retrait nomme l’appareil sélectionné. Les régions d’annonce restent montées entre les mises à jour des messages.
+L’onglet Moi présente le nom de la Personne et ses appareils. Le QR code et la saisie manuelle donnent deux chemins pour ouvrir un lien d’appareil. Les confirmations de retrait et de déconnexion sont dans un panneau en bas sur téléphone et une fenêtre centrée sur ordinateur. Au clavier, le renommage place le focus dans le champ et les confirmations sur « Annuler ». À la fermeture du panneau et après le retrait d’un appareil, si le focus est perdu, il revient au bouton d’ouverture ou à « Ajouter un appareil » si ce bouton a disparu. La fermeture efface le lien d’appareil et l’erreur. Une réponse tardive laisse intact le panneau ouvert ensuite. Une modification réussie actualise tout de même la liste et annonce le résultat. La confirmation de retrait nomme l’appareil sélectionné. Les régions d’annonce restent montées entre les mises à jour des messages.
 
 ## Pages
 | Page | Contenu |
@@ -63,3 +63,7 @@ Un Souhait pris reste à sa place dans la Liste, atténué mais lisible.
 
 ## Composants
 shadcn-vue d'abord (`Button`, `Dialog`, `Drawer`, `DropdownMenu`, `AlertDialog`, `Field`, `Empty`, `Sonner`…), ajoutés avec `pnpm shadcn-vue add`. Un composant écrit à la main doit avoir une raison.
+
+Les Admins accèdent à Personnes et Groupes depuis Moi. Les liens d’administration sont soulignés. Sur la page Personnes ou Groupes, le lien courant est signalé visuellement et annoncé comme page active. Chaque fiche permet de revenir à ces deux pages. Les formulaires et confirmations utilisent les panneaux de Moi. Après l’émission d’un lien, la fiche affiche son échéance et le panneau propose de le copier ou de le partager. Fermer le panneau efface l’adresse affichée.
+
+Dans une fiche Groupe, le bouton et la confirmation de retrait nomment la Personne sélectionnée. Le sélecteur d’ajout tient dans le panneau à 360 px, même avec un nom long sans espace et le texte agrandi à 200 %. La région d’annonce des noms proches est présente avant l’affichage des correspondances.

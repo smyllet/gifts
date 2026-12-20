@@ -76,3 +76,7 @@ La recherche de noms proches se fait à l'envoi : le formulaire revient avec l'a
 - **ADM-12** Une Personne dans deux Groupes est une seule Personne, avec les mêmes Listes ; l'ajouter à un Groupe n'y partage aucune Liste.
 - **ADM-13** Deux Groupes ne peuvent pas porter le même nom, sans tenir compte de la casse.
 - **ADM-14** (e2e) Un Admin crée un Groupe et une Personne, l'invite, et cette Personne entre avec le lien affiché.
+
+## Disponibilité
+
+L05 fournit les Personnes, les Groupes, les Comptes et leurs liens. L06 ajoute les Managers. Les effets sur les Listes, les Réservations et les Surprises arrivent avec les lots qui créent ces données.

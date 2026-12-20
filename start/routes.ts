@@ -30,6 +30,7 @@ router
   .group(() => {
     router.get('/', [controllers.Home, 'show']).as('home')
     router.get('/me', [controllers.Me, 'show']).as('me.show')
+    router.put('/me', [controllers.Me, 'update']).as('me.update')
     router.post('/me/devices', [controllers.MeDevices, 'store']).as('me.devices.store')
     router.put('/me/devices/:id', [controllers.MeDevices, 'update']).as('me.devices.update')
     router.delete('/me/devices/:id', [controllers.MeDevices, 'destroy']).as('me.devices.destroy')
@@ -46,3 +47,30 @@ if (app.inDev || app.inTest) {
     .as('dev_login.show')
     .use(throttleLinks)
 }
+
+router
+  .group(() => {
+    router.get('/people', [controllers.admin.People, 'index']).as('admin/people.index')
+    router.post('/people', [controllers.admin.People, 'store']).as('admin/people.store')
+    router.get('/people/:id', [controllers.admin.People, 'show']).as('admin/people.show')
+    router.put('/people/:id', [controllers.admin.People, 'update']).as('admin/people.update')
+    router.delete('/people/:id', [controllers.admin.People, 'destroy']).as('admin/people.destroy')
+    router.post('/people/:id/link', [controllers.admin.Links, 'store']).as('admin/links.store')
+    router
+      .delete('/people/:id/link', [controllers.admin.Links, 'destroy'])
+      .as('admin/links.destroy')
+    router.put('/people/:id/admin', [controllers.admin.Admins, 'update']).as('admin/admins.update')
+    router.get('/groups', [controllers.admin.Groups, 'index']).as('admin/groups.index')
+    router.post('/groups', [controllers.admin.Groups, 'store']).as('admin/groups.store')
+    router.get('/groups/:id', [controllers.admin.Groups, 'show']).as('admin/groups.show')
+    router.put('/groups/:id', [controllers.admin.Groups, 'update']).as('admin/groups.update')
+    router.delete('/groups/:id', [controllers.admin.Groups, 'destroy']).as('admin/groups.destroy')
+    router
+      .post('/groups/:id/people', [controllers.admin.GroupPeople, 'store'])
+      .as('admin/group_people.store')
+    router
+      .delete('/groups/:id/people/:personId', [controllers.admin.GroupPeople, 'destroy'])
+      .as('admin/group_people.destroy')
+  })
+  .prefix('/admin')
+  .use([middleware.account(), middleware.admin()])

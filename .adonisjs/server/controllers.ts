@@ -4,6 +4,13 @@
  */
 
 export const controllers = {
+  admin: {
+    Admins: () => import('#controllers/admin/admins_controller'),
+    GroupPeople: () => import('#controllers/admin/group_people_controller'),
+    Groups: () => import('#controllers/admin/groups_controller'),
+    Links: () => import('#controllers/admin/links_controller'),
+    People: () => import('#controllers/admin/people_controller'),
+  },
   DevLogin: () => import('#controllers/dev_login_controller'),
   Devices: () => import('#controllers/devices_controller'),
   HealthChecks: () => import('#controllers/health_checks_controller'),

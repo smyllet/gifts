@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Form } from '@adonisjs/inertia/vue'
+import { Form, Link } from '@adonisjs/inertia/vue'
 import { Head, router, usePage } from '@inertiajs/vue3'
 import { House, UserRound } from 'lucide-vue-next'
 import { nextTick, ref } from 'vue'
@@ -15,7 +15,7 @@ type Device = {
   deleteUrl: string
 }
 type DeviceLink = { address: string; code: string; qr: { size: number; path: string } }
-type Action = 'add' | 'rename' | 'remove' | 'disconnect'
+type Action = 'add' | 'rename' | 'rename_person' | 'remove' | 'disconnect'
 
 const props = defineProps<{
   brand: string
@@ -27,6 +27,9 @@ const props = defineProps<{
   navigationLabel: string
   skipLabel: string
   logoutLabel: string
+  adminUrl: string | null
+  adminLabel: string
+  updateUrl: string
   addUrl: string
   sessionsUrl: string
   devices: Device[]
@@ -37,7 +40,7 @@ const dialog = ref<HTMLDialogElement>()
 const dialogTitle = ref<HTMLElement>()
 const nameInput = ref<HTMLInputElement>()
 const cancelButton = ref<HTMLButtonElement>()
-const errorTarget = ref<HTMLElement>()
+const submitButton = ref<HTMLButtonElement>()
 const linkTarget = ref<HTMLElement>()
 const addButton = ref<HTMLButtonElement>()
 const action = ref<Action>('add')
@@ -47,79 +50,118 @@ const busy = ref(false)
 const error = ref('')
 const status = ref('')
 const link = ref<DeviceLink>()
-let opener: HTMLElement | null = null
+let opening: { opener: HTMLButtonElement } | undefined
 
-async function open(nextAction: Action, target?: Device) {
-  opener = document.activeElement as HTMLElement
+async function open(event: MouseEvent, nextAction: Action, target?: Device) {
+  if (dialog.value?.open) return
+  const nextOpening = { opener: event.currentTarget as HTMLButtonElement }
+  cleanUpClosedDialog()
+  opening = nextOpening
   action.value = nextAction
   device.value = target
-  deviceName.value = target?.name ?? ''
-  error.value = ''
-  link.value = undefined
+  deviceName.value = nextAction === 'rename_person' ? props.name : (target?.name ?? '')
   status.value = ''
   await nextTick()
+  if (opening !== nextOpening) return
   dialog.value?.showModal()
-  if (nextAction === 'rename') nameInput.value?.focus()
+  if (nextAction === 'rename' || nextAction === 'rename_person') nameInput.value?.focus()
   else if (nextAction === 'add') {
     dialogTitle.value?.focus()
     void submit()
   } else cancelButton.value?.focus()
 }
 
-function closed() {
-  link.value = undefined
-  if (opener?.isConnected) opener.focus()
+function restoreLostFocus(opener: HTMLButtonElement) {
+  const focused = document.activeElement
+  if (
+    dialog.value?.open ||
+    (focused?.isConnected && focused !== document.body && !focused.matches(':disabled'))
+  )
+    return
+  if (opener.isConnected && !opener.disabled) opener.focus()
   else addButton.value?.focus()
 }
 
+function cleanUpClosedDialog() {
+  if (dialog.value?.open || !opening) return
+  const { opener } = opening
+  opening = undefined
+  link.value = undefined
+  error.value = ''
+  busy.value = false
+  restoreLostFocus(opener)
+}
+
+function close() {
+  dialog.value?.close()
+  cleanUpClosedDialog()
+}
+
 async function submit() {
-  if (busy.value) return
+  const submitted = opening
+  if (!submitted || !dialog.value?.open || busy.value) return
+  const requestedAction = action.value
+  const target = device.value
   const requests = {
     add: ['POST', props.addUrl],
-    rename: ['PUT', device.value?.updateUrl],
-    remove: ['DELETE', device.value?.deleteUrl],
+    rename: ['PUT', target?.updateUrl],
+    rename_person: ['PUT', props.updateUrl],
+    remove: ['DELETE', target?.deleteUrl],
     disconnect: ['DELETE', props.sessionsUrl],
   }
-  const [method, url] = requests[action.value]
+  const [method, url] = requests[requestedAction]
   if (!method || !url) return
+  const isCurrent = () => opening === submitted && dialog.value?.open
   error.value = ''
   busy.value = true
   try {
     const response = await jsonRequest(
       method,
       url,
-      action.value === 'rename' ? { name: deviceName.value } : {}
+      requestedAction === 'rename' || requestedAction === 'rename_person'
+        ? { name: deviceName.value }
+        : {}
     )
     if (response.redirected) {
-      window.location.assign(response.url)
+      if (isCurrent()) window.location.assign(response.url)
       return
     }
     const data = await response.json()
     if (!response.ok) {
-      error.value = data.message ?? data.errors?.[0]?.message ?? props.labels.failure
-    } else if (action.value === 'add') {
-      link.value = data
-    } else {
+      if (isCurrent()) {
+        error.value = data.message ?? data.errors?.[0]?.message ?? props.labels.failure
+      }
+    } else if (requestedAction === 'add') {
+      if (isCurrent()) {
+        link.value = data
+        await nextTick()
+        if (isCurrent()) linkTarget.value?.focus()
+      }
+    } else if (dialog.value?.isConnected) {
+      const wasCurrent = isCurrent()
+      const { opener } = submitted
       status.value = data.message
-      dialog.value?.close()
+      if (wasCurrent) close()
       router.reload({
-        only: ['devices'],
-        onFinish: () => {
-          if (!opener?.isConnected) addButton.value?.focus()
+        only: requestedAction === 'rename_person' ? ['name'] : ['devices'],
+        onFinish: async () => {
+          await nextTick()
+          if (requestedAction === 'remove') restoreLostFocus(opener)
         },
       })
     }
   } catch {
-    error.value = props.labels.failure!
+    if (isCurrent()) error.value = props.labels.failure!
   } finally {
-    busy.value = false
-  }
-  if (error.value) {
-    await nextTick()
-    errorTarget.value?.focus()
-  } else if (link.value) {
-    await nextTick()
-    linkTarget.value?.focus()
+    if (isCurrent()) {
+      busy.value = false
+      if (error.value) {
+        await nextTick()
+        if (isCurrent() && !dialog.value?.contains(document.activeElement)) {
+          ;(submitButton.value ?? cancelButton.value)?.focus()
+        }
+      }
+    }
   }
 }
 </script>
@@ -141,7 +183,7 @@ async function submit() {
       <p class="device-status" role="status">{{ status }}</p>
       <section class="device-fields" aria-labelledby="devices-heading">
         <h2 id="devices-heading">{{ labels.devices }}</h2>
-        <button ref="addButton" class="button" type="button" @click="open('add')">
+        <button ref="addButton" class="button" type="button" @click="open($event, 'add')">
           {{ labels.add }}
         </button>
         <p v-if="!devices.length">{{ labels.empty }}</p>
@@ -155,14 +197,14 @@ async function submit() {
               <dd>{{ item.lastUsed ?? labels.never_used }}</dd>
             </dl>
             <div class="device-actions">
-              <button class="device-secondary" type="button" @click="open('rename', item)">
+              <button class="device-secondary" type="button" @click="open($event, 'rename', item)">
                 {{ labels.rename }} <span class="sr-only">{{ item.name }}</span>
               </button>
               <button
                 class="device-secondary"
                 type="button"
                 :disabled="devices.length === 1"
-                @click="open('remove', item)"
+                @click="open($event, 'remove', item)"
               >
                 {{ labels.remove }} <span class="sr-only">{{ item.name }}</span>
               </button>
@@ -171,9 +213,13 @@ async function submit() {
           </li>
         </ul>
       </section>
-      <button class="device-secondary" type="button" @click="open('disconnect')">
+      <button class="device-secondary" type="button" @click="open($event, 'disconnect')">
         {{ labels.disconnect }}
       </button>
+      <button class="device-secondary" type="button" @click="open($event, 'rename_person')">
+        {{ labels.rename_person }}
+      </button>
+      <Link v-if="adminUrl" class="device-secondary" :href="adminUrl">{{ adminLabel }}</Link>
       <Form v-slot="{ processing }" route="sessions.destroy">
         <button
           class="device-secondary"
@@ -187,16 +233,17 @@ async function submit() {
     </div>
 
     <dialog
+      id="device-dialog"
       ref="dialog"
       class="device-dialog"
       aria-labelledby="device-dialog-title"
-      @close="closed"
-      @cancel="busy && $event.preventDefault()"
+      @cancel.prevent="!busy && close()"
+      @close="cleanUpClosedDialog"
     >
       <form class="device-fields" @submit.prevent="submit">
         <h2 id="device-dialog-title" ref="dialogTitle" tabindex="-1">{{ labels[action] }}</h2>
         <p class="device-status" role="status">{{ busy ? labels.busy : '' }}</p>
-        <p v-if="error" ref="errorTarget" role="alert" tabindex="-1">{{ error }}</p>
+        <p class="device-status" role="alert">{{ error }}</p>
         <template v-if="link">
           <p ref="linkTarget" tabindex="-1">{{ labels.scan }}</p>
           <svg
@@ -215,8 +262,10 @@ async function submit() {
           </p>
           <p>{{ labels.expires }}</p>
         </template>
-        <template v-else-if="action === 'rename'">
-          <label for="device-name">{{ labels.device_name }}</label>
+        <template v-else-if="action === 'rename' || action === 'rename_person'">
+          <label for="device-name">{{
+            action === 'rename_person' ? labels.name : labels.device_name
+          }}</label>
           <input id="device-name" ref="nameInput" v-model="deviceName" required :readonly="busy" />
         </template>
         <template v-else-if="action === 'remove'">
@@ -232,18 +281,19 @@ async function submit() {
             class="device-secondary"
             type="button"
             :disabled="busy"
-            @click="dialog?.close()"
+            @click="close()"
           >
             {{ link ? labels.close : labels.cancel }}
           </button>
           <button
             v-if="!link && (action !== 'add' || error)"
+            ref="submitButton"
             class="button"
             type="submit"
             :disabled="busy"
             :aria-busy="busy"
           >
-            {{ busy ? labels.busy : labels[action] }}
+            {{ busy ? labels.busy : action === 'rename_person' ? labels.save : labels[action] }}
           </button>
         </div>
       </form>

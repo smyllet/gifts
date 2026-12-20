@@ -1,0 +1,253 @@
+import { mock } from 'node:test'
+import { test } from '@japa/runner'
+import limiter from '@adonisjs/limiter/services/main'
+import db from '@adonisjs/lucid/services/db'
+import type { ApiClient } from '@japa/api-client'
+import {
+  demoSession,
+  makeInvitation,
+  sessionCookies,
+  withSessionCookies,
+} from '#tests/helpers/auth'
+import AdminMiddleware from '#middleware/admin_middleware'
+import { demoPeople } from '#services/demo_account'
+
+function api(client: ApiClient, cookies: Record<string, string>) {
+  return (method: 'get' | 'post' | 'put' | 'delete', path: string, body = {}) =>
+    withSessionCookies(client[method](path), cookies)
+      .header('X-CSRF-TOKEN', cookies['XSRF-TOKEN'] ?? '')
+      .accept('json')
+      .redirects(0)
+      .json(body)
+}
+
+async function signedIn(client: ApiClient, person = demoPeople[0]) {
+  const cookies = sessionCookies(await demoSession(client, person))
+  return { ...cookies, ...sessionCookies(await client.get('/').cookies(cookies)) }
+}
+
+const first = demoPeople[0]
+const second = demoPeople[1]
+
+test.group('Administration', (group) => {
+  group.each.setup(async () => {
+    await limiter.clear()
+    await db.from('people').delete()
+    await db.from('sessions').delete()
+    await db.from('groups').delete()
+    return async () => {
+      await db.from('people').delete()
+      await db.from('sessions').delete()
+      await db.from('groups').delete()
+      await limiter.clear()
+    }
+  })
+
+  test('ADM-1 refuses a non-Admin on every administration route', async ({ client }) => {
+    const member = api(client, await signedIn(client, second))
+    const path = '/admin/people/' + first.id
+    const groupPath = '/admin/groups/' + first.id
+    for (const [method, url] of [
+      ['get', '/admin/people'],
+      ['post', '/admin/people'],
+      ['get', path],
+      ['put', path],
+      ['delete', path],
+      ['post', path + '/link'],
+      ['delete', path + '/link'],
+      ['put', path + '/admin'],
+      ['get', '/admin/groups'],
+      ['post', '/admin/groups'],
+      ['get', groupPath],
+      ['put', groupPath],
+      ['delete', groupPath],
+      ['post', groupPath + '/people'],
+      ['delete', groupPath + '/people/' + first.id],
+    ] as const) {
+      const result = await member(method, url)
+      result.assertStatus(403)
+      const guest = api(client, sessionCookies(await client.get('/login')))
+      const refused = await guest(method, url)
+      refused.assertStatus(302)
+      refused.assertHeader('location', '/login')
+    }
+  })
+
+  test('ADM-2 warns before creating a Person with a similar name', async ({ client, assert }) => {
+    const admin = api(client, await signedIn(client))
+    const { id } = await makeInvitation('Léa')
+    const body = { name: 'l e a', groupIds: [] }
+    const warning = await admin('post', '/admin/people', body)
+    warning.assertStatus(409)
+    assert.equal(warning.body().matches[0].id, id)
+    assert.isNull(await db.from('people').where('name', body.name).first())
+    const created = await admin('post', '/admin/people', { ...body, confirmed: true })
+    created.assertStatus(201)
+    assert.exists(await db.from('people').where('name', body.name).first())
+  })
+
+  test('ADM-4 issues, replaces and cancels an Invitation', async ({ client, assert }) => {
+    const admin = api(client, await signedIn(client))
+    const { id } = await makeInvitation('Brumeline')
+    const path = '/admin/people/' + id + '/link'
+    const issue = async () => {
+      const result = await admin('post', path, { kind: 'invitation' })
+      result.assertStatus(201)
+      assert.isString(result.body().link)
+      return new URL(result.body().link).pathname
+    }
+    const original = await issue()
+    const originalPage = await client.get(original)
+    originalPage.assertStatus(200)
+    const replacement = await issue()
+    const invalidated = await client.get(original)
+    invalidated.assertStatus(404)
+    const replacementPage = await client.get(replacement)
+    replacementPage.assertStatus(200)
+    const cancelled = await admin('delete', path)
+    cancelled.assertStatus(200)
+    const cancelledPage = await client.get(replacement)
+    cancelledPage.assertStatus(404)
+  })
+
+  test('ADM-5 refuses a link of the wrong kind for the Person', async ({ client }) => {
+    const admin = api(client, await signedIn(client))
+    await signedIn(client, second)
+    const { id } = await makeInvitation('Rosélive')
+    const invitation = await admin('post', '/admin/people/' + second.id + '/link', {
+      kind: 'invitation',
+    })
+    invitation.assertStatus(409)
+    const recovery = await admin('post', '/admin/people/' + id + '/link', { kind: 'recovery' })
+    recovery.assertStatus(409)
+  })
+
+  test('ADM-6 preserves sessions until the recovery link is used', async ({ client, assert }) => {
+    const admin = api(client, await signedIn(client))
+    const member = api(client, await signedIn(client, second))
+    const response = await admin('post', '/admin/people/' + second.id + '/link', {
+      kind: 'recovery',
+    })
+    response.assertStatus(201)
+    assert.include(response.body().link, '/recovery/')
+    const accountPage = await member('get', '/me')
+    accountPage.assertStatus(200)
+    assert.include(accountPage.text(), second.name)
+  })
+
+  test('ADM-7 prevents self-removal and serializes simultaneous demotions', async ({
+    client,
+    assert,
+  }) => {
+    const admin = api(client, await signedIn(client))
+    const own = '/admin/people/' + first.id
+    const selfDemotion = await admin('put', own + '/admin', { isAdmin: false })
+    selfDemotion.assertStatus(403)
+    const selfDeletion = await admin('delete', own, { name: first.name })
+    selfDeletion.assertStatus(403)
+    const other = api(client, await signedIn(client, second))
+    await db.from('accounts').where('person_id', second.id).update({ is_admin: true })
+    const bothAuthorized = Promise.withResolvers<void>()
+    let authorized = 0
+    const authorizedAtContinuation: number[] = []
+    const handle = AdminMiddleware.prototype.handle
+    const pause = mock.method(
+      AdminMiddleware.prototype,
+      'handle',
+      function (
+        this: AdminMiddleware,
+        ctx: Parameters<AdminMiddleware['handle']>[0],
+        next: Parameters<AdminMiddleware['handle']>[1]
+      ) {
+        return handle.call(this, ctx, async () => {
+          // Only the real middleware's successful continuation can reach this barrier.
+          if (++authorized === 2) bothAuthorized.resolve()
+          await bothAuthorized.promise
+          authorizedAtContinuation.push(authorized)
+          return next()
+        })
+      }
+    )
+    try {
+      const results = await Promise.all([
+        Promise.resolve(
+          admin('put', '/admin/people/' + second.id + '/admin', { isAdmin: false })
+        ).finally(bothAuthorized.resolve),
+        Promise.resolve(other('put', own + '/admin', { isAdmin: false })).finally(
+          bothAuthorized.resolve
+        ),
+      ])
+      assert.deepEqual(authorizedAtContinuation, [2, 2])
+      assert.deepEqual(results.map((result) => result.status()).sort(), [200, 403])
+      assert.lengthOf(await db.from('accounts').where('is_admin', true), 1)
+    } finally {
+      pause.mock.restore()
+    }
+  })
+
+  test('ADM-13 enforces case-insensitive Group names', async ({ client }) => {
+    const admin = api(client, await signedIn(client))
+    const created = await admin('post', '/admin/groups', { name: 'Noël' })
+    created.assertStatus(201)
+    const duplicate = await admin('post', '/admin/groups', { name: 'NOËL' })
+    duplicate.assertStatus(409)
+  })
+
+  test('ADM-13 refuses renaming a Group to an existing name with uppercase accents', async ({
+    client,
+  }) => {
+    const admin = api(client, await signedIn(client))
+    const existing = await admin('post', '/admin/groups', { name: 'Noël' })
+    existing.assertStatus(201)
+    const renamedGroup = await admin('post', '/admin/groups', { name: 'Rives' })
+    renamedGroup.assertStatus(201)
+    const refused = await admin('put', renamedGroup.body().href, { name: 'NOËL' })
+    refused.assertStatus(409)
+    refused.assertBody({ message: 'Un Groupe porte déjà ce nom.' })
+  })
+
+  test('Moi reports that the Person’s name was saved', async ({ client }) => {
+    const member = api(client, await signedIn(client, second))
+    const renamed = await member('put', '/me', { name: 'Lumélande' })
+    renamed.assertStatus(200)
+    renamed.assertBody({ message: 'Nom enregistré.' })
+  })
+
+  test('Administration removes membership, a Group, and a Person with their Account and sessions', async ({
+    client,
+    assert,
+  }) => {
+    const actor = api(client, await signedIn(client))
+    const memberCookies = await signedIn(client, second)
+    const member = api(client, memberCookies)
+    const createdGroup = await actor('post', '/admin/groups', { name: 'Rives fonctionnelles' })
+    createdGroup.assertStatus(201)
+    const href = createdGroup.body().href
+    const add = await actor('post', href + '/people', { personId: second.id })
+    add.assertStatus(200)
+    const membership = href + '/people/' + second.id
+    const removed = await actor('delete', membership)
+    removed.assertStatus(200)
+    const missing = await actor('delete', membership)
+    missing.assertStatus(404)
+    const addedAgain = await actor('post', href + '/people', { personId: second.id })
+    addedAgain.assertStatus(200)
+    const deletedGroup = await actor('delete', href)
+    deletedGroup.assertStatus(200)
+    const goneGroup = await actor('get', href)
+    goneGroup.assertStatus(404)
+    const person = '/admin/people/' + second.id
+    const wrongName = await actor('delete', person, { name: second.name.toUpperCase() })
+    wrongName.assertStatus(409)
+    const stillSignedIn = await member('get', '/me')
+    stillSignedIn.assertStatus(200)
+    const deletedPerson = await actor('delete', person, { name: second.name })
+    deletedPerson.assertStatus(200)
+    const gonePerson = await actor('get', person)
+    gonePerson.assertStatus(404)
+    const expired = await member('get', '/me')
+    expired.assertHeader('location', '/login')
+    assert.isNull(await db.from('sessions').where('id', memberCookies['gifts-session']).first())
+    assert.isNull(await db.from('accounts').where('person_id', second.id).first())
+  })
+})

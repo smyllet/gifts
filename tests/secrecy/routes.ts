@@ -3,6 +3,54 @@ import type router from '@adonisjs/core/services/router'
 type Coverage = { scenario: string } | { exemption: string }
 
 export const routeCoverage: Record<string, Coverage> = {
+  'admin/people.index': {
+    scenario: 'SEC-9 protects the signed-in home for an Admin and another Account',
+  },
+  'admin/people.store': {
+    scenario: 'Administration actions return only their public result and reload protected pages',
+  },
+  'admin/people.show': {
+    scenario: 'SEC-9 protects the signed-in home for an Admin and another Account',
+  },
+  'admin/people.update': {
+    scenario: 'Administration actions return only their public result and reload protected pages',
+  },
+  'admin/people.destroy': {
+    scenario: 'Administration actions return only their public result and reload protected pages',
+  },
+  'admin/links.store': {
+    scenario: 'Administration actions return only their public result and reload protected pages',
+  },
+  'admin/links.destroy': {
+    scenario: 'Administration actions return only their public result and reload protected pages',
+  },
+  'admin/admins.update': {
+    scenario: 'Administration actions return only their public result and reload protected pages',
+  },
+  'admin/groups.index': {
+    scenario: 'SEC-9 protects the signed-in home for an Admin and another Account',
+  },
+  'admin/groups.store': {
+    scenario: 'Administration actions return only their public result and reload protected pages',
+  },
+  'admin/groups.show': {
+    scenario: 'SEC-9 protects the signed-in home for an Admin and another Account',
+  },
+  'admin/groups.update': {
+    scenario: 'Administration actions return only their public result and reload protected pages',
+  },
+  'admin/groups.destroy': {
+    scenario: 'Administration actions return only their public result and reload protected pages',
+  },
+  'admin/group_people.store': {
+    scenario: 'Administration actions return only their public result and reload protected pages',
+  },
+  'admin/group_people.destroy': {
+    scenario: 'Administration actions return only their public result and reload protected pages',
+  },
+  'me.update': {
+    scenario: 'Moi only exposes and changes the active Account’s devices and sessions',
+  },
   'me.show': { scenario: 'Moi only exposes and changes the active Account’s devices and sessions' },
   'me.devices.store': {
     scenario: 'Moi only exposes and changes the active Account’s devices and sessions',

@@ -39,6 +39,8 @@ On n'écrit pas ce que le framework fournit. Consulter ce tableau avant d'ajoute
 | Santé | `/health/live` | Répond 200, sans détail |
 | PWA | Service worker écrit à la main | [12](features/12-pwa.md) |
 
+Les actions qui revérifient la session en transaction prennent d’abord le verrou d’écriture SQLite. L’administration revalide ensuite le statut Admin avant de modifier des données.
+
 ## Organisation du code
 Structure standard d'Adonis, fichiers créés avec `node ace make:*`.
 
