@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { ChevronRight, Plus, UsersRound } from 'lucide-vue-next'
+import Card from '~/components/ui/card.vue'
 import { Link } from '@adonisjs/inertia/vue'
+import { router } from '@inertiajs/vue3'
 import AdminAction from '~/components/admin_action.vue'
 import AdminLayout from '~/layouts/admin_layout.vue'
 import type { AdminPage } from '~/types'
@@ -14,22 +17,34 @@ const props = defineProps<
 
 <template>
   <AdminLayout :page="props">
-    <AdminAction
-      :title="labels.create_group!"
-      :labels="labels"
-      method="POST"
-      :url="createUrl"
-      field="name"
-      :submit-label="labels.create"
-      primary
-    />
-    <p v-if="!groups.length">{{ labels.empty_groups }}</p>
-    <ul v-else class="device-list">
-      <li v-for="group in groups" :key="group.href" class="device-card">
-        <Link :href="group.href"
-          ><bdi>{{ group.name }}</bdi></Link
+    <template #actions>
+      <AdminAction
+        :title="labels.create_group!"
+        :labels="labels"
+        method="POST"
+        :url="createUrl"
+        field="name"
+        :submit-label="labels.create"
+        :icon="Plus"
+        :short-label="labels.create"
+        primary
+      />
+    </template>
+    <Card v-if="!groups.length" class="empty-card">{{ labels.empty_groups }}</Card>
+    <Card v-else as="ul" class="admin-list">
+      <li v-for="group in groups" :key="group.href" class="admin-row">
+        <Link
+          :href="group.href"
+          class="admin-row-link"
+          :on-success="() => router.remember(adminNavigation.groups.href, 'admin-index')"
         >
+          <UsersRound class="row-icon" aria-hidden="true" />
+          <span class="row-label">
+            <bdi>{{ group.name }}</bdi>
+          </span>
+          <ChevronRight class="row-arrow" aria-hidden="true" />
+        </Link>
       </li>
-    </ul>
+    </Card>
   </AdminLayout>
 </template>

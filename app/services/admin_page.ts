@@ -4,8 +4,23 @@ import { instanceBrand } from '#services/instance_brand'
 
 export const adminUrl = router.urlBuilder
 
-export function adminPage({ i18n }: HttpContext, title: string) {
+export function adminNavigation({ i18n }: HttpContext) {
+  return {
+    label: i18n.t('admin.title'),
+    subtitle: i18n.t('admin.subtitle'),
+    people: { href: adminUrl.urlFor('admin/people.index'), label: i18n.t('admin.people') },
+    groups: { href: adminUrl.urlFor('admin/groups.index'), label: i18n.t('admin.groups') },
+  }
+}
+
+export function adminPage(ctx: HttpContext, title: string) {
+  const { i18n } = ctx
   const labels = [
+    'actions',
+    'access',
+    'has_account',
+    'no_account',
+    'replace_link',
     'people',
     'groups',
     'name',
@@ -28,6 +43,8 @@ export function adminPage({ i18n }: HttpContext, title: string) {
     'empty_people',
     'empty_groups',
     'unmanaged',
+    'without_account',
+    'add',
     'invite',
     'recover',
     'recover_help',
@@ -56,9 +73,7 @@ export function adminPage({ i18n }: HttpContext, title: string) {
     meLabel: i18n.t('auth.me'),
     navigationLabel: i18n.t('auth.navigation'),
     skipLabel: i18n.t('auth.skip'),
-    adminLabel: i18n.t('admin.title'),
-    peopleUrl: adminUrl.urlFor('admin/people.index'),
-    groupsUrl: adminUrl.urlFor('admin/groups.index'),
+    adminNavigation: adminNavigation(ctx),
     labels: Object.fromEntries(labels.map((label) => [label, i18n.t(`admin.${label}`)])) as Record<
       string,
       string

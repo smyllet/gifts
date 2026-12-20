@@ -127,3 +127,12 @@ Les panneaux d’administration et de Moi réutilisent le sélecteur natif des G
 **Choix.** Deux choix indépendants, soit 144 combinaisons. L'application attribue, chacun modifie le sien, un Admin ceux de tous. Les doublons sont permis sans avertissement. Framboise devient Abricot, et Tilleul et Sauge s'écartent, car ils se confondaient.
 **Autres possibilités.** Interdire les doublons : écarté, le refus révélerait une Personne d'un autre Groupe.
 **Pour revenir en arrière.** Déduire la forme de la couleur et retirer la colonne `shape`.
+
+## L06a — Navigation et composants
+
+- Les liens d’administration proviennent d’une liste construite côté serveur pour les Admins. Moi donne accès aux onglets sur téléphone et la barre latérale affiche les mêmes destinations sur ordinateur. Le retour depuis une fiche ouverte dans sa liste utilise l’historique Inertia pour retrouver le défilement.
+- Le panneau shadcn-vue conserve un élément `dialog` natif. Il utilise sa modalité et son événement de fermeture pour effacer le lien d’appareil ou d’invitation, y compris si le navigateur ferme le panneau directement. La disposition est dans la feuille CSS de l’application.
+- Les annonces de réussite restent dans une région montée avant l’action et disparaissent après cinq secondes. Elles sont affichées dans la section concernée pour laisser les actions accessibles. Le composant Sonner du registre produit des attributs de style au rendu serveur. La région de statut utilise la feuille CSS de l’application.
+- Les fiches et Moi utilisent un fond neutre pour le nom. Le reste de la personnalisation attend L06b. Les sélecteurs existants sont conservés jusqu’à l’ajout multiple.
+
+- La liste Personnes reçoit ses appartenances aux Groupes et les états d’accès depuis des requêtes groupées, sur l’index réservé aux Admins. Le bandeau de la fiche porte les badges et l’avertissement du Manager unique s’affiche juste dessous. Lorsque le dernier choix disparaît, le titre de la section prend le focus et sa région d’annonce reste montée.

@@ -5,7 +5,7 @@ defineProps<PrimitiveProps>()
 </script>
 
 <template>
-  <Primitive :as="as ?? 'button'" :as-child="asChild" class="button">
+  <Primitive :as="as" :as-child="asChild" data-slot="card" class="ui-card">
     <slot />
   </Primitive>
 </template>

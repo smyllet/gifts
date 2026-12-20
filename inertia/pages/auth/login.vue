@@ -5,6 +5,9 @@ import PasskeyButton from '~/components/passkey_button.vue'
 
 defineProps<{
   title: string
+  heading: string
+  note: string
+  confirmation: string
   brand: string
   brandInitial: string
   optionsUrl: string
@@ -22,12 +25,18 @@ defineProps<{
   <Head :title="`${title} - ${brand}`" />
   <GuestLayout :brand="brand" :brand-initial="brandInitial">
     <template #brand
-      ><h1>{{ brand }}</h1></template
+      ><span>{{ brand }}</span></template
     >
+    <div class="invite-copy">
+      <h1 class="page-title">{{ heading }}</h1>
+      <p>{{ note }}</p>
+    </div>
     <p v-if="usePage().flash.error" role="alert">{{ usePage().flash.error }}</p>
     <PasskeyButton
       mode="login"
       v-bind="{ optionsUrl, submitUrl, label, busyLabel, failure, unsupported, copyLabel, copied }"
-    />
+    >
+      <p class="invite-footnote">{{ confirmation }}</p>
+    </PasskeyButton>
   </GuestLayout>
 </template>

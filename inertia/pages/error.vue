@@ -2,7 +2,7 @@
 import { Head } from '@inertiajs/vue3'
 import { ArrowLeft } from 'lucide-vue-next'
 import GuestLayout from '~/layouts/guest_layout.vue'
-import Button from '~/components/ui/button.vue'
+import { Button } from '~/components/ui/button'
 
 defineProps<{
   title: string

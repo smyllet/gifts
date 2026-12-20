@@ -13,8 +13,16 @@ declare module '@inertiajs/core' {
   }
 }
 
+export type AdminNavigation = {
+  label: string
+  subtitle: string
+  people: { href: string; label: string }
+  groups: { href: string; label: string }
+}
+
 export type AdminPage = {
   brand: string
+  brandInitial: string
   title: string
   homeUrl: string
   homeLabel: string
@@ -22,9 +30,7 @@ export type AdminPage = {
   meLabel: string
   navigationLabel: string
   skipLabel: string
-  adminLabel: string
-  peopleUrl: string
-  groupsUrl: string
+  adminNavigation: AdminNavigation
   labels: Record<string, string>
 }
 

@@ -19,17 +19,53 @@ function personNameKey(name: string) {
     .replace(/[\p{M}\p{White_Space}]/gu, '')
 }
 
+function personBadges(
+  hasAccount: boolean,
+  isAdmin: boolean,
+  hasManager: boolean,
+  pending: boolean
+) {
+  const badges: string[] = []
+  if (isAdmin) badges.push('admin_badge')
+  if (!hasAccount) {
+    if (pending) badges.push('pending_invitation')
+    if (!hasManager) badges.push('unmanaged')
+    else if (!pending) badges.push('without_account')
+  }
+  return badges
+}
+
 export default class PeopleController {
   async index(ctx: HttpContext) {
     const people = await db
-      .query<{ id: string; name: string; account_id: string | null; has_manager: number }>()
+      .query<{
+        id: string
+        name: string
+        account_id: string | null
+        is_admin: number | null
+        has_manager: number
+        pending_invitation: number
+      }>()
       .from('people')
       .leftJoin('accounts', 'accounts.person_id', 'people.id')
-      .select('people.id', 'people.name', 'accounts.id as account_id')
+      .select('people.id', 'people.name', 'accounts.id as account_id', 'accounts.is_admin')
       .select(
-        db.raw('exists (select 1 from managers where managed_person_id = people.id) as has_manager')
+        db.raw(
+          'exists (select 1 from managers where managed_person_id = people.id) as has_manager'
+        ),
+        db.raw(
+          'exists (select 1 from one_time_links where person_id = people.id and kind = ? and expires_at > ?) as pending_invitation',
+          ['invitation', Date.now()]
+        )
       )
       .orderBy(['people.name', 'people.id'])
+    const memberships = await db
+      .query<{ person_id: string; name: string }>()
+      .from('group_people')
+      .join('groups', 'groups.id', 'group_people.group_id')
+      .select('group_people.person_id', 'groups.name')
+      .orderBy('groups.name')
+    const groupsByPerson = Map.groupBy(memberships, (membership) => membership.person_id)
     const groups = await db
       .query<{ id: string; name: string }>()
       .from('groups')
@@ -38,10 +74,16 @@ export default class PeopleController {
     return ctx.inertia.render('admin/people/index', {
       ...adminPage(ctx, ctx.i18n.t('admin.people')),
       createUrl: adminUrl.urlFor('admin/people.store'),
-      people: people.map(({ id, name, account_id, has_manager }) => ({
-        name,
-        unmanaged: !account_id && !has_manager,
-        href: adminUrl.urlFor('admin/people.show', { id }),
+      people: people.map((person) => ({
+        name: person.name,
+        groups: groupsByPerson.get(person.id)?.map((group) => group.name) ?? [],
+        badges: personBadges(
+          Boolean(person.account_id),
+          Boolean(person.is_admin),
+          Boolean(person.has_manager),
+          Boolean(person.pending_invitation)
+        ),
+        href: adminUrl.urlFor('admin/people.show', { id: person.id }),
       })),
       groups,
     })
@@ -74,7 +116,12 @@ export default class PeopleController {
     const self = id === ctx.auth.user!.personId
     const managers = await managersFor(id)
     return ctx.inertia.render('admin/people/show', {
-      unmanaged: !person.account_id && managers.length === 0,
+      badges: personBadges(
+        Boolean(person.account_id),
+        Boolean(person.is_admin),
+        managers.length > 0,
+        Boolean(pending)
+      ),
       managerWarning:
         !person.account_id && managers.length === 1
           ? ctx.i18n.t('managers.warning', { name: person.name })

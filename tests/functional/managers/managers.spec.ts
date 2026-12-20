@@ -393,10 +393,10 @@ test.group('Managers', (group) => {
         .header('X-Inertia-Version', '1')
     const path = `/admin/people/${target.id}/managers`
     const initial = await pageProps(page())
-    assert.isTrue(initial.unmanaged)
+    assert.deepEqual(initial.badges, ['pending_invitation', 'unmanaged'])
     await expectStatus(admin('post', path, { personId: adminPerson.id }), 200)
     const single = await pageProps(page())
-    assert.isFalse(single.unmanaged)
+    assert.deepEqual(single.badges, ['pending_invitation'])
     assert.equal(
       single.managerWarning,
       "Tu gères Azélune sans personne d'autre. Si Azélune veut t'offrir quelque chose, personne ne pourra l'enregistrer. Demande à un admin d'ajouter quelqu'un."

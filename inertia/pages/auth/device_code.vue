@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Input from '~/components/ui/input.vue'
+import { Button } from '~/components/ui/button'
 import { Head } from '@inertiajs/vue3'
 import GuestLayout from '~/layouts/guest_layout.vue'
 
@@ -22,7 +24,7 @@ defineProps<{
     <p>{{ instructions }}</p>
     <form class="device-fields" method="get" :action="action">
       <label for="device-code">{{ codeLabel }}</label>
-      <input
+      <Input
         id="device-code"
         name="code"
         type="text"
@@ -32,7 +34,7 @@ defineProps<{
         spellcheck="false"
         maxlength="80"
       />
-      <button class="button" type="submit">{{ submitLabel }}</button>
+      <Button type="submit">{{ submitLabel }}</Button>
     </form>
   </GuestLayout>
 </template>

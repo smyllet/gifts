@@ -42,6 +42,11 @@ async function enroll(assert: Assert, browserContext: BrowserContext, name: stri
   return page
 }
 
+async function goToAccount(page: Page) {
+  await page.getByRole('link', { name: 'Moi', exact: true }).click()
+  await page.getByRole('heading', { name: 'Moi', exact: true }).waitFor()
+}
+
 test('AUTH-1 enrolls a discoverable passkey for the named Person and signs in', async ({
   assert,
   browserContext,
@@ -57,6 +62,7 @@ test('AUTH-2 signs in again with a passkey after logout without asking for an id
   browserContext,
 }) => {
   const page = await enroll(assert, browserContext, 'Aubépeline')
+  await goToAccount(page)
   await page.getByRole('button', { name: 'Se déconnecter' }).click()
   await page.getByRole('button', { name: 'Se connecter' }).waitFor()
   assert.equal(await page.getByRole('textbox').count(), 0)
@@ -95,6 +101,7 @@ test('AUTH-9 adds a passkey on a second browser and keeps the first working', as
     await second.getByRole('button', { name: 'Ajouter cet appareil' }).click()
     await second.getByRole('heading', { name: `Bonjour ${name}` }).waitFor()
     for (const page of [second, original]) {
+      if (page === second) await goToAccount(page)
       await page.getByRole('button', { name: 'Se déconnecter' }).click()
       await page.getByRole('button', { name: 'Se connecter' }).click()
       await page.getByRole('heading', { name: `Bonjour ${name}` }).waitFor()
@@ -130,7 +137,10 @@ for (const viewport of [
     const trigger = page.getByRole('button', { name: 'Ajouter un appareil' })
     await page.keyboard.press('Tab')
     await page.assertVisible(page.locator('.skip-link:focus'))
-    await page.keyboard.press('Tab')
+    for (let tab = 0; tab < 4; tab++) {
+      await page.keyboard.press('Tab')
+      if (await trigger.evaluate((element) => element.matches(':focus'))) break
+    }
     await page.assertVisible(trigger.and(page.locator(':focus:focus-visible')))
     assert.isAtLeast((await trigger.boundingBox())!.height, 48)
     await page.keyboard.press('Enter')
@@ -153,6 +163,7 @@ test('AUTH-16 keeps the signed-in page out of Back navigation after logout', asy
 }) => {
   const page = await enroll(assert, browserContext, 'Rosélune')
   await page.goto(`${production.httpsUrl}/?next=1`)
+  await goToAccount(page)
   await page.getByRole('button', { name: 'Se déconnecter' }).click()
   await page.getByRole('button', { name: 'Se connecter' }).waitFor()
   await page.goBack()
@@ -263,7 +274,7 @@ for (const viewport of [
     await page.waitForURL(`${production.httpsUrl}/`)
     await page.getByRole('heading', { name: `Bonjour ${name}` }).waitFor()
     assert.equal(await page.title(), 'Accueil - Gifts')
-    const brand = await page.locator('.brand-mark').evaluate((element) => {
+    const brand = await page.locator('.brand-mark:visible').evaluate((element) => {
       const style = getComputedStyle(element)
       return [style.fontFamily, style.fontWeight, style.fontSize]
     })
@@ -292,6 +303,7 @@ test('AUTH-16 clears another tab’s history when it reaches the login page')
     await other.goto(`${production.httpsUrl}/`)
     await other.getByRole('heading', { name: `Bonjour ${name}` }).waitFor()
     if (ending === 'logout') {
+      await goToAccount(page)
       await page.getByRole('button', { name: 'Se déconnecter' }).click()
       await page.waitForURL('**/login')
     } else {
@@ -386,6 +398,7 @@ test('An expired CSRF cookie produces a visible message and allows a second logo
   const cookies = await browserContext.cookies()
   const xsrf = cookies.find(({ name }) => name === 'XSRF-TOKEN')
   assert.closeTo(xsrf!.expires - Date.now() / 1000, 180 * 24 * 60 * 60, 10)
+  await goToAccount(page)
   await browserContext.clearCookies({ name: 'XSRF-TOKEN' })
   await page.getByRole('button', { name: 'Se déconnecter' }).click()
   const alert = page.getByRole('alert')
@@ -492,6 +505,25 @@ test('A device link explains when this authenticator is already registered', asy
   await page.assertVisible(alert.and(page.locator(':focus')))
 })
 
+function tabletMenu(page: Page) {
+  return page.getByRole('button', { name: 'Actions pour Tablette de démo' })
+}
+
+async function chooseTabletAction(page: Page, name: string, keyboard = false) {
+  const trigger = tabletMenu(page)
+  if (keyboard) await trigger.press('Enter')
+  else await trigger.click()
+  const item = page.getByRole('menuitem', { name })
+  if (keyboard) {
+    const focused = page.locator(':focus')
+    await page.getByRole('menuitem', { name: 'Renommer Tablette de démo' }).and(focused).waitFor()
+    if (name.startsWith('Retirer')) await page.keyboard.press('ArrowDown')
+    await item.and(focused).waitFor()
+    await page.keyboard.press('Enter')
+  } else await item.click()
+  return trigger
+}
+
 test('Moi dialogs focus the active control and restore the trigger', async ({
   assert,
   browserContext,
@@ -506,9 +538,10 @@ test('Moi dialogs focus the active control and restore the trigger', async ({
     ['Déconnecter mes autres appareils', 'cancel'],
     ['Retirer Tablette de démo', 'cancel'],
   ]) {
-    const trigger = page.getByRole('button', { name: label })
-    await trigger.focus()
-    await page.keyboard.press('Enter')
+    const trigger = label.startsWith('Déconnecter')
+      ? page.getByRole('button', { name: label })
+      : await chooseTabletAction(page, label, true)
+    if (label.startsWith('Déconnecter')) await trigger.press('Enter')
     await modal.waitFor()
     const active =
       target === 'textbox'
@@ -520,9 +553,8 @@ test('Moi dialogs focus the active control and restore the trigger', async ({
     await page.assertVisible(trigger.and(focused))
   }
 
-  const trigger = page.getByRole('button', { name: 'Retirer Tablette de démo' })
+  const trigger = await chooseTabletAction(page, 'Retirer Tablette de démo', true)
   const nextControl = page.getByRole('button', { name: 'Se déconnecter', exact: true })
-  await trigger.press('Enter')
   await modal.getByRole('button', { name: 'Annuler' }).waitFor()
   await trigger.evaluate(
     (element, nextButton) => {
@@ -545,7 +577,7 @@ test('Moi dialogs focus the active control and restore the trigger', async ({
 })
 
 // Release real responses at a known point in the interaction.
-async function holdMoiRequest(page: Page, url: string, method: string, fail = false) {
+async function holdRequest(page: Page, url: string, method: string, fail = false) {
   const started = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
   await page.route(url, async (route) => {
@@ -597,7 +629,7 @@ test('Moi dialogs clear the device link on native close', async ({ assert, brows
     element.close()
   })
   await dialog.and(page.locator('[data-closed]')).waitFor({ state: 'attached' })
-  assert.equal(await dialog.locator('code, svg, a').count(), 0)
+  assert.equal(await dialog.locator('form').locator('code, svg, a').count(), 0)
   await page.assertVisible(add.and(page.locator(':focus')))
 })
 
@@ -608,7 +640,7 @@ test('Moi dialogs discard a device link received after forced closure', async ({
   const page = await enrollForDeviceTest(assert, browserContext, 'Brumérose')
   await page.goto(`${production.httpsUrl}/me`)
   await observeDialogResponse(page)
-  const pending = await holdMoiRequest(page, '**/me/devices', 'POST')
+  const pending = await holdRequest(page, '**/me/devices', 'POST')
   const add = page.getByRole('button', { name: 'Ajouter un appareil' })
   try {
     await add.click()
@@ -618,7 +650,7 @@ test('Moi dialogs discard a device link received after forced closure', async ({
     pending.release()
   }
   await page.locator('body[data-dialog-response]').waitFor({ state: 'attached' })
-  assert.equal(await page.locator('dialog code, dialog svg, dialog a').count(), 0)
+  assert.equal(await page.locator('#device-dialog form').locator('code, svg, a').count(), 0)
   await page.assertVisible(add.and(page.locator(':focus')))
 })
 
@@ -635,12 +667,12 @@ test('Moi dialogs isolate late removal results from later interactions')
     addSecondDevice(name)
     await page.goto(`${production.httpsUrl}/me`)
     await observeDialogResponse(page)
-    const pending = await holdMoiRequest(page, '**/me/devices/*', 'DELETE', fail)
+    const pending = await holdRequest(page, '**/me/devices/*', 'DELETE', fail)
     const modal = page.getByRole('dialog')
     const logout = page.getByRole('button', { name: 'Se déconnecter', exact: true })
     const disconnect = page.getByRole('button', { name: 'Déconnecter mes autres appareils' })
     try {
-      await page.getByRole('button', { name: 'Retirer Tablette de démo' }).click()
+      await chooseTabletAction(page, 'Retirer Tablette de démo')
       await modal.getByRole('button', { name: 'Retirer' }).click()
       await pending.started
       await forceBusyDialogClosed(page)
@@ -690,12 +722,12 @@ test('Moi dialogs restore lost focus after removal and preserve focus moved duri
         { once: true }
       )
     })
-    const pending = await holdMoiRequest(page, '**/me', 'GET')
-    const trigger = page.getByRole('button', { name: 'Retirer Tablette de démo' })
+    const pending = await holdRequest(page, '**/me', 'GET')
+    const trigger = tabletMenu(page)
     const modal = page.getByRole('dialog')
     const next = page.getByRole('button', { name: 'Déconnecter mes autres appareils' })
     try {
-      await trigger.click()
+      await chooseTabletAction(page, 'Retirer Tablette de démo')
       await modal.getByRole('button', { name: 'Retirer' }).click()
       await pending.started
       await page.assertVisible(trigger.and(page.locator(':focus')))
@@ -705,7 +737,7 @@ test('Moi dialogs restore lost focus after removal and preserve focus moved duri
     }
     await page.locator('body[data-reload-finished]').waitFor({ state: 'attached' })
     await trigger.waitFor({ state: 'detached' })
-    const target = moveFocus ? next : page.getByRole('button', { name: 'Ajouter un appareil' })
+    const target = moveFocus ? next : page.getByRole('heading', { name: 'Mes appareils' })
     await page.assertVisible(target.and(page.locator(':focus')))
     assert.equal(await modal.count(), 0)
   })
@@ -718,11 +750,11 @@ test('Moi dialogs announce an error in the original alert region', async ({
   const page = await enrollForDeviceTest(assert, browserContext, name)
   addSecondDevice(name)
   await page.goto(`${production.httpsUrl}/me`)
-  const pending = await holdMoiRequest(page, '**/me/devices/*', 'PUT', true)
+  const pending = await holdRequest(page, '**/me/devices/*', 'PUT', true)
   const dialog = page.locator('#device-dialog')
   const alert = dialog.locator('[role=alert]')
   const initial = await alert.elementHandles()
-  await page.getByRole('button', { name: 'Renommer Tablette de démo' }).click()
+  await chooseTabletAction(page, 'Renommer Tablette de démo')
   const input = dialog.getByRole('textbox')
   try {
     await input.fill('Tablette renommée')
@@ -750,7 +782,7 @@ test('Moi identifies the selected device in the removal confirmation', async ({
   const page = await enrollForDeviceTest(assert, browserContext, name)
   addSecondDevice(name)
   await page.goto(`${production.httpsUrl}/me`)
-  await page.getByRole('button', { name: 'Retirer Tablette de démo' }).click()
+  await chooseTabletAction(page, 'Retirer Tablette de démo')
   assert.include(await page.getByRole('dialog').innerText(), 'Tablette de démo')
 })
 
@@ -787,7 +819,7 @@ test('Moi emphasizes headings over date labels', async ({ assert, browserContext
   assert.isAbove(await weight('.device-card h3'), dateWeight)
   await page.getByRole('button', { name: 'Ajouter un appareil' }).click()
   await page.getByRole('img', { name: 'QR code du lien d’appareil' }).waitFor()
-  assert.isAbove(await weight('#device-dialog-title'), dateWeight)
+  assert.isAbove(await weight('[data-slot="dialog-title"]'), dateWeight)
 })
 
 test('Moi aligns account actions and separates device codes from their labels', async ({
@@ -800,7 +832,10 @@ test('Moi aligns account actions and separates device codes from their labels', 
     .getByRole('button', { name: 'Déconnecter mes autres appareils' })
     .boundingBox()
   const logout = await page.getByRole('button', { name: 'Se déconnecter' }).boundingBox()
-  assert.closeTo(disconnect!.width, logout!.width, 1)
+  const devices = await page.locator('.device-list').boundingBox()
+  assert.closeTo(disconnect!.width, devices!.width - 2, 1)
+  assert.isBelow(logout!.width, disconnect!.width)
+  assert.closeTo(logout!.x, devices!.x, 1)
   await page.getByRole('button', { name: 'Ajouter un appareil' }).click()
   await page.getByRole('img', { name: 'QR code du lien d’appareil' }).waitFor()
   assert.match(
@@ -830,14 +865,22 @@ test('ADM-14 creates a Group and a Person and opens the displayed Invitation', a
   browserContext,
 }) => {
   const page = await enroll(assert, browserContext, 'Florétoile')
+  page.setDefaultTimeout(5000)
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${production.httpsUrl}/me`)
-  await page.getByRole('link', { name: 'Administration' }).click()
+  await page
+    .getByRole('link', { name: 'Administration Personnes, Groupes et invitations', exact: true })
+    .click()
   await page.getByRole('link', { name: 'Groupes' }).click()
   await page.getByRole('button', { name: 'Créer un Groupe' }).click()
   await page.getByRole('dialog').getByLabel('Nom').fill('Rives bleues')
   await page.getByRole('dialog').getByRole('button', { name: 'Créer' }).click()
   await page.getByRole('heading', { name: 'Rives bleues' }).waitFor()
-  await page.getByRole('link', { name: 'Personnes' }).click()
+  await page.getByRole('banner').getByRole('link', { name: 'Groupes' }).click()
+  await page
+    .getByRole('navigation', { name: 'Administration' })
+    .getByRole('link', { name: 'Personnes' })
+    .click()
   await page.getByRole('button', { name: 'Créer une Personne' }).click()
   await page.getByRole('dialog').getByLabel('Nom').fill('Lunéclat')
   await page.getByRole('dialog').getByLabel('Rives bleues').check()
@@ -848,7 +891,7 @@ test('ADM-14 creates a Group and a Person and opens the displayed Invitation', a
   await link.waitFor()
   const address = await link.inputValue()
   await page.reload()
-  await page.getByText('Invitation en attente').waitFor()
+  await page.getByRole('region', { name: 'Accès' }).getByText('Invitation en attente').waitFor()
   assert.equal(await link.count(), 0)
   await page.goBack()
   await page.getByRole('heading', { name: 'Personnes' }).waitFor()
@@ -901,12 +944,12 @@ test('R12 and R14 preserve focus when a removal erases or disables the focused c
     const page = await enrollForDeviceTest(assert, browserContext, `Ondéflore ${mode}`)
     addSecondDevice(`Ondéflore ${mode}`)
     await page.goto(`${production.httpsUrl}/me`)
-    const trigger = page.getByRole('button', { name: 'Retirer Tablette de démo' })
+    const trigger = tabletMenu(page)
     const pending =
       mode === 'forced close'
-        ? await holdMoiRequest(page, '**/me/devices/*', 'DELETE')
-        : await holdMoiRequest(page, '**/me', 'GET')
-    await trigger.click()
+        ? await holdRequest(page, '**/me/devices/*', 'DELETE')
+        : await holdRequest(page, '**/me', 'GET')
+    await chooseTabletAction(page, 'Retirer Tablette de démo')
     await page.getByRole('dialog').getByRole('button', { name: 'Retirer', exact: true }).click()
     try {
       await pending.started
@@ -914,9 +957,12 @@ test('R12 and R14 preserve focus when a removal erases or disables the focused c
         await forceBusyDialogClosed(page)
         await page.assertVisible(trigger.and(page.locator(':focus')))
       } else {
-        const other = page
-          .getByRole('button', { name: /^Retirer / })
+        await page
+          .locator('.device-card')
           .filter({ hasNotText: 'Tablette de démo' })
+          .getByRole('button', { name: /^Actions pour / })
+          .click()
+        const other = page.getByRole('menuitem', { name: /^Retirer / })
         await other.focus()
         await page.assertVisible(other.and(page.locator(':focus')))
       }
@@ -925,7 +971,7 @@ test('R12 and R14 preserve focus when a removal erases or disables the focused c
     }
     await trigger.waitFor({ state: 'detached' })
     await page.assertVisible(
-      page.getByRole('button', { name: 'Ajouter un appareil' }).and(page.locator(':focus'))
+      page.getByRole('heading', { name: 'Mes appareils' }).and(page.locator(':focus'))
     )
   })
 
@@ -941,14 +987,15 @@ test('R13 restores focus inside the dialog after its focused submit fails')
     addSecondDevice(name)
     await page.goto(`${production.httpsUrl}/me`)
     const pending = label.startsWith('Déconnecter')
-      ? await holdMoiRequest(page, '**/me/sessions', 'DELETE', true)
-      : await holdMoiRequest(
+      ? await holdRequest(page, '**/me/sessions', 'DELETE', true)
+      : await holdRequest(
           page,
           '**/me/devices/*',
           label.startsWith('Retirer') ? 'DELETE' : 'PUT',
           true
         )
-    await page.getByRole('button', { name: label }).click()
+    if (label.startsWith('Déconnecter')) await page.getByRole('button', { name: label }).click()
+    else await chooseTabletAction(page, label)
     const dialog = page.getByRole('dialog')
     try {
       await dialog.locator('button[type=submit]').press('Enter')
@@ -981,15 +1028,26 @@ for (const viewport of [
     const trigger = page.getByRole('button', { name: 'Créer un Groupe' })
     await page.keyboard.press('Tab')
     await page.assertVisible(page.locator('.skip-link:focus-visible'))
-    await page.keyboard.press('Tab')
-    await page.assertVisible(
-      page.getByRole('link', { name: 'Personnes' }).and(page.locator(':focus-visible'))
-    )
-    await page.keyboard.press('Tab')
-    await page.assertVisible(
-      page.getByRole('link', { name: 'Groupes' }).and(page.locator(':focus-visible'))
-    )
-    await page.keyboard.press('Tab')
+    const administration = page.getByRole('navigation', { name: 'Administration' })
+    const links = [
+      administration.getByRole('link', { name: 'Personnes' }),
+      administration.getByRole('link', { name: 'Groupes' }),
+    ]
+    const seen = new Set<string>()
+    for (let tab = 0; tab < 8; tab++) {
+      await page.keyboard.press('Tab')
+      for (const link of links) {
+        if (await link.evaluate((element) => element.matches(':focus-visible'))) {
+          seen.add((await link.textContent())!.trim())
+        }
+      }
+      if (seen.size === links.length) break
+    }
+    assert.deepEqual([...seen], ['Personnes', 'Groupes'])
+    for (let tab = 0; tab < 8; tab++) {
+      await page.keyboard.press('Tab')
+      if (await trigger.evaluate((element) => element.matches(':focus-visible'))) break
+    }
     await page.assertVisible(trigger.and(page.locator(':focus-visible')))
     assert.isAtLeast((await trigger.boundingBox())!.height, 48)
     await page.keyboard.press('Enter')
@@ -1063,7 +1121,7 @@ for (const fontSize of ['100%', '200%']) {
     await select.selectOption({ label: longName })
     assert.isTrue(
       await select.evaluate((element) => {
-        const panel = element.closest('dialog')!
+        const panel = element.closest('[role=dialog]')!
         const box = element.getBoundingClientRect()
         return (
           panel.scrollWidth <= panel.clientWidth &&
@@ -1083,9 +1141,18 @@ test('V24 centers the Administration link like the other Moi actions', async ({
 }) => {
   const page = await enroll(assert, browserContext, 'Ondélive')
   await page.goto(`${production.httpsUrl}/me`)
-  const link = page.getByRole('link', { name: 'Administration' })
+  const link = page.getByRole('link', {
+    name: 'Administration Personnes, Groupes et invitations',
+    exact: true,
+  })
   await link.waitFor()
-  assert.equal(await link.evaluate((element) => getComputedStyle(element).textAlign), 'center')
+  // The current design aligns the subtitle with the label at the start.
+  const description = link.getByText('Personnes, Groupes et invitations')
+  await description.waitFor()
+  assert.equal(
+    await description.evaluate((element) => getComputedStyle(element).textAlign),
+    'start'
+  )
 })
 
 test('V25 styles administration links and marks the current index page', async ({
@@ -1097,20 +1164,25 @@ test('V25 styles administration links and marks the current index page', async (
   const nav = page.getByRole('navigation', { name: 'Administration' })
   const people = nav.getByRole('link', { name: 'Personnes', exact: true })
   const groups = nav.getByRole('link', { name: 'Groupes', exact: true })
-  const person = page.getByRole('link', { name: 'Nivétoile', exact: true })
+  const person = page.getByRole('link', { name: 'Nivétoile Admin', exact: true })
   await person.waitFor()
   const current = page.locator('[aria-current="page"]')
   await page.assertVisible(people.and(current))
   assert.isNull(await groups.getAttribute('aria-current'))
   for (const link of [people, groups, person]) {
-    assert.include(
-      await link.evaluate((element) => getComputedStyle(element).textDecorationLine),
-      'underline'
-    )
+    const style = await link.evaluate((element) => {
+      const computed = getComputedStyle(element)
+      return [computed.textDecorationLine, Number(computed.fontWeight)]
+    })
+    assert.equal(style[0], 'none')
+    assert.isAtLeast(style[1] as number, 700)
   }
   await person.click()
   await page.waitForURL('**/admin/people/*')
   await page.getByRole('heading', { name: 'Nivétoile', exact: true }).waitFor()
+  await page.assertElementsCount(page.locator('.admin-links'), 0)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await people.waitFor()
   assert.isNull(await people.getAttribute('aria-current'))
   await groups.click()
   await page.waitForURL('**/admin/groups')
@@ -1150,7 +1222,10 @@ test('R20 and V26 name the Person in the Group removal buttons and confirmation'
     dialog.getByRole('button', { name: 'Annuler' }).and(page.locator(':focus'))
   )
   await dialog.getByText(`${label} ?`, { exact: true }).waitFor()
-  assert.equal(await dialog.getByRole('button', { name: label, exact: true }).count(), 1)
+  const submit = dialog.getByRole('button', { name: label, exact: true })
+  assert.equal(await submit.count(), 1)
+  const submitText = await submit.innerText()
+  assert.equal(submitText.trim(), 'Retirer')
 })
 
 async function mountedManagerStatus(page: Page, headingId: string) {
@@ -1315,7 +1390,7 @@ test('The Person administration page keeps Manager announcements after its actio
     fixture.close()
   }
   await page.goto(`${production.httpsUrl}/admin/people`)
-  await page.getByRole('link', { name: target, exact: true }).click()
+  await page.getByRole('link', { name: `${target} Invitation en attente`, exact: true }).click()
   await page.getByRole('heading', { name: target, exact: true }).waitFor()
   const expectStatus = await mountedManagerStatus(page, 'admin-managers')
   const add = page.getByRole('button', { name: 'Ajouter un Manager' })
@@ -1334,4 +1409,516 @@ test('The Person administration page keeps Manager announcements after its actio
   await page.assertVisible(heading)
   await page.assertVisible(add)
   await expectStatus('Rôle de Manager retiré.')
+})
+
+test('UI-1 places navigation at the bottom or side and withholds Admin links from Members', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enrollForDeviceTest(assert, browserContext, 'Navétoile')
+  page.setDefaultTimeout(5000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const current = page
+    .getByRole('link', { name: 'Accueil' })
+    .and(page.locator('[aria-current=page]'))
+  await current.waitFor()
+  assert.isAbove((await current.boundingBox())!.y, 730)
+  await page.getByRole('link', { name: 'Moi' }).click()
+  await page
+    .getByRole('link', { name: 'Administration Personnes, Groupes et invitations', exact: true })
+    .click()
+  await page.getByRole('link', { name: 'Groupes' }).click()
+  await page
+    .getByRole('navigation', { name: 'Administration' })
+    .getByRole('link', { name: 'Personnes' })
+    .click()
+  await page.waitForURL('**/admin/people')
+  await page.setViewportSize({ width: 800, height: 800 })
+  await page.getByRole('link', { name: 'Accueil' }).click()
+  await page.waitForURL(`${production.httpsUrl}/`)
+  await current.waitFor()
+  const groups = page
+    .getByRole('navigation', { name: 'Administration' })
+    .getByRole('link', { name: 'Groupes' })
+  await groups.waitFor({ timeout: 5000 })
+  assert.isBelow((await groups.boundingBox())!.x, 264)
+  await groups.click()
+  await page.waitForURL('**/admin/groups')
+  await page
+    .getByRole('navigation', { name: 'Administration' })
+    .getByRole('link', { name: 'Personnes' })
+    .click()
+  const fixtures = new DatabaseSync(production.databasePath)
+  try {
+    const insert = fixtures.prepare('INSERT INTO groups (id, name, name_key) VALUES (?, ?, ?)')
+    for (let row = 10; row < 40; row++) {
+      insert.run(`interface-row-${row}`, `Zéphyr ${row}`, `zéphyr ${row}`)
+    }
+  } finally {
+    fixtures.close()
+  }
+  await page.goto(`${production.httpsUrl}/admin/groups`)
+  const last = page.getByRole('link', { name: 'Zéphyr 39', exact: true })
+  await last.scrollIntoViewIfNeeded()
+  const position = await page.evaluate(() => window.scrollY)
+  assert.isAbove(position, 0)
+  await page.waitForFunction(
+    (previous) => window.history.state?.documentScrollPosition?.top === previous,
+    position
+  )
+  await last.click()
+  await page.getByRole('heading', { name: 'Zéphyr 39', exact: true }).waitFor()
+  await page.getByRole('banner').getByRole('link', { name: 'Groupes', exact: true }).click()
+  await last.waitFor()
+  await page.waitForFunction((previous) => window.scrollY === previous, position)
+  const db = new DatabaseSync(production.databasePath)
+  try {
+    db.prepare(
+      'UPDATE accounts SET is_admin = 0 WHERE person_id = (SELECT id FROM people WHERE name = ?)'
+    ).run('Navétoile')
+  } finally {
+    db.close()
+  }
+  for (const path of ['/', '/me']) {
+    const response = await page.goto(production.httpsUrl + path)
+    assert.notInclude(await response!.text(), '/admin/')
+    assert.equal(await page.locator('a[href^="/admin/"]').count(), 0)
+  }
+})
+
+async function interfaceScreens(assert: Assert, context: BrowserContext, name: string) {
+  const page = await enrollForDeviceTest(assert, context, name)
+  const db = new DatabaseSync(production.databasePath)
+  const groupName = 'Rivébrumes'.repeat(6)
+  const groupId = `interface-${name}`
+  let personId: string
+  try {
+    personId = db
+      .prepare(
+        'SELECT people.id FROM people JOIN accounts ON accounts.person_id = people.id WHERE people.name = ?'
+      )
+      .get(name)!.id as string
+    db.prepare('INSERT INTO groups (id, name, name_key) VALUES (?, ?, ?)').run(
+      groupId,
+      groupName,
+      groupId
+    )
+    db.prepare('INSERT INTO group_people (group_id, person_id) VALUES (?, ?)').run(
+      groupId,
+      personId
+    )
+  } finally {
+    db.close()
+  }
+  await page.goto(`${production.httpsUrl}/me`)
+  await page.getByRole('button', { name: 'Ajouter un appareil' }).click()
+  const code = await page.locator('#device-dialog code').innerText()
+  await page.keyboard.press('Escape')
+
+  const invitation = await production.command('admin:invite', 'Pervençambre'.repeat(5))
+  const recovery = await production.command('admin:recover', `--person=${personId}`)
+  const guest = await context.browser()!.newContext({ ignoreHTTPSErrors: true })
+  const guestPage = await preparePasskey(guest)
+  const screens = [
+    { page, label: 'accueil', url: '/' },
+    { page, label: 'moi', url: '/me' },
+    { page, label: 'personnes', url: '/admin/people' },
+    { page, label: 'personne', url: `/admin/people/${personId}` },
+    { page, label: 'groupes', url: '/admin/groups' },
+    { page, label: 'groupe', url: `/admin/groups/${groupId}` },
+    { page: guestPage, label: 'connexion', url: '/login' },
+    {
+      page: guestPage,
+      label: 'invitation',
+      url: new URL(invitation.stdout.trim().split('\n').at(-1)!).pathname,
+    },
+    {
+      page: guestPage,
+      label: 'recuperation',
+      url: new URL(recovery.stdout.trim().split('\n').at(-1)!).pathname,
+    },
+    { page: guestPage, label: 'code', url: '/device' },
+    { page: guestPage, label: 'appareil', url: `/device/${code}` },
+    { page: guestPage, label: 'erreur', url: '/page-inconnue' },
+    { page: guestPage, label: 'lien-invalide', url: '/invitation/inconnue' },
+  ]
+  return { screens, guest, page }
+}
+
+async function assertScreenFits(assert: Assert, page: Page, label: string) {
+  assert.isTrue(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    label
+  )
+  for (const button of await page.getByRole('button').all()) {
+    assert.isTrue(
+      await button.evaluate((element) => {
+        const box = element.getBoundingClientRect()
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        return (
+          element.scrollWidth <= element.clientWidth &&
+          [...range.getClientRects()].every((part) => part.width <= box.width + 1)
+        )
+      }),
+      label
+    )
+  }
+}
+
+test('UI-2 wraps unbroken names and keeps action labels inside the viewport', async ({
+  assert,
+  browserContext,
+}) => {
+  const { screens, guest, page } = await interfaceScreens(
+    assert,
+    browserContext,
+    'Florétoile'.repeat(6)
+  )
+  const viewports = [
+    { width: 360, height: 640 },
+    { width: 390, height: 844 },
+    { width: 800, height: 800 },
+    { width: 1280, height: 800 },
+    { width: 360, height: 640, zoom: true },
+  ]
+  const errors: string[] = []
+  for (const tab of [page, ...guest.pages()]) {
+    tab.on('pageerror', (error) => errors.push(error.message))
+    tab.on('console', (entry) => {
+      if (entry.type() === 'error' && !entry.text().includes('404')) errors.push(entry.text())
+    })
+  }
+  await mkdir('tmp/l06a-visual', { recursive: true })
+  try {
+    for (const { width, height, zoom } of viewports) {
+      for (const { page: tab, label, url } of screens) {
+        await tab.setViewportSize({ width, height })
+        const response = await tab.goto(production.httpsUrl + url)
+        const policy = response?.headers()['content-security-policy']
+        assert.include(policy, "style-src 'self';")
+        assert.notMatch(await response!.text(), /<style[\s>]|<[^>]+\sstyle=/i, label)
+        await tab.getByRole('heading', { level: 1 }).first().waitFor()
+        if (zoom) await tab.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+        await assertScreenFits(assert, tab, label)
+        if (label === 'personne' || label === 'groupe') {
+          assert.equal(await tab.locator('.admin-links').count(), 0)
+        }
+        if (label === 'personnes' || label === 'personne') {
+          const arrows = tab.locator('.admin-row-link .row-arrow')
+          await arrows.first().waitFor()
+          for (const arrow of await arrows.all())
+            assert.closeTo((await arrow.boundingBox())!.width, 22, 1)
+        }
+        if (label === 'groupe') {
+          const banner = tab.getByRole('banner')
+          const menu = banner.getByRole('button', { name: 'Autres actions' })
+          await menu.waitFor()
+          const header = (await banner.boundingBox())!
+          const trigger = (await menu.boundingBox())!
+          assert.closeTo(
+            trigger.x + trigger.width,
+            header.x + header.width - (width < 768 ? (zoom ? 28 : 14) : 0),
+            1
+          )
+          assert.equal(
+            await tab.locator('.admin-list').evaluate((list) => getComputedStyle(list).overflow),
+            'hidden'
+          )
+        }
+        if (width === 390 || width === 1280) {
+          await tab.screenshot({ path: `tmp/l06a-visual/${width}-${label}.png` })
+        }
+      }
+      await page.goto(`${production.httpsUrl}/admin/people`)
+      await page.getByRole('button', { name: 'Créer une Personne' }).click()
+      if (zoom) await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+      const panel = page.getByRole('dialog')
+      await panel.getByLabel('Nom').fill('Florétoile'.repeat(6))
+      if (width < 768) {
+        const box = (await panel.boundingBox())!
+        assert.closeTo(box.x, 0, 1)
+        assert.closeTo(box.width, width, 1)
+        assert.isAtLeast(
+          await panel.evaluate((element) =>
+            Number.parseFloat(getComputedStyle(element).paddingBottom)
+          ),
+          18
+        )
+      }
+      assert.isTrue(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth))
+      await assertScreenFits(assert, page, 'create-person')
+      if (width === 390 || width === 1280) {
+        await page.screenshot({ path: `tmp/l06a-visual/${width}-panneau.png` })
+      }
+      await page.keyboard.press('Escape')
+      await panel.waitFor({ state: 'hidden' })
+    }
+  } finally {
+    await guest.close()
+  }
+  assert.deepEqual(errors, [])
+})
+
+test('UI-3 gives actions a 48px target and visible pointer states', async ({
+  assert,
+  browserContext,
+}) => {
+  const { screens, guest } = await interfaceScreens(assert, browserContext, 'Gestélune')
+  try {
+    for (const { page, label, url } of screens) {
+      page.setDefaultTimeout(5000)
+      await page.goto(production.httpsUrl + url)
+      await page.getByRole('heading', { level: 1 }).first().waitFor()
+      const actions = page.locator(':is(button:enabled, a[href]):visible:not(.skip-link)')
+      for (const action of await actions.all()) {
+        const box = (await action.boundingBox())!
+        assert.isAtLeast(box.width, 48, label)
+        assert.isAtLeast(box.height, 48, label)
+        assert.equal(await action.evaluate((el) => getComputedStyle(el).cursor), 'pointer', label)
+        if ((await action.evaluate((el) => el.tagName)) === 'BUTTON') {
+          assert.equal(await action.evaluate((el) => getComputedStyle(el).userSelect), 'none')
+          await page.mouse.move(0, 0)
+          const resting = await action.evaluate((el) => getComputedStyle(el).backgroundColor)
+          await action.hover()
+          await page.waitForFunction(
+            ({ element, background }) => getComputedStyle(element).backgroundColor !== background,
+            { element: (await action.elementHandle())!, background: resting }
+          )
+        }
+      }
+    }
+  } finally {
+    await guest.close()
+  }
+  assert.isAbove(screens.length, 0)
+})
+
+test('UI-4 opens a panel from a keyboard menu and restores focus', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enrollForDeviceTest(assert, browserContext, 'Claviélune')
+  page.setDefaultTimeout(5000)
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (entry) => {
+    if (entry.type() === 'error') errors.push(entry.text())
+  })
+  await page.goto(`${production.httpsUrl}/admin/people`)
+  await page.getByRole('link', { name: 'Claviélune Admin', exact: true }).click()
+  await page.waitForURL('**/admin/people/*')
+  await page.waitForFunction(() =>
+    Boolean(Reflect.get(document.querySelector('#app')!, '__vue_app__'))
+  )
+  await mkdir('tmp/l06a-visual', { recursive: true })
+  for (const { width, height } of [
+    { width: 390, height: 844 },
+    { width: 1280, height: 800 },
+  ]) {
+    await page.setViewportSize({ width, height })
+    const trigger = page.getByRole('button', { name: 'Autres actions' })
+    await trigger.focus({ timeout: 5000 })
+    await page.keyboard.press('Enter')
+    await page.getByRole('menuitem', { name: 'Renommer' }).and(page.locator(':focus')).waitFor()
+    assert.equal(await page.locator('style').count(), 0)
+    await page.screenshot({ path: `tmp/l06a-visual/${width}-menu.png` })
+    await page.keyboard.press('Enter')
+    const panel = page.getByRole('dialog')
+    await panel.getByLabel('Nom').and(page.locator(':focus')).waitFor()
+    assert.equal(await page.locator('style').count(), 0)
+    await page.screenshot({ path: `tmp/l06a-visual/${width}-modifier.png` })
+    for (let step = 0; step < 6; step++) {
+      await page.keyboard.press('Tab')
+      await panel.locator(':focus').waitFor()
+      assert.isAbove(
+        await panel
+          .locator(':focus')
+          .evaluate((el) => Number.parseFloat(getComputedStyle(el).outlineWidth)),
+        0
+      )
+    }
+    await page.keyboard.press('Escape')
+    await panel.waitFor({ state: 'hidden' })
+    await trigger.and(page.locator(':focus')).waitFor()
+  }
+  assert.deepEqual(errors, [])
+})
+
+test('R27 shows the Admin and managed Invitation badges in the Person header', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enrollForDeviceTest(assert, browserContext, 'Cendrétoile')
+  await production.command('admin:invite', 'Brumeclaire')
+  using fixture = new DatabaseSync(production.databasePath)
+  fixture.exec(`
+    INSERT INTO managers (id, managed_person_id, manager_person_id)
+    SELECT 'r27-manager', managed.id, manager.id
+    FROM people managed, people manager
+    WHERE managed.name = 'Brumeclaire' AND manager.name = 'Cendrétoile'
+  `)
+  await page.goto(`${production.httpsUrl}/admin/people`)
+  await page.getByRole('link', { name: /^Cendrétoile(?: |$)/ }).click()
+  const badges = page.locator('.account-identity .account-badge')
+  await page.getByRole('heading', { name: 'Cendrétoile', exact: true }).waitFor()
+  assert.deepEqual(await badges.allInnerTexts(), ['Admin'])
+  await page.goto(`${production.httpsUrl}/admin/people`)
+  await page.getByRole('link', { name: /^Brumeclaire(?: |$)/ }).click()
+  await page.getByRole('heading', { name: 'Brumeclaire', exact: true }).waitFor()
+  assert.deepEqual(await badges.allInnerTexts(), ['Invitation en attente'])
+})
+
+test('UI-5 announces cancellation in a region that survives removal of the pending link', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enrollForDeviceTest(assert, browserContext, 'Annoncélune')
+  page.setDefaultTimeout(5000)
+  await production.command('admin:invite', 'Pervençambre')
+  await page.goto(`${production.httpsUrl}/admin/people`)
+  await page.getByRole('link', { name: /^Pervençambre(?: |$)/ }).click()
+  await page.getByRole('region', { name: 'Accès' }).getByText('Invitation en attente').waitFor()
+  const cancel = page.getByRole('button', { name: 'Annuler le lien', exact: true })
+  await page
+    .getByRole('region', { name: 'Accès' })
+    .locator('[role=status]')
+    .last()
+    .evaluate((region) => {
+      region.setAttribute('data-original-link-status', '')
+    })
+  await cancel.click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Annuler le lien' }).click()
+  await page
+    .getByRole('region', { name: 'Accès' })
+    .getByText('Invitation en attente')
+    .waitFor({ state: 'hidden' })
+  await page
+    .locator('.account-badges')
+    .getByText('Invitation en attente')
+    .waitFor({ state: 'hidden' })
+  const status = page.locator('[data-original-link-status][role=status]')
+  assert.equal(await status.count(), 1)
+  await status.filter({ hasText: 'Modification enregistrée.' }).waitFor()
+})
+
+test('UI-6 retains rejected input and sends only one request for two quick presses', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enrollForDeviceTest(assert, browserContext, 'Formélune')
+  await page.goto(`${production.httpsUrl}/admin/groups`)
+  await page.getByRole('button', { name: 'Créer un Groupe' }).click()
+  const dialog = page.getByRole('dialog')
+  const name = dialog.getByLabel('Nom')
+  const submit = dialog.getByRole('button', { name: 'Créer', exact: true })
+  await name.fill('Rives dorées')
+  let requests = 0
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/admin/groups', async (route) => {
+    requests++
+    await held
+    await route.fulfill({ status: 422, json: { message: 'Nom refusé.' } })
+  })
+  try {
+    await submit.dblclick()
+    await dialog.locator('button[aria-busy=true]:disabled').waitFor({ timeout: 5000 })
+  } finally {
+    release()
+  }
+  await dialog.getByRole('alert').filter({ hasText: 'Nom refusé.' }).waitFor()
+  assert.equal(requests, 1)
+  assert.equal(await name.inputValue(), 'Rives dorées')
+  await page.unroute('**/admin/groups')
+  await page.route('**/admin/groups', (route) => route.abort('internetdisconnected'))
+  await submit.click()
+  await dialog.getByRole('alert').filter({ hasText: 'L’action a échoué. Réessaie.' }).waitFor()
+  assert.equal(await name.inputValue(), 'Rives dorées')
+  await page.unroute('**/admin/groups')
+  const late = await holdRequest(page, '**/admin/groups', 'POST')
+  try {
+    await submit.click()
+    await late.started
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: 'Créer un Groupe' }).click()
+    await name.fill('Deuxième saisie')
+  } finally {
+    late.release()
+  }
+  await page.getByText('Modification enregistrée.', { exact: true }).waitFor()
+  await page
+    .locator('.admin-row-link')
+    .filter({ hasText: 'Rives dorées' })
+    .waitFor({ state: 'attached' })
+  await dialog.waitFor()
+  assert.equal(await name.inputValue(), 'Deuxième saisie')
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  await page.getByRole('link', { name: 'Rives dorées', exact: true }).waitFor()
+})
+
+test('Group membership announces a change after the action disappears')
+  .with([
+    { id: 'group-remove-browser', name: 'Aubeclaire', add: false },
+    { id: 'group-add-browser', name: 'Aubevive', add: true },
+  ])
+  .run(async ({ assert, browserContext }, { id, name, add }) => {
+    const page = await enroll(assert, browserContext, name)
+    const fixture = new DatabaseSync(production.databasePath)
+    try {
+      fixture.prepare('INSERT INTO groups (id, name, name_key) VALUES (?, ?, ?)').run(id, name, id)
+      fixture
+        .prepare(
+          'INSERT INTO group_people (group_id, person_id) SELECT ?, id FROM people WHERE name <> ? OR ?'
+        )
+        .run(id, name, add ? 0 : 1)
+    } finally {
+      fixture.close()
+    }
+    await page.goto(`${production.httpsUrl}/admin/groups/${id}`)
+    const heading = page.locator('#group-people')
+    const section = page.locator('section[aria-labelledby="group-people"]')
+    const trigger = section.getByRole('button', {
+      name: add ? 'Ajouter une Personne' : `Retirer ${name} du Groupe`,
+      exact: true,
+    })
+    const expectStatus = await mountedManagerStatus(page, 'group-people')
+    await trigger.click()
+    const dialog = page.getByRole('dialog')
+    if (add) await dialog.getByRole('combobox').selectOption({ label: name })
+    await dialog
+      .getByRole('button', {
+        name: add ? 'Ajouter une Personne' : `Retirer ${name} du Groupe`,
+        exact: true,
+      })
+      .click()
+    await trigger.waitFor({ state: 'detached' })
+    await page.assertVisible(heading.and(page.locator(':focus')))
+    await expectStatus('Modification enregistrée.')
+  })
+
+test('Deleting a Group announces success in the destination list', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enroll(assert, browserContext, 'Givrétoile')
+  const fixture = new DatabaseSync(production.databasePath)
+  try {
+    fixture
+      .prepare('INSERT INTO groups (id, name, name_key) VALUES (?, ?, ?)')
+      .run('group-delete-browser', 'Rochebrume', 'rochebrume')
+  } finally {
+    fixture.close()
+  }
+  await page.goto(`${production.httpsUrl}/admin/groups/group-delete-browser`)
+  await page.getByRole('button', { name: 'Autres actions' }).click()
+  await page.getByRole('menuitem', { name: 'Supprimer le Groupe' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Supprimer le Groupe' }).click()
+  await page.waitForURL('**/admin/groups')
+  await page.assertVisible(page.locator('#main-content:focus'))
+  await page.assertVisible(
+    page.getByRole('status').filter({ hasText: 'Modification enregistrée.' })
+  )
 })
