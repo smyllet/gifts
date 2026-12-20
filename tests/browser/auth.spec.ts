@@ -1152,3 +1152,75 @@ test('R20 and V26 name the Person in the Group removal buttons and confirmation'
   await dialog.getByText(`${label} ?`, { exact: true }).waitFor()
   assert.equal(await dialog.getByRole('button', { name: label, exact: true }).count(), 1)
 })
+
+test('Managers can be added and removed with the keyboard at 360px and 200% text', async ({
+  assert,
+  browserContext,
+}) => {
+  const name = 'Nébularive'.repeat(6)
+  const otherContext = await browserContext.browser()!.newContext({ ignoreHTTPSErrors: true })
+  try {
+    await enroll(assert, otherContext, name)
+  } finally {
+    await otherContext.close()
+  }
+  const page = await enroll(assert, browserContext, 'Rivéciel')
+  page.setDefaultTimeout(5000)
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  const fixture = new DatabaseSync(production.databasePath)
+  try {
+    fixture.exec(
+      "INSERT INTO groups (id, name, name_key) VALUES ('manager-browser', 'Rives', 'manager-browser')"
+    )
+    fixture
+      .prepare(
+        "INSERT INTO group_people (group_id, person_id) SELECT 'manager-browser', id FROM people WHERE name IN (?, ?) AND id IN (SELECT person_id FROM accounts)"
+      )
+      .run(name, 'Rivéciel')
+  } finally {
+    fixture.close()
+  }
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.goto(`${production.httpsUrl}/me`)
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+  const add = page.getByRole('button', { name: 'Ajouter un Manager' })
+  await add.focus()
+  await page.assertVisible(add.and(page.locator(':focus')))
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog')
+  const select = dialog.getByRole('combobox', { name: 'Choisis une Personne' })
+  await page.assertVisible(select.and(page.locator(':focus')))
+  await select.press('ArrowDown')
+  await page.assertVisible(
+    dialog.getByText(
+      `${name} pourra modifier tes listes, voir les listes que tu vois et ce que tu offres, et réserver en ton nom.`,
+      { exact: true }
+    )
+  )
+  const submit = dialog.getByRole('button', { name: 'Ajouter un Manager' })
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await page.assertVisible(submit.and(page.locator(':focus')))
+  assert.isTrue(await dialog.evaluate((panel) => panel.scrollWidth <= panel.clientWidth))
+  assert.isAtLeast((await submit.boundingBox())!.height, 48)
+  await page.keyboard.press('Enter')
+  await page.assertVisible(page.locator('#my-managers:focus'))
+  const remove = page.getByRole('button', { name: `Retirer ${name}` })
+  await page.assertVisible(remove)
+  assert.isAtLeast((await remove.boundingBox())!.height, 48)
+  assert.isTrue(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await remove.focus()
+  await page.keyboard.press('Enter')
+  await page.assertVisible(
+    dialog.getByRole('button', { name: 'Annuler' }).and(page.locator(':focus'))
+  )
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await page.assertVisible(page.locator('#my-managers:focus'))
+  await page.assertVisible(add)
+  assert.deepEqual(errors, [])
+})

@@ -11,7 +11,8 @@ const props = defineProps<{
   url: string
   field?: 'name' | 'exact' | 'select'
   initial?: string
-  choices?: Array<{ id: string; name: string }>
+  choices?: Array<{ id: string; name: string; help?: string }>
+  focusTarget?: string
   groups?: Array<{ id: string; name: string }>
   help?: string
   submitLabel?: string
@@ -133,11 +134,12 @@ async function submit() {
     } else {
       close()
       status.value = result.message ?? props.labels.done
+      const focusTarget = props.focusTarget
       router.reload({
         onFinish: async () => {
           await nextTick()
           if (document.activeElement === document.body)
-            document.querySelector<HTMLElement>('#main-content')?.focus()
+            document.getElementById(focusTarget ?? 'main-content')?.focus()
         },
       })
     }
@@ -226,6 +228,9 @@ async function share() {
               {{ person.name }}
             </option>
           </select>
+          <p v-if="choices?.some((person) => person.help)" aria-live="polite">
+            {{ choices.find((person) => person.id === value)?.help }}
+          </p>
         </template>
         <fieldset v-if="groups?.length" :disabled="busy">
           <legend>{{ labels.groups }}</legend>

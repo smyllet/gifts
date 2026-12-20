@@ -177,6 +177,45 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/me_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'me.managers.store': {
+    methods: ["POST"]
+    pattern: '/me/managers'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/managers_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/managers_controller').default['store']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/managers_controller').default['store']>>>
+    }
+  }
+  'me.managers.destroy': {
+    methods: ["DELETE"]
+    pattern: '/me/managers/:managerId'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { managerId: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/managers_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/managers_controller').default['destroy']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/managers_controller').default['destroy']>>>
+    }
+  }
+  'me.managed.destroy': {
+    methods: ["DELETE"]
+    pattern: '/me/managed/:personId'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { personId: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/managers_controller').default['resign']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/managers_controller').default['resign']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/managers_controller').default['resign']>>>
+    }
+  }
   'me.devices.store': {
     methods: ["POST"]
     pattern: '/me/devices'
@@ -318,6 +357,32 @@ export interface Registry {
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/people_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/people_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/people_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'admin/managers.store': {
+    methods: ["POST"]
+    pattern: '/admin/people/:id/managers'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/managers_controller').default['adminStore']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/managers_controller').default['adminStore']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/managers_controller').default['adminStore']>>>
+    }
+  }
+  'admin/managers.destroy': {
+    methods: ["DELETE"]
+    pattern: '/admin/people/:id/managers/:managerId'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { id: ParamValue; managerId: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/managers_controller').default['adminDestroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/managers_controller').default['adminDestroy']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/managers_controller').default['adminDestroy']>>>
     }
   }
   'admin/links.store': {

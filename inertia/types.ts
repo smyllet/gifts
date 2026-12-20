@@ -27,3 +27,6 @@ export type AdminPage = {
   groupsUrl: string
   labels: Record<string, string>
 }
+
+export type ManagerEntry = { id: string; name: string; action: string; deleteUrl: string }
+export type ManagerChoice = { id: string; name: string; help?: string }

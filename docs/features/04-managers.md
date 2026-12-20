@@ -52,3 +52,7 @@ Pas de mode « agir en tant que ». Les Listes de Papy sont dans « Mes listes �
 - **MGR-8** Supprimer la Personne d'un Manager retire son rôle et laisse la Personne gérée intacte.
 - **MGR-9** En choisissant soi-même, seules les Personnes d'un Groupe commun ayant un Compte sont proposées. Envoyer l'identifiant d'une autre Personne répond 404, et celui d'une Personne sans Compte est refusé.
 - **MGR-10** La liste des Personnes proposées et le texte de confirmation sont identiques, qu'elles aient ou non réservé pour moi, et que j'aie ou non réservé pour elles.
+
+## Disponibilité
+
+L06 gère les nominations, le retrait et le renoncement dans Moi et sur la fiche d’administration. Les effets sur les Listes, les cadeaux et les notifications arrivent avec leurs lots. L’avertissement « un seul Manager » est déjà visible sur la fiche d’administration.

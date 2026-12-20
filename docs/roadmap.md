@@ -21,7 +21,7 @@ Les lots se font dans l'ordre. `scripts/check_criteria.ts` lit ces tableaux : ga
 | L03 | Connexion, invitations, `admin:invite`, `dev:login` | sensible | L02 | INS-1, INS-2, INS-4, AUTH-1, AUTH-2, AUTH-3, AUTH-4, AUTH-5, AUTH-6, AUTH-10, AUTH-12, AUTH-13, AUTH-14, AUTH-15, AUTH-16, SEC-9, DEP-3 | fait |
 | L04 | Appareils et récupération, page Moi | sensible | L03 | INS-3, AUTH-7, AUTH-8, AUTH-9, AUTH-11 | fait |
 | L05 | Administration : Personnes, Groupes, Admins | ordinaire | L04 | ADM-1, ADM-2, ADM-4, ADM-5, ADM-6, ADM-7, ADM-13, ADM-14 | fait |
-| L06 | Managers | ordinaire | L05 | MGR-1, MGR-4, MGR-6, MGR-7, MGR-8, MGR-9 | à faire |
+| L06 | Managers | ordinaire | L05 | MGR-1, MGR-4, MGR-6, MGR-7, MGR-8, MGR-9 | fait |
 
 ## Jalon 2 — Cœur
 | Lot | Contenu | Niveau | Dépend de | Critères | Statut |

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Link } from '@adonisjs/inertia/vue'
 import AdminAction from '~/components/admin_action.vue'
+import ManagerList from '~/components/manager_list.vue'
 import AdminLayout from '~/layouts/admin_layout.vue'
-import type { AdminPage } from '~/types'
+import type { AdminPage, ManagerChoice, ManagerEntry } from '~/types'
 
 const props = defineProps<
   AdminPage & {
@@ -13,6 +14,12 @@ const props = defineProps<
     kind: 'invitation' | 'recovery'
     pending: string | null
     isAdmin: boolean
+    unmanaged: boolean
+    managerWarning: string | null
+    managers: ManagerEntry[]
+    managerChoices: ManagerChoice[]
+    managerStoreUrl: string
+    managerLabels: Record<string, string>
     groups: Array<{ name: string; href: string }>
   }
 >()
@@ -21,7 +28,7 @@ const props = defineProps<
 <template>
   <AdminLayout :page="props">
     <p v-if="isAdmin">{{ labels.admin_badge }}</p>
-    <p v-if="kind === 'invitation'">{{ labels.unmanaged }}</p>
+    <p v-if="unmanaged">{{ labels.unmanaged }}</p>
     <p v-if="pending">
       {{ labels[kind === 'invitation' ? 'pending_invitation' : 'pending_recovery'] }} ·
       {{ pending }}
@@ -53,6 +60,28 @@ const props = defineProps<
           >
         </li>
       </ul>
+    </section>
+    <section class="device-fields" aria-labelledby="admin-managers">
+      <h2 id="admin-managers" tabindex="-1">{{ managerLabels.title }}</h2>
+      <p v-if="managerWarning">{{ managerWarning }}</p>
+      <ManagerList
+        :people="managers"
+        :labels="labels"
+        :empty="managerLabels.empty!"
+        :help="managerLabels.remove_help!"
+        focus-target="admin-managers"
+      />
+      <AdminAction
+        v-if="managerChoices.length"
+        :title="managerLabels.add!"
+        :labels="labels"
+        method="POST"
+        :url="managerStoreUrl"
+        field="select"
+        :choices="managerChoices"
+        focus-target="admin-managers"
+      />
+      <p v-else>{{ managerLabels.no_choices }}</p>
     </section>
     <AdminAction
       :title="labels.rename!"

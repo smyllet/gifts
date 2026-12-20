@@ -86,6 +86,24 @@ const routes = {
     tokens: [[0,"me"]],
     types: placeholder as Registry['me.update']['types'],
   },
+  'me.managers.store': {
+    methods: ["POST"],
+    pattern: '/me/managers',
+    tokens: [[0,"me"],[0,"managers"]],
+    types: placeholder as Registry['me.managers.store']['types'],
+  },
+  'me.managers.destroy': {
+    methods: ["DELETE"],
+    pattern: '/me/managers/:managerId',
+    tokens: [[0,"me"],[0,"managers"],[1,"managerId"]],
+    types: placeholder as Registry['me.managers.destroy']['types'],
+  },
+  'me.managed.destroy': {
+    methods: ["DELETE"],
+    pattern: '/me/managed/:personId',
+    tokens: [[0,"me"],[0,"managed"],[1,"personId"]],
+    types: placeholder as Registry['me.managed.destroy']['types'],
+  },
   'me.devices.store': {
     methods: ["POST"],
     pattern: '/me/devices',
@@ -151,6 +169,18 @@ const routes = {
     pattern: '/admin/people/:id',
     tokens: [[0,"admin"],[0,"people"],[1,"id"]],
     types: placeholder as Registry['admin/people.destroy']['types'],
+  },
+  'admin/managers.store': {
+    methods: ["POST"],
+    pattern: '/admin/people/:id/managers',
+    tokens: [[0,"admin"],[0,"people"],[1,"id"],[0,"managers"]],
+    types: placeholder as Registry['admin/managers.store']['types'],
+  },
+  'admin/managers.destroy': {
+    methods: ["DELETE"],
+    pattern: '/admin/people/:id/managers/:managerId',
+    tokens: [[0,"admin"],[0,"people"],[1,"id"],[0,"managers"],[1,"managerId"]],
+    types: placeholder as Registry['admin/managers.destroy']['types'],
   },
   'admin/links.store': {
     methods: ["POST"],

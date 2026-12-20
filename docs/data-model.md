@@ -80,7 +80,7 @@ Unique (`kind`, `person_id`) : un nouveau lien remplace le précédent. Un lien 
 | `manager_person_id` | → `people`, cascade | Doit avoir un Compte, vérifié par le service |
 | `managed_person_id` | → `people`, cascade | |
 
-Unique (`manager_person_id`, `managed_person_id`). `CHECK` : les deux sont différentes.
+Unique (`manager_person_id`, `managed_person_id`). Index sur `managed_person_id`. `CHECK` : les deux sont différentes.
 
 ## Les listes
 ### `lists`

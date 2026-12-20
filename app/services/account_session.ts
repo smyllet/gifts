@@ -1,3 +1,5 @@
+import { Exception } from '@adonisjs/core/exceptions'
+import db from '@adonisjs/lucid/services/db'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type Account from '#models/account'
@@ -29,4 +31,27 @@ export async function accountSessionIsActive(
       .select('id')
       .first()
   )
+}
+
+export function accountTransaction<T>(
+  { auth, session, i18n }: HttpContext,
+  run: (
+    trx: TransactionClientContract,
+    account: { person_id: string; is_admin: number }
+  ) => Promise<T>
+) {
+  const accountId = auth.user!.id
+  return db.transaction(async (trx) => {
+    if (!(await accountSessionIsActive(trx, { accountId, sessionId: session.sessionId }))) {
+      throw new Exception(i18n.t('auth.sign_in_failed'), { status: 401 })
+    }
+    const account = await trx
+      .query<{ person_id: string; is_admin: number }>()
+      .from('accounts')
+      .where({ id: accountId })
+      .select('person_id', 'is_admin')
+      .first()
+    if (!account) throw new Exception(i18n.t('auth.sign_in_failed'), { status: 401 })
+    return run(trx, account)
+  })
 }
