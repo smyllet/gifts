@@ -1172,19 +1172,26 @@ async function mountedManagerStatus(page: Page, headingId: string) {
 
 async function waitForManagerActionGap(
   page: Page,
+  sectionHeading: string,
   personName: string,
   gapDirection: 'horizontal' | 'vertical'
 ) {
   await page.waitForFunction(
-    ({ name, direction }) =>
-      [...document.querySelectorAll('.device-card > bdi')].some((label) => {
+    ({ headingId, name, direction }) => {
+      const minimumGap = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 2
+      const names = document.querySelectorAll(
+        `section[aria-labelledby="${headingId}"] .device-card > bdi`
+      )
+      return [...names].some((label) => {
         const button = label.nextElementSibling
         if (label.textContent !== name || !(button instanceof HTMLButtonElement)) return false
         const text = label.getBoundingClientRect()
         const action = button.getBoundingClientRect()
-        return direction === 'horizontal' ? action.left > text.right : action.top > text.bottom
-      }),
-    { name: personName, direction: gapDirection }
+        const gap = direction === 'horizontal' ? action.left - text.right : action.top - text.bottom
+        return gap >= minimumGap
+      })
+    },
+    { headingId: sectionHeading, name: personName, direction: gapDirection }
   )
 }
 
@@ -1258,7 +1265,7 @@ test('Managers can be added and removed with the keyboard at 360px and 200% text
   await expectStatus('Manager ajouté.')
   const remove = page.getByRole('button', { name: `Retirer ${name}` })
   await page.assertVisible(remove)
-  await waitForManagerActionGap(page, name, 'vertical')
+  await waitForManagerActionGap(page, 'my-managers', name, 'vertical')
   assert.isAtLeast((await remove.boundingBox())!.height, 48)
   assert.isTrue(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await remove.focus()
@@ -1321,7 +1328,7 @@ test('The Person administration page keeps Manager announcements after its actio
   await page.getByText('Aucune Personne disponible à ajouter.', { exact: true }).waitFor()
   await expectStatus('Manager ajouté.')
   const remove = `Retirer ${name}`
-  await waitForManagerActionGap(page, name, 'horizontal')
+  await waitForManagerActionGap(page, 'admin-managers', name, 'horizontal')
   await page.getByRole('button', { name: remove }).click()
   await dialog.getByRole('button', { name: remove }).click()
   await page.assertVisible(heading)
