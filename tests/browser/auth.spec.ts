@@ -128,7 +128,10 @@ for (const viewport of [
       document.documentElement.style.fontSize = '200%'
     })
     const trigger = page.getByRole('button', { name: 'Ajouter un appareil' })
+    // Vue replaces the server-rendered controls when the page chunk mounts.
+    await page.locator('[data-v-app]').waitFor({ state: 'attached' })
     await page.keyboard.press('Tab')
+    await page.assertVisible(page.locator('.skip-link:focus'))
     await page.keyboard.press('Tab')
     await page.assertVisible(trigger.and(page.locator(':focus:focus-visible')))
     assert.isAtLeast((await trigger.boundingBox())!.height, 48)
@@ -244,6 +247,7 @@ for (const viewport of [
       document.documentElement.style.fontSize = '200%'
     })
     const enter = page.getByRole('button', { name: 'Entrer' })
+    await page.locator('[data-v-app]').waitFor({ state: 'attached' })
     await page.keyboard.press('Tab')
     await page.assertVisible(enter.and(page.locator(':focus:focus-visible')))
     assert.isAtLeast((await enter.boundingBox())!.height, 48)
