@@ -1,0 +1,12 @@
+node_modules
+build
+storage
+tmp
+tests
+docs
+scripts
+.git
+.github
+.env
+.env.*
+*.log

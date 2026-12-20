@@ -31,12 +31,15 @@ Créées par les premiers lots ; tenir cette liste à jour.
 
 | Commande | Effet |
 |---|---|
-| `pnpm dev:setup` | Prépare `.env`, la base et les données de démo |
 | `pnpm dev` | Serveur de développement |
-| `pnpm dev:login <prénom>` | Lien de connexion à un Compte de démo |
-| `pnpm check` | Lint, typecheck, tests, critères : à passer avant d'ouvrir une PR |
-| `pnpm test functional` / `secrecy` / `browser` | Une suite |
-| `pnpm gates --pr N` | Portes de fusion |
+| `pnpm build` | Build de production (serveur + Vite client/SSR) |
+| `pnpm check` | Lint, typecheck, tests `unit` et `functional`, `check:criteria` : à passer avant d'ouvrir une PR |
+| `pnpm check:criteria` | Vérifie la couverture des critères des lots faits (`scripts/check_criteria.ts`) |
+| `pnpm test unit` / `functional` / `docker` | Une suite Japa (`secrecy` et `browser` arrivent en L02) |
+| `pnpm gates --pr N` | Portes de fusion sur le dernier SHA distant de la PR |
+| `node ace maintenance:run` | Entretien périodique de l'instance |
+| `pnpm dev:setup` | Prévu en L02 : prépare `.env`, la base et les données de démo |
+| `pnpm dev:login <prénom>` | Prévu en L03 : lien de connexion à un Compte de démo |
 
 ## Définition du fini
 - [ ] Chaque critère du lot a un test qui porte son identifiant, vu échouer avant le code.

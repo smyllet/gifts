@@ -30,37 +30,74 @@ Ce dépôt ne nomme aucun modèle : leur répartition est donnée au lancement.
 8. **Portes** : `pnpm gates --pr N`. Si tout est vert, fusion en un seul commit (*squash*), puis suppression de la branche et du worktree.
 9. **Après la fusion**, vérifier que la CI de `main` est verte. Sinon, la réparer passe avant tout autre lot. Compléter le bilan du lot par une PR de suivi.
 
-**PR de suivi** : elle ne touche que `docs/roadmap.md` (bilan, questions, constats reportés, lot en attente). Seule la porte 1 s'y applique, et `pnpm gates` refuse ce régime si un autre fichier change ou si un critère change de lot.
+**PR de suivi** : elle ne touche que `docs/roadmap.md`. Elle complète le bilan, ajoute une question ou un constat reporté, ou passe un lot à « en attente ». Seule la porte 1 s'y applique.
+
+Une question en attente ou un constat reporté se conserve jusqu'à un accord du propriétaire. La PR qui termine le lot chargé d'un constat reporté peut retirer ce constat. Sortir un lot de « en attente », ou changer l'ordre, le jalon ou le contenu des lots hors scission, exige aussi une ligne `Accord du propriétaire : <raison>` dans le corps d'une PR ouverte par le propriétaire. Ces modifications passent les portes habituelles.
 
 **Après trois allers-retours** de correction sans résultat, le lot est mis « en attente » et le problème est décrit pour l'utilisateur : insister produit du code de contournement.
 
 ## Portes de fusion
-`pnpm gates --pr N` les vérifie toutes sur le **dernier SHA** de la PR et affiche une ligne par porte. Aucune ne s'ignore, ne se contourne ni ne s'assouplit, même pour un lot urgent ou trivial.
+`pnpm gates --pr N` les vérifie toutes sur le **dernier SHA** de la PR et affiche une ligne par porte. Aucune ne s'ignore, ne se contourne ni ne s'assouplit, même pour un lot urgent ou trivial. `pnpm gates` vérifie d'abord que `refs/remotes/origin/main` existe localement et que le code des portes exécuté (`scripts/gates.ts`, `scripts/gates/`, `scripts/check_criteria.ts`) est identique à celui de `origin/main` : une référence `origin/main` absente est un échec immédiat ; l'exception d'amorçage (affichée clairement) ne s'applique que si `origin/main` existe et ne contient pas encore `scripts/gates.ts` (PR de L01).
 
-1. **CI verte** : lint, typecheck, fichiers générés, tests, parcours navigateur, image Docker. Branche à jour avec `main`.
-2. **Critères** : chaque critère du lot et des lots déjà faits a un test actif qui porte son identifiant, du bon type pour les (e2e).
+1. **CI verte** : lint, typecheck, fichiers générés (régénérés depuis un `.adonisjs/` vide), tests, parcours navigateur, image Docker. Branche à jour avec `main`.
+2. **Critères** : chaque critère du lot et des lots déjà faits a un test actif qui porte son identifiant, du bon type pour les (e2e) (`browser`) et pour `DEP-4` (`docker`) / `SEC-1..6` (`secrecy`), réellement exécuté et réussi d'après des rapports Japa valides (nom de suite et champs contrôlés). Chaque rapport d'une suite due doit contenir au moins une exécution réussie par déclaration, y compris sans critère. Un titre à gabarit correspond à au moins un titre exécuté. Un test ignoré, épinglé, `todo` ou attendu en échec fait refuser le rapport. Une PR passe un seul lot à « fait » à la fois, et ses dépendances doivent déjà être « fait » dans `main`.
 3. **Suite anti-spoil** verte et registre des routes complet ([secrecy.md](secrecy.md#suite-anti-spoil)).
-4. **Relecture** : un avis « Bloquants : 0 » de chaque contrôle demandé par le lot, sur le dernier SHA. Un commit de plus périme les avis.
-5. **Rien d'affaibli** : aucun test supprimé, ignoré (`skip`, `todo`) ou isolé (`only`), aucun critère retiré, aucune règle de lint désactivée sans une ligne **« Assouplissement : … »** dans la PR, recopiée par le relecteur dans son avis. Le script compare les deux textes.
+4. **Relecture** : un avis « Bloquants : 0 » (ou dont tous les bloquants sont écartés avec accord) de chaque contrôle demandé par le lot, sur le dernier SHA. Un commit de plus périme les avis ; les avis d'un ancien SHA ne comptent ni ne bloquent.
+5. **Rien d'affaibli** : analyse du code et des tests par AST. Tous les titres de tests actifs de la base (avec ou sans critère) doivent rester actifs dans la même suite ; aucun test ignoré (`skip`, `todo`, `fails`), isolé (`only`, `pin`) ou conditionnel ajouté ; aucun critère retiré ou réécrit ; aucune directive lint/TypeScript ajoutée dans un vrai commentaire (TS/JS ou gabarit Vue, hors directive Prettier des 3 fichiers de registre Tuyau `.adonisjs/client/registry/{index.ts,schema.d.ts,tree.d.ts}`) sans une ligne **« Assouplissement : … »** dans la PR, recopiée à l'identique par le relecteur dans son avis. La sortie affiche chaque constat couvert avec la ligne correspondante et signale les tests existants dont le corps change. Le relecteur les examine un par un.
 
-Les portes elles-mêmes (`scripts/gates.ts`, `scripts/check_criteria.ts`, workflows, liste des valeurs neutralisées de la suite anti-spoil) une fois créés par L01 et L02, ne changent que dans une PR séparée, relue comme un lot sensible. L'attaquant de L01 et de L02 essaie de faire passer les portes à une PR qui ne le mérite pas.
+Les portes elles-mêmes (`scripts/gates.ts`, `scripts/gates/`, `scripts/check_criteria.ts`, `.github/workflows/`, commandes de contrôle de `package.json` — `lint`, `typecheck`, `test`, `check`, `check:criteria`, `gates`, et leurs `pre`/`post` —, section `tests` de `adonisrc.ts`, configurations lint/TypeScript, `tests/secrecy/neutralized_values.ts`), une fois créées par L01 et L02, ne changent que dans une PR séparée, relue comme un lot sensible. Une nouvelle dépendance destinée aux portes arrive d'abord par sa propre PR. L01 installe les dépendances initiales des portes.
+
+Pendant L02, conserver les réglages existants de `adonisrc.ts`, les commandes de contrôle et le contenu analysé de `.github/workflows/ci.yml`. Ajouter les suites à la configuration et à la commande locale de test, ajouter les jobs nécessaires et ajouter les étapes en fin de job. Le job `criteria` exige les rapports des suites navigateur et anti-spoil une fois L02 terminé. Toute autre modification d'un contrôle existant exige un assouplissement.
+
+Dans les fichiers de test et les auxiliaires qui enregistrent des tests, déclarer directement `test('titre', callback)` ou `test('titre').with([données]).run(callback)` avec un tableau littéral non vide et une fonction écrite sur place. Les titres littéraux ou à gabarit sont suivis lors d'un déplacement dans la même suite. Dans un groupe, utiliser des déclarations de tests, des boucles `for…of`, des hooks ou des constantes. Pour le navigateur, utiliser les déclarations, groupes et hooks Playwright équivalents. Le corps comprend une assertion accessible hors condition, hors `try` avec `catch` et avant tout retour qui pourrait la sauter. Un appel à un auxiliaire auquel le test transmet `assert` ou `expect` compte.
 
 Si un outil nécessaire à une porte n'est pas disponible (quota épuisé, service en panne), **on attend**. On peut remplacer un agent par un autre si l'auteur et le relecteur restent de fournisseurs différents. On ne saute jamais une porte.
 
 ### Format d'un avis
-Commentaire de la PR, première ligne lue par le script :
+Commentaire du propriétaire du dépôt sur la PR. Les cinq premières lignes non vides sont lues par `scripts/gates/reviews.ts` — **en texte brut** (jamais dans un bloc ```` ``` ````, jamais indentées de 4 espaces ou d'une tabulation, jamais citées avec `>`, sans `#` ni `**` sur les étiquettes) :
 
-```
+```text
 Avis : relecture | attaque | visuel
-SHA : <sha complet>
+SHA : <sha complet sur 40 caractères hexadécimaux>
 Auteur du lot : <fournisseur>   Auteur de l'avis : <fournisseur>
-Bloquants : 0   À corriger : 2   Suggestions : 1
-Assouplissements acceptés : aucun
+Bloquants : <entier>   À corriger : <entier>   Suggestions : <entier>
+Assouplissements acceptés : aucun | <texte 1> ; <texte 2>
 ```
 
-Puis un constat par ligne : gravité, `fichier:ligne`, scénario concret qui échoue. Un relecteur qui n'a rien trouvé dit **ce qu'il a vérifié**.
+Règles exactes lues par le script :
+- **Fournisseurs reconnus** : `Anthropic`, `Google`, `OpenAI`. Le champ `Auteur du lot` doit être identique dans tous les avis d'un même SHA. Pour `relecture`, `Auteur de l'avis` doit différer de `Auteur du lot`.
+- **Espacements et accents** : un ou plusieurs espaces entre champs appariés ; normalisation Unicode NFC.
+- **Lignes de constat** (hors blocs de code ```` ``` ````) : `- <N°> — <gravité> — \`<fichier:ligne>\` — <scénario concret>`. La gravité est lue **uniquement en deuxième position** (`bloquant`, `à corriger`, `suggestion`). Un ancien constat se rappelle sous la forme `- <ID> — fermé…` ou `- <ID> — écarté…`. Toute autre ligne contenant « bloquant » fait refuser l'avis. Un relecteur qui n'a rien trouvé dit ce qu'il a vérifié.
+- **Cohérence en-tête / corps** : le nombre annoncé par `Bloquants : N` dans l'en-tête doit être **strictement égal** au nombre de lignes `- <N°> — bloquant — …` dans le corps (avec des identifiants uniques pour tout le SHA), sinon la porte 4 échoue.
+- **Avis mal formé** : un commentaire du propriétaire qui ressemble à un avis sur le SHA courant (ou sans SHA) mais ne respecte pas cet en-tête (par exemple entouré de ```` ``` ````, en gras `**Avis** :`, en liste ou en tableau) fait échouer la porte 4. Les tris, les réponses aux constats et les avis des anciens SHA sont ignorés.
+
+Exemple complet d'avis avec un constat bloquant et un constat à corriger :
+
+```text
+Avis : relecture
+SHA : 1111111111111111111111111111111111111111
+Auteur du lot : Google   Auteur de l'avis : OpenAI
+Bloquants : 1   À corriger : 1   Suggestions : 0
+Assouplissements acceptés : aucun
+
+- R1 — bloquant — `start/env.ts:26` — En production, `APP_URL=https://gifts.test?` démarre alors que le suffixe `?` est refusé par la spec.
+- R2 — à corriger — `docs/deployment.md:24` — La doc présente `TRUSTED_PROXIES` comme actif avant L03.
+```
 
 Un « À corriger » est corrigé dans la PR ou noté dans la feuille de route avec le lot qui le traitera. Une « Suggestion » peut être écartée sans suite.
+
+Pour écarter un constat **bloquant** sur le même SHA sans nouveau commit, deux lignes (en texte brut, hors bloc de code et non citées) doivent être publiées dans cet ordre par le propriétaire sur la PR, après l'avis. Le `Relecteur` de l'accord doit venir d'un fournisseur **différent à la fois de l'auteur du lot et de l'auteur de l'avis qui a posé le constat** :
+
+```text
+Écartement : R1 | SHA : 1111111111111111111111111111111111111111 | Raison : cas déjà couvert par le contrôle d'origine exacte
+Accord écartement : R1 | SHA : 1111111111111111111111111111111111111111 | Relecteur : Anthropic
+```
+
+Pour un **assouplissement** (porte 5), le corps de la PR (écrite par le propriétaire) contient une ligne par constat, selon son chemin relatif complet entre accents graves, et l'avis `relecture` la recopie à l'identique dans `Assouplissements acceptés` :
+
+```text
+Assouplissement : directive temporaire sur `app/services/example_service.ts`
+```
 
 ## Contrôles d'un lot
 | Niveau | Contrôles |
@@ -73,7 +110,7 @@ Un « À corriger » est corrigé dans la PR ou noté dans la feuille de route a
 L'attaquant reçoit [secrecy.md](secrecy.md), la spec et la branche. Il ne commente pas le style : il **essaie** d'apprendre un secret, d'agir sans en avoir le droit ou d'atteindre le réseau privé. Il exécute l'application avec les données de démo, écrit des requêtes et des tests, et cherche d'abord les chemins que la suite anti-spoil ne parcourt pas. Une fuite trouvée devient un test avant d'être corrigée. Son avis liste les essais faits, réussis ou non.
 
 ### Visuel
-Captures au format téléphone, plus ordinateur pour l'accueil et une Liste, avec les données de démo. Comparées aux [maquettes](mockups/) et à [ui.md](ui.md) : composition, textes coupés, noms longs, page vide, texte à 200 %.
+Toute modification sous `inertia/` ou `resources/views/` exige cet avis. Captures au format téléphone, plus ordinateur pour l'accueil et une Liste, avec les données de démo. Comparées aux [maquettes](mockups/) et à [ui.md](ui.md) : composition, textes coupés, noms longs, page vide, texte à 200 %.
 
 ## Question imprévue
 | Situation | Que faire |

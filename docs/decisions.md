@@ -14,4 +14,49 @@ Les plus récentes en haut. Une décision annulée reste, avec un renvoi vers ce
 **Pour revenir en arrière.** Ce qu'il faudrait changer.
 ```
 
-_Aucune décision pour l'instant._
+## 2026-12-20 — Formes contrôlées et rapports exhaustifs des suites (lot L01, PR #1)
+**Question.** Comment préserver les contrôles de L01 quand L02 ajoute des suites et quand les lots suivants enrichissent les tests ?
+**Choix.** Inventorier par AST les déclarations de tests et leurs corps, puis rapprocher les titres déclarés des rapports de chaque suite due. Comparer les réglages complets des suites et du workflow pendant L02. La dépendance de développement `yaml` lit le document GitHub Actions entier, y compris ses clés imbriquées et ses blocs de commandes. La stack ne fournit pas de lecteur YAML déjà déclaré. Pour garder le workflow extensible par ajout d'étapes, le contrôle du rapport navigateur relève du job `criteria`.
+**Autres possibilités.** Comparer uniquement les commandes CI ou le nombre global de tests ferait perdre les détails qui distinguent un ajout légitime d'un contrôle modifié.
+**Pour revenir en arrière.** Modifier le format admis ou la vérification des rapports dans une PR dédiée aux portes.
+
+## 2026-12-20 — Découpage des portes, analyse par AST et protection par défaut des routes (lot L01, PR #1)
+**Question.** Comment fermer les faux positifs et contournements relevés au deuxième aller-retour sur les portes (`scripts/gates.ts`), la liste des valeurs neutralisées (`docs/secrecy.md`) et la protection session/CSRF des routes ?
+**Choix.**
+- Découper `scripts/gates.ts` en modules dédiés sous `scripts/gates/` (`types.ts`, `roadmap.ts`, `reviews.ts`, `weakenings.ts`, `git_github.ts`), tous couverts par la vérification d'intégrité par rapport à `origin/main` (une référence `origin/main` absente échoue immédiatement).
+- Remplacer les motifs de texte de la porte 5 par une analyse AST (`typescript` et `vue/compiler-sfc`) sur le code et les tests : vrais commentaires (y compris gabarits Vue), exemption limitée aux 3 fichiers générés du registre Tuyau et à leur seule directive Prettier (CI régénérant `.adonisjs/` depuis un dossier vide), conservation de tous les titres de tests actifs de la base, et appariement par chemin relatif exact pour les assouplissements.
+- Restreindre les scripts de porte dans `package.json` aux commandes de contrôle (`lint`, `typecheck`, `test`, `check`, `check:criteria`, `gates` et leurs `pre`/`post`), autoriser l'ajout de suites/jobs pendant L02 tout en bloquant la modification de contrôles existants, et ajouter le régime de PR de scission dans le protocole.
+- Fixer le nom du fichier des valeurs neutralisées à `tests/secrecy/neutralized_values.ts` dans `docs/secrecy.md` et vérifier aussi les renommages (`previousFilename`).
+- Appliquer session et Shield par défaut à toutes les routes via `app/middleware/session_and_shield_middleware.ts` dans `router.use()`, en n'exemptant que `health_checks.live` (`/health/live`).
+**Autres possibilités.** Conserver des expressions régulières sur les diffs bruts ou laisser chaque route opter pour `session`/`shield` : écarté car fragile face aux exemples de tests, aux gabarits Vue et aux oublis lors des lots suivants.
+**Pour revenir en arrière.** Réunir les modules dans `scripts/gates.ts` ou modifier les règles dans une PR dédiée aux portes.
+
+## 2026-12-19 — Rapports d'exécution Japa et format d'écartement d'un bloquant (lot L01, PR #1)
+**Question.** Comment vérifier en CI que chaque critère dû a réellement été exécuté et réussi sans neutralisation, tout en gardant `pnpm check` utilisable localement sans Docker, et comment vérifier formellement l'écartement d'un bloquant ?
+**Choix.** Un plugin Japa dans `tests/bootstrap.ts` écrit un rapport JSON par suite (`tmp/test-reports/<suite>.json`), téléversé comme artefact par les jobs `test` et `docker` (et `browser` à partir de L02), puis vérifié par `pnpm check:criteria --require-reports` dans le job `criteria`. Localement, `pnpm check` exécute `check:criteria` sans `--require-reports`, ce qui contrôle les rapports présents (`unit`, `functional`) sans exiger Docker. Pour R9, l'écartement d'un bloquant exige deux lignes vérifiables sur le même SHA : `Écartement : <ID> | SHA : <sha> | Raison : ...` et `Accord écartement : <ID> | SHA : <sha> | Relecteur : <fournisseur>`.
+**Autres possibilités.** Analyser la sortie texte brute de Japa ou ajouter un champ obligatoire dans l'en-tête à 5 lignes des avis : écarté pour éviter de fragiliser le parseur d'avis ou de dépendre du formatage terminal.
+**Pour revenir en arrière.** Remplacer le plugin Japa dans `tests/bootstrap.ts` et ajuster `scripts/check_criteria.ts` / `scripts/gates.ts`.
+
+## 2026-12-19 — Vérification réelle de DEP-4 via la suite Japa `docker` (lot L01)
+**Question.** Comment `scripts/check_criteria.ts` reconnaît-il honnêtement `DEP-4`, qui est vérifié par un démarrage réel de l'image Docker en CI ?
+**Choix.** Ajouter une suite Japa `docker` (`tests/docker/container.spec.ts`) contenant un vrai test `DEP-4` qui démarre l'image sur un volume vide, vérifie l'utilisateur non root, les permissions, `/health/live`, le rendu SSR, `/assets/` et la persistance SQLite après redémarrage. `scripts/check_criteria.ts` accepte la suite `docker` pour les critères non-e2e, et le job CI `docker` exécute `pnpm test docker` sur l'image construite.
+**Autres possibilités.** Un script shell isolé avec exemption dans `check_criteria.ts` : écarté pour éviter toute exemption dans la vérification des critères.
+**Pour revenir en arrière.** Déplacer la vérification hors de Japa et adapter `scripts/check_criteria.ts`.
+
+## 2026-12-19 — Porte 3 et job CI `browser` avant L02 (lot L01)
+**Question.** La suite anti-spoil (`tests/secrecy/routes.ts`) et la suite navigateur (`tests/browser/`) arrivent en L02 : comment éviter qu'une porte ou un job passe à vide après L02 ?
+**Choix.** Dans `scripts/gates.ts`, la porte 3 ne passe sans registre que tant que L02 n'est pas `fait` et que `tests/secrecy/routes.ts` n'existe pas ; dès que L02 passe à `fait` (ou que le fichier existe), elle exige un `tests/secrecy/routes.ts` non vide et le job CI `test` vert. De même, le job CI `browser` échoue automatiquement si L02 est marqué `fait` dans `docs/roadmap.md` sans que la suite navigateur soit branchée.
+**Autres possibilités.** Laisser un job vide ou désactiver la porte 3 : écarté car cela risquerait de rester actif par oubli après L02.
+**Pour revenir en arrière.** Remplacer la garde pré-L02 directement lors de L02 (dans la PR dédiée aux portes si nécessaire).
+
+## 2026-12-19 — Chemins déclenchant l'avis `visuel` dans `scripts/gates.ts` (lot L01)
+**Question.** Quels fichiers modifiés comptent comme un changement d'écran exigeant un avis `visuel` ?
+**Choix.** Tout fichier sous `inertia/pages/`, `inertia/layouts/`, `inertia/components/` ou `inertia/css/`.
+**Autres possibilités.** Tout le dossier `inertia/` (y compris les types et le client généré) : écarté pour éviter des faux positifs sur les changements purement techniques.
+**Pour revenir en arrière.** Ajuster `SCREEN_FILE_PATTERNS` dans `scripts/gates.ts` via une PR dédiée aux portes.
+
+## 2026-12-19 — Version `better-sqlite3` 13.x et driver de session `cookie` en L01 (lot L01)
+**Question.** `docs/architecture.md` mentionnait `better-sqlite3` 12.x et le store de session `database`, alors qu'AdonisJS 7 / `@adonisjs/lucid` 22.5 teste `better-sqlite3` 13.2.0 et que la table `sessions` arrive en L03.
+**Choix.** Utiliser `better-sqlite3` 13.2.0 (aligné avec Lucid 22.5) et le store `cookie` par défaut en L01 (`memory` en test) ; L03 introduira la migration `sessions` et basculera sur le store `database`.
+**Autres possibilités.** Épingler `better-sqlite3` 12.x ou créer la table `sessions` dès L01 : écarté pour suivre Lucid 22.5 et ne pas créer de table inutilisée en L01.
+**Pour revenir en arrière.** Basculer `SESSION_DRIVER=database` dès l'ajout de la migration `sessions` en L03.
