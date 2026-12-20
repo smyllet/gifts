@@ -44,43 +44,58 @@ export function findInvitation(token: string) {
     .first()
 }
 
+class DuplicateInvitationCredential extends Error {}
+
 export function acceptInvitation(
   id: string,
   credential: WebAuthnCredential,
   userHandle: string,
   label: string
 ) {
-  return db.transaction(async (trx) => {
-    // Deleting first acquires SQLite's write lock before reading or creating the account.
-    const [link] = await trx.rawQuery<{ person_id: string; grants_admin: number }[]>(
-      `DELETE FROM one_time_links
+  return db
+    .transaction(async (trx) => {
+      // Deleting first acquires SQLite's write lock before reading or creating the account.
+      const [link] = await trx.rawQuery<{ person_id: string; grants_admin: number }[]>(
+        `DELETE FROM one_time_links
         WHERE id = ? AND kind = 'invitation' AND expires_at > ?
           AND NOT EXISTS (SELECT 1 FROM accounts WHERE accounts.person_id = one_time_links.person_id)
         RETURNING person_id, grants_admin`,
-      [id, Date.now()]
-    )
-    if (!link) return null
+        [id, Date.now()]
+      )
+      if (!link) return null
 
-    const account = await Account.create(
-      {
-        id: randomUUIDv7(),
-        personId: link.person_id,
-        isAdmin: Boolean(link.grants_admin),
-        webauthnUserId: userHandle,
-      },
-      { client: trx }
-    )
+      const account = await Account.create(
+        {
+          id: randomUUIDv7(),
+          personId: link.person_id,
+          isAdmin: Boolean(link.grants_admin),
+          webauthnUserId: userHandle,
+        },
+        { client: trx }
+      )
 
-    await trx.table('passkeys').insert({
-      id: randomUUIDv7(),
-      account_id: account.id,
-      credential_id: credential.id,
-      public_key: Buffer.from(credential.publicKey),
-      counter: credential.counter,
-      transports: JSON.stringify(credential.transports ?? []),
-      label,
-      last_used_at: new Date().toISOString(),
+      const keys = await trx.rawQuery<{ id: string }[]>(
+        `INSERT INTO passkeys
+           (id, account_id, credential_id, public_key, counter, transports, label, last_used_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (credential_id) DO NOTHING
+         RETURNING id`,
+        [
+          randomUUIDv7(),
+          account.id,
+          credential.id,
+          Buffer.from(credential.publicKey),
+          credential.counter,
+          JSON.stringify(credential.transports ?? []),
+          label,
+          new Date().toISOString(),
+        ]
+      )
+      if (!keys.length) throw new DuplicateInvitationCredential()
+      return account
     })
-    return account
-  })
+    .catch((error: unknown) => {
+      if (error instanceof DuplicateInvitationCredential) return false as const
+      throw error
+    })
 }

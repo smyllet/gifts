@@ -24,7 +24,7 @@ Conçue pour le téléphone d'abord.
 - Pages sans session (connexion, invitation, récupération, lien d'appareil) : une colonne étroite, centrée, sans navigation.
 - Lien de partage : la Liste sans navigation, avec le nom de l'application en petit.
 
-La connexion et l’Invitation reprennent la colonne étroite de la maquette. L’accueil connecté de L03 salue la Personne et donne accès à la déconnexion. Les onglets s’ajoutent quand leurs pages deviennent disponibles. Les pages d’erreur reprennent la colonne de l’Invitation.
+La connexion et l’Invitation reprennent la colonne étroite de la maquette. L’accueil connecté de L03 salue la Personne et donne accès à la déconnexion. Les onglets s’ajoutent quand leurs pages deviennent disponibles. Les pages d’erreur reprennent la colonne de l’Invitation. Les pages de connexion, d’Invitation et d’accueil ont chacune un titre de navigateur. Pendant une confirmation, le bouton indique l’attente. En cas d’échec, le message reçoit le focus et est annoncé. La consigne de confirmation disparaît quand l’écran propose de copier l’adresse.
 
 ## Pages
 | Page | Contenu |

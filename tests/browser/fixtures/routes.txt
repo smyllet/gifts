@@ -11,3 +11,7 @@ router.get('/test/app-shell', ({ inertia }) =>
     skipLabel: 'Aller au contenu',
   })
 )
+
+router.get('/invitation/:token/test-failure', ({ params }) => {
+  throw new Error(`Fixture failed for ${params.token}`)
+})

@@ -7,6 +7,7 @@ const sessionConfig = defineConfig({
   cookieName: 'gifts-session',
   clearWithBrowser: false,
   age: '180 days',
+  renewMissingSessionId: true,
   cookie: {
     path: '/',
     httpOnly: true,

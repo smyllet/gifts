@@ -11,6 +11,7 @@ const props = defineProps<{
   optionsUrl: string
   submitUrl: string
   label: string
+  busyLabel: string
   failure: string
   unsupported: string
   copyLabel: string
@@ -20,6 +21,8 @@ const props = defineProps<{
 const available = ref(true)
 const busy = ref(false)
 const message = ref('')
+const failureMessage = ref('')
+const alert = ref<HTMLElement | null>(null)
 const address = ref('')
 const addressField = ref<HTMLInputElement | null>(null)
 
@@ -41,7 +44,8 @@ async function post(url: string, body?: unknown) {
   })
   const data = await response.json()
   if (!response.ok) {
-    message.value = typeof data.message === 'string' ? data.message : props.failure
+    const detail = data.message ?? data.errors?.[0]?.message
+    failureMessage.value = typeof detail === 'string' ? detail : props.failure
     throw new Error('Passkey request refused')
   }
   return data
@@ -51,6 +55,7 @@ async function submit() {
   if (busy.value) return
   busy.value = true
   message.value = ''
+  failureMessage.value = ''
   try {
     const optionsJSON = await post(props.optionsUrl)
     const result =
@@ -60,7 +65,9 @@ async function submit() {
     const { redirect } = await post(props.submitUrl, result)
     window.location.replace(redirect)
   } catch {
-    message.value ||= props.failure
+    failureMessage.value ||= props.failure
+    await nextTick()
+    alert.value?.focus()
   } finally {
     busy.value = false
   }
@@ -81,9 +88,12 @@ async function copyAddress() {
 
 <template>
   <div class="auth-controls">
-    <button v-if="available" type="button" class="button" :aria-disabled="busy" @click="submit">
-      {{ label }}
-    </button>
+    <template v-if="available">
+      <button type="button" class="button" :aria-busy="busy" :aria-disabled="busy" @click="submit">
+        {{ busy ? busyLabel : label }}
+      </button>
+      <slot />
+    </template>
     <template v-else>
       <p>{{ unsupported }}</p>
       <button type="button" class="button" @click="copyAddress">{{ copyLabel }}</button>
@@ -96,6 +106,7 @@ async function copyAddress() {
         readonly
       />
     </template>
+    <p v-if="failureMessage" ref="alert" role="alert" tabindex="-1">{{ failureMessage }}</p>
     <p v-if="message" role="status">{{ message }}</p>
   </div>
 </template>

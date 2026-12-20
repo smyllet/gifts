@@ -21,7 +21,7 @@ Seul l'utilisateur déploie. Un agent prépare l'image et la documentation, mais
 Le dépôt fournit `compose.example.yml`, commenté.
 
 ## HTTPS et reverse proxy
-Le proxy fournit HTTPS aux passkeys et aux cookies. Renseigner `TRUSTED_PROXIES` avec les adresses ou réseaux CIDR des seuls relais maîtrisés, séparés par des virgules. Utiliser l’adresse du pair telle qu’Adonis la voit dans le conteneur. Le proxy de bordure doit écraser `X-Forwarded-For` reçu du client, et le conteneur doit rester inaccessible directement depuis Internet. Laisser passer des corps de 16 Mo.
+Le proxy fournit HTTPS aux passkeys et aux cookies. L’exemple Compose exige `TRUSTED_PROXIES` avant le démarrage. En production, sans cette variable, l’application avertit que les limites de débit utilisent l’adresse de la connexion directe. Renseigner `TRUSTED_PROXIES` avec les adresses ou réseaux CIDR des seuls relais maîtrisés, séparés par des virgules. Utiliser l’adresse du pair telle qu’Adonis la voit dans le conteneur. Le proxy de bordure doit écraser `X-Forwarded-For` reçu du client, et le conteneur doit rester inaccessible directement depuis Internet. Laisser passer des corps de 16 Mo.
 
 Désactiver les journaux d’accès pour `/invitation/` et `/link/` et garder les traces de requête brutes désactivées. Le lien affiché par `admin:invite` est à remettre en privé à la Personne.
 

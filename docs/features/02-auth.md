@@ -35,10 +35,10 @@ Règles communes aux trois sortes :
 - Enregistrer la passkey ouvre la session.
 
 ### Session
-- 180 jours, prolongée à chaque usage. Identifiant de session renouvelé à la connexion.
+- Session connectée de 180 jours, prolongée à chaque usage. Identifiant de session renouvelé à la connexion.
 - « Se déconnecter » ferme la session de l'appareil, retire son abonnement push et vide l'historique Inertia.
 
-Le serveur utilise le store SQLite de la session Adonis. La déconnexion renouvelle l’identifiant, ferme la session précédente et demande à Inertia d’effacer son historique. Le nettoyage des abonnements push sera appliqué lorsque les abonnements seront disponibles.
+Le serveur utilise le store SQLite de la session Adonis pour les Comptes connectés. Avant la connexion, la session dure 30 minutes et reste dans un cookie chiffré. Une page restée ouverte affiche un message si le formulaire a expiré. Chaque onglet vide son historique Inertia quand il arrive sur une page sans session. Les aperçus et les demandes d’options restent hors du quota de soumissions. La déconnexion renouvelle l’identifiant, ferme la session précédente et demande à Inertia d’effacer son historique. Le nettoyage des abonnements push sera appliqué lorsque les abonnements seront disponibles.
 
 ### Mes appareils (page Moi)
 - Liste des passkeys : nom, date d'ajout, dernière utilisation. On peut les renommer.

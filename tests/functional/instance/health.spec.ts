@@ -28,7 +28,7 @@ test.group('Instance health', () => {
     const html = response.text()
     const titleMatches = html.match(/<title\b[^>]*>.*?<\/title>/g) ?? []
     assert.lengthOf(titleMatches, 1)
-    assert.include(titleMatches[0], '>Gifts<')
+    assert.include(titleMatches[0], '>Accueil - Gifts<')
   })
 
   test('session, CSRF, and security headers apply by default to routes other than /health/live', async ({

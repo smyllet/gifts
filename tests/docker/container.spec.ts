@@ -93,8 +93,6 @@ test.group('Docker image', () => {
         `APP_KEY=${appKey}`,
         '-e',
         'APP_URL=https://gifts.example.test',
-        '-e',
-        'SESSION_DRIVER=cookie',
         imageTag,
       ])
     }

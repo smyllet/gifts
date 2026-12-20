@@ -169,6 +169,7 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
         return {
           baseUrl,
           httpsUrl,
+          databasePath: join(directory, 'storage', 'db.sqlite3'),
           cleanup,
           logs: () => output,
           command,

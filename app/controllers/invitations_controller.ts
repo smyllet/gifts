@@ -26,6 +26,7 @@ export default class InvitationsController {
         await view.render('invitation_status', {
           ...instanceBrand(),
           title,
+          pageTitle: i18n.t(current ? 'auth.account_open_title' : 'auth.link_invalid'),
           instructions: i18n.t(current ? 'auth.sign_out_first' : 'auth.link_help'),
           url: router.urlBuilder.urlFor(current ? 'sessions.destroy' : 'sessions.create'),
           label: i18n.t(current ? 'auth.sign_out' : 'auth.sign_in'),
@@ -37,6 +38,8 @@ export default class InvitationsController {
     const linkParams = { kind: 'invitation', token: params.token }
     return inertia.render('auth/invitation', {
       ...instanceBrand(),
+      title: i18n.t('auth.invitation_title'),
+      busyLabel: i18n.t('auth.confirming'),
       greeting: i18n.t('auth.greeting', { name: invitation.name }),
       initial: [...invitation.name][0].toLocaleUpperCase('fr'),
       intro: i18n.t('auth.invitation_intro'),

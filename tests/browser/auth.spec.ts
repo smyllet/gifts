@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { DatabaseSync } from 'node:sqlite'
 import AxeBuilder from '@axe-core/playwright'
 import { mkdir } from 'node:fs/promises'
 import { test } from '@japa/runner'
@@ -102,6 +103,10 @@ test('Invitation does not send its token as a Referer or record it in production
   const missing = await page.goto(`${production.httpsUrl}/link/invitation/${token}`)
   assert.equal(missing?.status(), 404)
   assert.notInclude(await missing!.text(), token)
+  const failure = await page.goto(`${invitation}/test-failure`)
+  assert.equal(failure?.status(), 500)
+  assert.notInclude(await failure!.text(), token)
+  assert.include(production.logs(), 'Private link request failed')
   assert.notInclude(production.logs(), token)
   assert.isAbove(requests.length, 2)
   assert.deepEqual(
@@ -133,6 +138,21 @@ for (const viewport of [
     await page.goto(stdout.trim().split('\n').at(-1)!)
     await page.getByRole('heading', { name: `Bonjour ${name}` }).waitFor()
     await page.evaluate(() => document.fonts.ready)
+    assert.equal(await page.title(), 'Invitation - Gifts')
+    assert.equal(
+      await page
+        .locator('.invite-art')
+        .evaluate((element) => getComputedStyle(element).borderRadius),
+      '28px'
+    )
+    assert.equal(
+      await page.locator('.invite-avatar').evaluate((element) => getComputedStyle(element).width),
+      '54px'
+    )
+    assert.equal(
+      await page.locator('.page-title').evaluate((element) => getComputedStyle(element).hyphens),
+      'auto'
+    )
     const captureDir = 'tmp/l03-visual'
     await mkdir(captureDir, { recursive: true })
     await page.screenshot({
@@ -160,6 +180,13 @@ for (const viewport of [
     await page.keyboard.press('Enter')
     await page.waitForURL(`${production.httpsUrl}/`)
     await page.getByRole('heading', { name: `Bonjour ${name}` }).waitFor()
+    assert.equal(await page.title(), 'Accueil - Gifts')
+    const brand = await page.locator('.brand-mark').evaluate((element) => {
+      const style = getComputedStyle(element)
+      return [style.fontFamily, style.fontWeight, style.fontSize]
+    })
+    assert.include(brand[0], 'Bricolage Grotesque')
+    assert.deepEqual(brand.slice(1), ['800', '22px'])
     await page.screenshot({ path: `${captureDir}/home-${viewport.width}.png`, fullPage: true })
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '200%'
@@ -173,3 +200,138 @@ for (const viewport of [
     await page.screenshot({ path: `${captureDir}/home-${viewport.width}-zoom.png`, fullPage: true })
   })
 }
+
+test('AUTH-16 clears another tab’s history when it reaches the login page')
+  .with(['logout', 'expired', 'revoked'])
+  .run(async ({ assert, browserContext }, ending) => {
+    const name = `Florélune-${ending}`
+    const page = await enroll(assert, browserContext, name)
+    const other = await browserContext.newPage()
+    await other.goto(`${production.httpsUrl}/`)
+    await other.getByRole('heading', { name: `Bonjour ${name}` }).waitFor()
+    if (ending === 'logout') {
+      await page.getByRole('button', { name: 'Se déconnecter' }).click()
+      await page.waitForURL('**/login')
+    } else {
+      const fixture = new DatabaseSync(production.databasePath)
+      try {
+        const account = fixture
+          .prepare(
+            'SELECT accounts.id FROM accounts JOIN people ON people.id = accounts.person_id WHERE people.name = ?'
+          )
+          .get(name)!
+        fixture
+          .prepare(
+            ending === 'expired'
+              ? 'UPDATE sessions SET expires_at = 0 WHERE user_id = ?'
+              : 'DELETE FROM sessions WHERE user_id = ?'
+          )
+          .run(account.id)
+      } finally {
+        fixture.close()
+      }
+    }
+    await other.getByRole('link', { name: 'Accueil' }).click()
+    await other.waitForURL('**/login', { timeout: 5000 })
+    await other.goBack()
+    await other.getByRole('button', { name: 'Se connecter' }).waitFor({ timeout: 5000 })
+    assert.equal(await other.getByRole('heading', { name: `Bonjour ${name}` }).count(), 0)
+  })
+
+test('Passkey errors get focus and announce the localized rate limit after a busy state', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await browserContext.newPage()
+  let respond!: () => void
+  const blocked = new Promise<void>((resolve) => {
+    respond = resolve
+  })
+  await page.route('**/login/options', async (route) => {
+    await blocked
+    await route.fulfill({
+      status: 429,
+      json: { errors: [{ message: 'Trop de tentatives. Réessaie dans un instant.' }] },
+    })
+  })
+  await page.goto(`${production.httpsUrl}/login`)
+  try {
+    assert.equal(await page.title(), 'Connexion - Gifts')
+    const button = page.getByRole('button', { name: 'Se connecter' })
+    await button.click()
+    assert.equal(
+      await page.locator('button[aria-busy=true]').textContent(),
+      'Confirmation en cours…'
+    )
+  } finally {
+    respond()
+  }
+  const alert = page.getByRole('alert')
+  await alert.waitFor()
+  assert.equal(await alert.textContent(), 'Trop de tentatives. Réessaie dans un instant.')
+  assert.isTrue(await alert.evaluate((element) => document.activeElement === element))
+})
+
+test('Invitation fallback omits the phone confirmation and keeps distinct status titles', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await browserContext.newPage()
+  const { stdout } = await production.command('admin:invite', 'Aubépine-Lune')
+  const invitation = stdout.trim().split('\n').at(-1)!
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', { value: 'WhatsApp' })
+  })
+  await page.goto(invitation)
+  await page.getByRole('button', { name: 'Copier l’adresse' }).waitFor()
+  assert.equal(await page.locator('.invite-footnote').count(), 0)
+  await page.goto(`${production.httpsUrl}/invitation/inconnue`)
+  assert.equal(await page.title(), 'Ce lien n’est plus valable - Gifts')
+
+  const signedIn = await enroll(assert, browserContext, 'Floréclat')
+  await signedIn.goto(invitation)
+  assert.equal(await signedIn.title(), 'Session déjà ouverte - Gifts')
+  const form = await signedIn.locator('form').boundingBox()
+  const submit = await signedIn.getByRole('button', { name: 'Se déconnecter' }).boundingBox()
+  assert.closeTo(submit!.width, form!.width, 1)
+})
+
+test('An expired CSRF cookie produces a visible message and allows a second logout attempt', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enroll(assert, browserContext, 'Fleurélune')
+  const cookies = await browserContext.cookies()
+  const xsrf = cookies.find(({ name }) => name === 'XSRF-TOKEN')
+  assert.closeTo(xsrf!.expires - Date.now() / 1000, 180 * 24 * 60 * 60, 10)
+  await browserContext.clearCookies({ name: 'XSRF-TOKEN' })
+  await page.getByRole('button', { name: 'Se déconnecter' }).click()
+  const alert = page.getByRole('alert')
+  await alert.waitFor()
+  assert.equal(await alert.textContent(), 'Le formulaire a expiré. Réessaie.')
+  await page.getByRole('button', { name: 'Se déconnecter' }).click()
+  await page.waitForURL('**/login')
+})
+
+test('A cancelled Invitation confirmation focuses a plain-language retry message', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await browserContext.newPage()
+  const { stdout } = await production.command('admin:invite', 'Roséclat')
+  await page.addInitScript(() => {
+    navigator.credentials.create = async () => {
+      throw new DOMException('Confirmation cancelled', 'NotAllowedError')
+    }
+  })
+  await page.goto(stdout.trim().split('\n').at(-1)!)
+  await page.getByRole('button', { name: 'Entrer' }).click()
+  const alert = page.getByRole('alert')
+  await alert.waitFor()
+  assert.include(await alert.textContent(), 'Réessaie avec ton visage, ton empreinte ou le code')
+  assert.isTrue(await alert.evaluate((element) => document.activeElement === element))
+  assert.equal(
+    await page.getByRole('button', { name: 'Entrer' }).getAttribute('aria-busy'),
+    'false'
+  )
+})

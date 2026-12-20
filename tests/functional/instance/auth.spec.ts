@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, generateKeyPairSync } from 'node:crypto'
 import { test } from '@japa/runner'
 import env from '#start/env'
 import Account from '#models/account'
@@ -9,11 +9,13 @@ import limiter from '@adonisjs/limiter/services/main'
 import { demoPeople } from '#services/demo_account'
 import { createInvitation } from '#services/one_time_link_service'
 import {
+  authentication,
   demoSession,
   makeInvitation,
   postWithSession,
   registration,
   sessionCookies,
+  withSessionCookies,
 } from '../../helpers/auth.js'
 
 function adminInvite(...args: string[]) {
@@ -104,7 +106,7 @@ test.group('Authentication', (group) => {
     const cookies = sessionCookies(await client.get('/login'))
     const other = sessionCookies(await client.get('/login'))
 
-    for (const problem of ['wrong-session', 'expired', 'origin', 'rp-id']) {
+    for (const problem of ['wrong-session', 'expired', 'origin', 'rp-id', 'wrong-challenge']) {
       const options = await postWithSession(client, `${path}/options`, cookies)
       options.assertStatus(200)
       const challenge = options.body().challenge
@@ -113,7 +115,7 @@ test.group('Authentication', (group) => {
           .from('login_challenges')
           .where('value', challenge)
           .update({ expires_at: Date.now() - 1 })
-      const response = registration(challenge, {
+      const response = registration(problem === 'wrong-challenge' ? 'wrong-challenge' : challenge, {
         origin: problem === 'origin' ? 'https://other.example' : undefined,
         rpID: problem === 'rp-id' ? 'other.example' : undefined,
       })
@@ -141,6 +143,71 @@ test.group('Authentication', (group) => {
     )
     accepted.assertStatus(200)
   })
+
+  test('AUTH-3 AUTH-4 enforce ceremony validation during login')
+    .with(['origin', 'rp-id', 'wrong-challenge', 'expired', 'wrong-session', 'unverified', 'used'])
+    .run(async ({ client, assert }, problem) => {
+      const { token } = await makeInvitation()
+      const path = `/link/invitation/${token}`
+      const enrollment = sessionCookies(await client.get('/login'))
+      const registrationOptions = await postWithSession(client, `${path}/options`, enrollment)
+      registrationOptions.assertStatus(200)
+      const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+      const key = registration(registrationOptions.body().challenge, { publicKey })
+      const registered = await postWithSession(client, path, enrollment, key)
+      registered.assertStatus(200)
+
+      const guest = sessionCookies(await client.get('/login'))
+      const options = await postWithSession(client, '/login/options', guest)
+      options.assertStatus(200)
+      const challenge = options.body().challenge
+      const credential = { id: key.id, privateKey, userHandle: registrationOptions.body().user.id }
+      const valid = authentication(challenge, credential)
+      if (problem === 'expired') {
+        await db
+          .from('login_challenges')
+          .where('value', challenge)
+          .update({ expires_at: Date.now() - 1 })
+      }
+      if (problem === 'used') {
+        const failed = await postWithSession(client, '/login', guest, { id: 'unknown' })
+        failed.assertStatus(401)
+      }
+      const other = sessionCookies(await client.get('/login'))
+      const rejected = await postWithSession(
+        client,
+        '/login',
+        problem === 'wrong-session' ? other : guest,
+        authentication(
+          problem === 'wrong-challenge' ? registrationOptions.body().challenge : challenge,
+          credential,
+          {
+            origin: problem === 'origin' ? 'https://other.example' : undefined,
+            rpID: problem === 'rp-id' ? 'other.example' : undefined,
+            userVerified: problem !== 'unverified',
+          }
+        )
+      )
+      rejected.assertStatus(401)
+      assert.isUndefined(rejected.body().redirect)
+
+      if (problem === 'wrong-session') {
+        const accepted = await postWithSession(client, '/login', guest, valid)
+        accepted.assertStatus(200)
+      } else {
+        const replay = await postWithSession(client, '/login', guest, valid)
+        replay.assertStatus(401)
+        const fresh = await postWithSession(client, '/login/options', guest)
+        fresh.assertStatus(200)
+        const accepted = await postWithSession(
+          client,
+          '/login',
+          guest,
+          authentication(fresh.body().challenge, credential)
+        )
+        accepted.assertStatus(200)
+      }
+    })
 
   test('AUTH-5 previews preserve the Invitation and concurrent acceptance creates one Account', async ({
     client,
@@ -306,15 +373,97 @@ test.group('Authentication', (group) => {
         .get('/invitation/unknown')
         .header('X-Forwarded-For', `192.0.2.${attempt + 1}`)
       forwarded.assertStatus(404)
-      const login = await postWithSession(client, '/login/options', guest)
-      login.assertStatus(200)
+      const options = await postWithSession(client, '/login/options', guest)
+      options.assertStatus(200)
+      const login = await postWithSession(client, '/login', guest)
+      login.assertStatus(401)
+      const invitation = await postWithSession(client, '/link/invitation/unknown', guest)
+      invitation.assertStatus(404)
     }
-    const limited = await client.get('/invitation/unknown').accept('json')
+    const limited = await postWithSession(client, '/link/invitation/unknown', guest)
     limited.assertStatus(429)
     limited.assertTextIncludes('Trop de tentatives. Réessaie dans un instant.')
-    const loginLimit = await postWithSession(client, '/login/options', guest)
+    const loginLimit = await postWithSession(client, '/login', guest)
     loginLimit.assertStatus(429)
     loginLimit.assertTextIncludes('Trop de tentatives. Réessaie dans un instant.')
+    const preview = await client.get('/invitation/unknown')
+    preview.assertStatus(404)
+    const html = await withSessionCookies(client.post('/link/invitation/unknown'), guest)
+      .header('X-CSRF-TOKEN', guest['XSRF-TOKEN'])
+      .accept('html')
+      .json({})
+    html.assertStatus(429)
+    html.assertTextIncludes('<h1')
+    html.assertTextIncludes('Trop de tentatives. Réessaie dans un instant.')
+  })
+
+  test('Anonymous pages create no persistent sessions', async ({ assert, client }) => {
+    await client.get('/login')
+    await client.get('/invitation/unknown')
+    await client.get('/?anchor=home').redirects(0)
+    assert.lengthOf(await db.from('sessions').whereNull('user_id'), 0)
+  })
+
+  test('Options keep outstanding challenges bounded and reclaim expired space', async ({
+    assert,
+    client,
+  }) => {
+    const guest = sessionCookies(await client.get('/login'))
+    const initial = await postWithSession(client, '/login/options', guest)
+    initial.assertStatus(200)
+    await db.rawQuery(
+      `WITH RECURSIVE numbers(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM numbers WHERE i<9999)
+       INSERT INTO login_challenges (session_id, purpose, value, expires_at)
+       SELECT 'fixture-' || i, 'login', 'fixture-' || i, ? FROM numbers`,
+      [Date.now() + 60_000]
+    )
+    try {
+      const other = sessionCookies(await client.get('/login'))
+      const full = await postWithSession(client, '/login/options', other)
+      assert.equal(full.status(), 503)
+      const renewed = await postWithSession(client, '/login/options', guest)
+      renewed.assertStatus(200)
+      assert.notEqual(renewed.body().challenge, initial.body().challenge)
+      await db.from('login_challenges').where('session_id', 'fixture-1').update({ expires_at: 0 })
+      const freed = await postWithSession(client, '/login/options', other)
+      freed.assertStatus(200)
+      const count = await db.from('login_challenges').count('* as total').first()
+      assert.equal(count?.total, 10_000)
+    } finally {
+      await db.from('login_challenges').whereLike('session_id', 'fixture-%').delete()
+    }
+  })
+
+  test('Duplicate credentials leave the Invitation usable', async ({ assert, client }) => {
+    const guest = sessionCookies(await client.get('/login'))
+    const { id, token } = await makeInvitation()
+    const path = `/link/invitation/${token}`
+    const options = await postWithSession(client, `${path}/options`, guest)
+    const result = registration(options.body().challenge)
+    const login = await demoSession(client)
+    login.assertStatus(302)
+    const account = await db.from('accounts').where('person_id', demoPeople[0].id).firstOrFail()
+    await db.table('passkeys').insert({
+      id: account.id,
+      account_id: account.id,
+      credential_id: result.id,
+      public_key: Buffer.from([1]),
+      counter: 0,
+      transports: '[]',
+      label: 'Fixture',
+    })
+    const rejected = await postWithSession(client, path, guest, result)
+    rejected.assertStatus(400)
+    assert.isNull(await db.from('accounts').where('person_id', id).first())
+    assert.isDefined(await db.from('one_time_links').where('person_id', id).first())
+    const retry = await postWithSession(client, `${path}/options`, guest)
+    const accepted = await postWithSession(
+      client,
+      path,
+      guest,
+      registration(retry.body().challenge)
+    )
+    accepted.assertStatus(200)
   })
 
   test('AUTH-14 returns the validated target after establishing a session', async ({

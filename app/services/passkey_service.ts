@@ -27,11 +27,30 @@ async function saveChallenge(
     user_handle: userHandle ?? null,
     expires_at: Date.now() + lifetime,
   }
-  await db
-    .table('login_challenges')
-    .insert(challenge)
-    .onConflict(['session_id', 'purpose'])
-    .merge(['value', 'user_handle', 'expires_at'])
+  // Limit outstanding options independently of the attempt counters.
+  const stored = await db.transaction(async (trx) => {
+    await trx.from('login_challenges').where('expires_at', '<=', Date.now()).delete()
+    return trx.rawQuery<{ value: string }[]>(
+      `INSERT INTO login_challenges (session_id, purpose, value, user_handle, expires_at)
+       SELECT ?, ?, ?, NULLIF(?, ''), ?
+       WHERE EXISTS (
+         SELECT 1 FROM login_challenges WHERE session_id = ? AND purpose = ?
+       ) OR (SELECT COUNT(*) FROM login_challenges) < 10000
+       ON CONFLICT (session_id, purpose) DO UPDATE SET
+         value = excluded.value, user_handle = excluded.user_handle, expires_at = excluded.expires_at
+       RETURNING value`,
+      [
+        sessionId,
+        purpose,
+        value,
+        challenge.user_handle ?? '',
+        challenge.expires_at,
+        sessionId,
+        purpose,
+      ]
+    )
+  })
+  return stored.length > 0
 }
 
 async function consumeChallenge(sessionId: string, purpose: string) {
@@ -59,8 +78,13 @@ export async function registrationOptions(
     authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
     timeout: lifetime,
   })
-  await saveChallenge(sessionId, invitationId, options.challenge, userID.toString('base64url'))
-  return options
+  const saved = await saveChallenge(
+    sessionId,
+    invitationId,
+    options.challenge,
+    userID.toString('base64url')
+  )
+  return saved ? options : null
 }
 
 export async function verifyRegistration(sessionId: string, invitationId: string, input: unknown) {
@@ -88,8 +112,8 @@ export async function authenticationOptions(sessionId: string) {
     userVerification: 'required',
     timeout: lifetime,
   })
-  await saveChallenge(sessionId, 'login', options.challenge)
-  return options
+  const saved = await saveChallenge(sessionId, 'login', options.challenge)
+  return saved ? options : null
 }
 
 export async function verifyAuthentication(sessionId: string, input: unknown) {

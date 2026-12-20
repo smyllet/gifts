@@ -85,14 +85,14 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 - Le fichier est sur un disque local, jamais sur un partage réseau.
 
 ## Sessions et sécurité
-- Cookie `HttpOnly`, `Secure` en production, `SameSite=Lax`. Session de **180 jours**, prolongée à chaque usage.
+- Cookie `HttpOnly`, `Secure` en production, `SameSite=Lax`. Session connectée de **180 jours**, prolongée à chaque usage. La session avant connexion est conservée 30 minutes dans un cookie chiffré et expirant côté serveur. Les options de passkey ne comptent pas comme des essais et ne créent aucune session SQLite. SQLite conserve au maximum 10 000 défis en attente, chacun pour cinq minutes. Les options reprennent un défi existant pour la même session et le même usage en le remplaçant.
 - Toute réponse d'une page non publique : `Cache-Control: private, no-store`.
 - `robots.txt` interdit tout, et chaque page porte `X-Robots-Tag: noindex, nofollow`.
 - Liens externes : `rel="noopener noreferrer"`, et `Referrer-Policy: same-origin`.
 - Session et Shield sont exécutés séparément par le routeur sur chaque route applicative, sauf la sonde de santé. AdonisJS écrit les modifications et messages temporaires de session après le traitement d’une erreur.
 - CSP : ressources de la même origine et nonce sur les scripts. En développement, Vite utilise des styles injectés et son WebSocket local. Les images distantes sont copiées sur le serveur, jamais affichées depuis leur site.
-- Historique Inertia chiffré partout, vidé à la déconnexion.
-- Limites de débit, par adresse IP : connexion et liens à usage unique, 20 essais par 10 minutes ; lien de partage, 60 pages par minute (ses images ne comptent pas). Pré-remplissage : 30 par heure et par Compte.
+- Historique Inertia chiffré partout, vidé à la déconnexion et à l’arrivée sur une page sans session.
+- Limites de débit, par adresse IP : connexion et liens à usage unique, 20 soumissions par 10 minutes, de façon indépendante pour la connexion et les liens ; lien de partage, 60 pages par minute (ses images ne comptent pas). Pré-remplissage : 30 par heure et par Compte.
 - `TRUSTED_PROXIES` liste les adresses ou réseaux CIDR des proxys autorisés, séparés par des virgules. Adonis remonte la chaîne depuis la connexion directe jusqu’au premier relais non approuvé. Si la liste est vide, seule l’adresse de la connexion directe compte.
 
 ## Images

@@ -16,6 +16,7 @@ export default class MaintenanceRun extends BaseCommand {
       for (const table of ['one_time_links', 'login_challenges', 'dev_login_links', 'sessions']) {
         await trx.from(table).where('expires_at', '<=', now).delete()
       }
+      await trx.from('rate_limits').where('expire', '<=', now).delete()
     })
     this.logger.info('Maintenance completed')
   }

@@ -11,7 +11,8 @@ export default class OneTimeLinksController {
     if (await ctx.auth.check()) {
       return ctx.response.status(403).send({ message: ctx.i18n.t('auth.sign_out_first') })
     }
-    return registrationOptions(ctx.session.sessionId, invitation.id, invitation.name)
+    const options = await registrationOptions(ctx.session.sessionId, invitation.id, invitation.name)
+    return options ?? ctx.response.status(503).send({ message: ctx.i18n.t('auth.try_again_later') })
   }
 
   async accept(ctx: HttpContext) {
@@ -49,6 +50,9 @@ export default class OneTimeLinksController {
       verification.userHandle,
       ctx.i18n.t(`auth.device_${device}`)
     )
+    if (account === false) {
+      return ctx.response.status(400).send({ message: ctx.i18n.t('auth.registration_failed') })
+    }
     if (!account) return ctx.response.status(404).send({ message: ctx.i18n.t('auth.link_invalid') })
     return { redirect: await openAccountSession(ctx, account) }
   }

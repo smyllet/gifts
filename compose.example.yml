@@ -26,7 +26,7 @@ services:
       # Obligatoire : adresse publique en HTTPS (nom d'hôte des passkeys)
       APP_URL: ${APP_URL:?APP_URL est obligatoire et doit être en https://}
       # Adresses ou réseaux CIDR des relais de confiance, séparés par des virgules :
-      # TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:?Renseigner les adresses des proxys de confiance}
       STORAGE_PATH: /app/storage
     volumes:
       # Contient db.sqlite3, images/ et backups/

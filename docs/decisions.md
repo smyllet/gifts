@@ -14,6 +14,12 @@ Les plus récentes en haut. Une décision annulée reste, avec un renvoi vers ce
 **Pour revenir en arrière.** Ce qu'il faudrait changer.
 ```
 
+## 2026-12-20 — Sessions avant connexion et limites d’essais (lot L03, PR #7)
+**Question.** Comment conserver la protection des formulaires et les défis à usage unique sans créer une session SQLite à chaque visite ?
+**Choix.** Le store de session Adonis place les sessions anonymes dans un cookie chiffré de 30 minutes. À la connexion, le nouvel identifiant est associé au Compte dans SQLite et reste valable 180 jours. Seules les soumissions de connexion et d’acceptation comptent dans leur limite respective. Le plafond de 10 000 défis SQLite reste indépendant des compteurs. Une demande d’options peut remplacer son propre défi même lorsque le plafond est atteint.
+**Autres possibilités.** Garder chaque visite dans SQLite fixe une durée de rétention sans borne sur le nombre de lignes. Stocker le défi uniquement dans le cookie empêche d’en garantir la consommation atomique.
+**Pour revenir en arrière.** Remplacer le stockage des sessions anonymes ou des défis par une solution conservant la durée, la liaison à la session et la consommation atomique.
+
 ## 2026-12-20 — Défis atomiques et parcours local (lot L03, PR #7)
 **Question.** Comment consommer un défi sous concurrence, essayer les passkeys sur le build et accéder aux Comptes de démo ?
 **Choix.** Le défi reste lié à la session via une ligne SQLite. Une suppression qui retourne la ligne précède la vérification, même si la réponse reçue est invalide. Deux compteurs par IP couvrent respectivement les requêtes de connexion et celles des liens. Un proxy HTTPS éphémère sur `localhost` permet au navigateur de vérifier le domaine et l’origine sur le build. Les liens de démo expirent après dix minutes. Le seeder affiche une seule fois l’Invitation de la Personne de démo sans Compte. L’accueil présente les actions déjà disponibles.

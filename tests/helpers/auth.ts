@@ -1,7 +1,14 @@
-import { createHash, generateKeyPairSync, randomBytes, randomUUIDv7 } from 'node:crypto'
-import type { ApiClient, ApiResponse } from '@japa/api-client'
+import {
+  createHash,
+  generateKeyPairSync,
+  randomBytes,
+  randomUUIDv7,
+  sign,
+  type KeyObject,
+} from 'node:crypto'
+import type { ApiClient, ApiRequest, ApiResponse } from '@japa/api-client'
 import { isoCBOR } from '@simplewebauthn/server/helpers'
-import type { RegistrationResponseJSON } from '@simplewebauthn/server'
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server'
 import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
 import { createDemoLogin, demoPeople } from '#services/demo_account'
@@ -22,15 +29,21 @@ export function sessionCookies(response: ApiResponse) {
   )
 }
 
+export function withSessionCookies(request: ApiRequest, cookies: Record<string, string>) {
+  for (const [name, value] of Object.entries(cookies)) {
+    if (name === 'gifts-session') request.cookie(name, value)
+    else request.encryptedCookie(name, value)
+  }
+  return request
+}
+
 export function postWithSession(
   client: ApiClient,
   path: string,
   cookies: Record<string, string>,
   body: object = {}
 ) {
-  return client
-    .post(path)
-    .cookies(cookies)
+  return withSessionCookies(client.post(path), cookies)
     .header('X-CSRF-TOKEN', cookies['XSRF-TOKEN'] ?? '')
     .accept('json')
     .redirects(0)
@@ -43,9 +56,9 @@ export function registration(
     origin = env.get('APP_URL'),
     rpID = new URL(env.get('APP_URL')).hostname,
     userVerified = true,
+    publicKey = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).publicKey,
   } = {}
 ): RegistrationResponseJSON {
-  const { publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
   const { x, y } = publicKey.export({ format: 'jwk' })
   const cose = isoCBOR.encode(
     new Map<number, number | Uint8Array>([
@@ -99,4 +112,37 @@ export async function demoSession(client: ApiClient, person = demoPeople[0]) {
     .ignore()
   const token = await createDemoLogin(person.name)
   return client.get(`/dev-login/${token}`).redirects(0)
+}
+
+export function authentication(
+  challenge: string,
+  credential: { id: string; userHandle: string; privateKey: KeyObject },
+  {
+    origin = env.get('APP_URL'),
+    rpID = new URL(env.get('APP_URL')).hostname,
+    userVerified = true,
+  } = {}
+): AuthenticationResponseJSON {
+  const clientData = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge, origin }))
+  const authenticatorData = Buffer.concat([
+    createHash('sha256').update(rpID).digest(),
+    Buffer.from([userVerified ? 0x05 : 0x01]),
+    Buffer.alloc(4),
+  ])
+  const signedData = Buffer.concat([
+    authenticatorData,
+    createHash('sha256').update(clientData).digest(),
+  ])
+  return {
+    id: credential.id,
+    rawId: credential.id,
+    type: 'public-key',
+    clientExtensionResults: {},
+    response: {
+      clientDataJSON: clientData.toString('base64url'),
+      authenticatorData: authenticatorData.toString('base64url'),
+      signature: sign('sha256', signedData, credential.privateKey).toString('base64url'),
+      userHandle: credential.userHandle,
+    },
+  }
 }

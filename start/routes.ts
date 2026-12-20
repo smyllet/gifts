@@ -6,20 +6,13 @@ import { throttleLinks, throttleLogin } from '#start/limiter'
 
 router.get('/health/live', [controllers.HealthChecks, 'live']).as('health_checks.live')
 router.get('/login', [controllers.Sessions, 'create']).as('sessions.create')
-router
-  .post('/login/options', [controllers.Sessions, 'options'])
-  .as('sessions.options')
-  .use(throttleLogin)
+router.post('/login/options', [controllers.Sessions, 'options']).as('sessions.options')
 router.post('/login', [controllers.Sessions, 'store']).as('sessions.store').use(throttleLogin)
-router
-  .get('/invitation/:token', [controllers.Invitations, 'show'])
-  .as('invitations.show')
-  .use(throttleLinks)
+router.get('/invitation/:token', [controllers.Invitations, 'show']).as('invitations.show')
 router
   .post('/link/:kind/:token/options', [controllers.OneTimeLinks, 'options'])
   .where('kind', /^invitation$/)
   .as('one_time_links.options')
-  .use(throttleLinks)
 router
   .post('/link/:kind/:token', [controllers.OneTimeLinks, 'accept'])
   .where('kind', /^invitation$/)

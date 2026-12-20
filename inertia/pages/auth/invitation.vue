@@ -6,6 +6,7 @@ import InvitationArt from '~/components/invitation_art.vue'
 import PasskeyButton from '~/components/passkey_button.vue'
 
 defineProps<{
+  title: string
   brand: string
   brandInitial: string
   greeting: string
@@ -18,6 +19,7 @@ defineProps<{
   optionsUrl: string
   submitUrl: string
   label: string
+  busyLabel: string
   failure: string
   unsupported: string
   copyLabel: string
@@ -26,7 +28,7 @@ defineProps<{
 </script>
 
 <template>
-  <Head :title="brand">
+  <Head :title="`${title} - ${brand}`">
     <meta property="og:title" :content="brand" />
   </Head>
   <GuestLayout :brand="brand" :brand-initial="brandInitial">
@@ -55,9 +57,19 @@ defineProps<{
     <div class="invite-cta">
       <PasskeyButton
         mode="register"
-        v-bind="{ optionsUrl, submitUrl, label, failure, unsupported, copyLabel, copied }"
-      />
-      <p class="invite-footnote">{{ confirmation }}</p>
+        v-bind="{
+          optionsUrl,
+          submitUrl,
+          label,
+          busyLabel,
+          failure,
+          unsupported,
+          copyLabel,
+          copied,
+        }"
+      >
+        <p class="invite-footnote">{{ confirmation }}</p>
+      </PasskeyButton>
     </div>
   </GuestLayout>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Form } from '@adonisjs/inertia/vue'
-import { Head } from '@inertiajs/vue3'
+import { Head, usePage } from '@inertiajs/vue3'
 import { House } from 'lucide-vue-next'
 import AppLayout from '~/layouts/app_layout.vue'
 
@@ -17,7 +17,7 @@ defineProps<{
 </script>
 
 <template>
-  <Head :title="brand" />
+  <Head :title="`${homeLabel} - ${brand}`" />
   <AppLayout
     class="account-home"
     :title="greeting"
@@ -28,6 +28,7 @@ defineProps<{
     <template #back>
       <span class="brand-mark" aria-hidden="true">{{ brandInitial }}</span>
     </template>
+    <p v-if="usePage().flash.error" role="alert">{{ usePage().flash.error }}</p>
     <Form route="sessions.destroy">
       <button class="button" type="submit">{{ logoutLabel }}</button>
     </Form>

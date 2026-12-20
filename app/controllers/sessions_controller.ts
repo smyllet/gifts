@@ -3,6 +3,7 @@ import router from '@adonisjs/core/services/router'
 import db from '@adonisjs/lucid/services/db'
 import Account from '#models/account'
 import { instanceBrand } from '#services/instance_brand'
+import { guestSessionAge } from '#services/session_store'
 import { openAccountSession } from '#services/account_session'
 import { authenticationOptions, verifyAuthentication } from '#services/passkey_service'
 
@@ -11,6 +12,8 @@ export default class SessionsController {
     if (await auth.check()) return response.redirect().withQs(false).toRoute('home')
     return inertia.render('auth/login', {
       ...instanceBrand(),
+      title: i18n.t('auth.sign_in_title'),
+      busyLabel: i18n.t('auth.confirming'),
       optionsUrl: router.urlBuilder.urlFor('sessions.options'),
       submitUrl: router.urlBuilder.urlFor('sessions.store'),
       label: i18n.t('auth.sign_in'),
@@ -21,8 +24,9 @@ export default class SessionsController {
     })
   }
 
-  options({ session }: HttpContext) {
-    return authenticationOptions(session.sessionId)
+  async options({ session, response, i18n }: HttpContext) {
+    const options = await authenticationOptions(session.sessionId)
+    return options ?? response.status(503).send({ message: i18n.t('auth.try_again_later') })
   }
 
   async store(ctx: HttpContext) {
@@ -38,6 +42,7 @@ export default class SessionsController {
     await ctx.auth.use('web').logout()
     ctx.session.clear()
     ctx.session.regenerate()
+    ctx.session.config.cookie.maxAge = guestSessionAge
     ctx.inertia.clearHistory()
     return ctx.response.redirect().withQs(false).status(303).toRoute('sessions.create')
   }

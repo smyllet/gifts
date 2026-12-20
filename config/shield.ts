@@ -60,6 +60,7 @@ const shieldConfig = defineConfig({
      * Expose an encrypted XSRF-TOKEN cookie for frontend HTTP clients.
      */
     enableXsrfCookie: true,
+    cookieOptions: { maxAge: '180 days' },
 
     /**
      * HTTP methods protected by CSRF validation.
