@@ -108,7 +108,12 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
         baseUrl + incoming.url,
         {
           method: incoming.method,
-          headers: incoming.headers,
+          headers: {
+            ...incoming.headers,
+            'X-Forwarded-For': [incoming.headers['x-forwarded-for'], incoming.socket.remoteAddress]
+              .filter(Boolean)
+              .join(', '),
+          },
         },
         (response) => {
           outgoing.writeHead(response.statusCode!, response.headers)

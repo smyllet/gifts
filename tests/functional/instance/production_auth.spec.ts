@@ -1,3 +1,4 @@
+import { get } from 'node:https'
 import { test } from '@japa/runner'
 import { startProductionServer } from '../../browser/production_server.js'
 
@@ -23,21 +24,35 @@ test('DEP-3 has no development login route and refuses the CLI in a production b
 
 test('A16 trusts only the address supplied by the known reverse proxy', async ({ assert }) => {
   const production = await startProductionServer({ trustedProxies: '127.0.0.1' })
+  function throughProxy(address: string, claimedAddress: string) {
+    const { port } = new URL(production.httpsUrl)
+    return new Promise<number | undefined>((resolve, reject) => {
+      get(
+        {
+          host: '127.0.0.1',
+          port,
+          path: '/invitation/unknown',
+          localAddress: address,
+          // The build harness generates an ephemeral certificate for localhost.
+          rejectUnauthorized: false,
+          headers: { 'X-Forwarded-For': claimedAddress },
+        },
+        (response) => {
+          response.resume()
+          response.on('end', () => resolve(response.statusCode))
+        }
+      ).on('error', reject)
+    })
+  }
   try {
     for (let attempt = 0; attempt < 20; attempt++) {
-      const probe = await fetch(`${production.baseUrl}/invitation/unknown`, {
-        headers: { 'X-Forwarded-For': `198.51.100.${attempt + 1}, 192.0.2.1` },
-      })
-      assert.equal(probe.status, 404)
+      const status = await throughProxy('127.0.0.2', `198.51.100.${attempt + 1}`)
+      assert.equal(status, 404)
     }
-    const limited = await fetch(`${production.baseUrl}/invitation/unknown`, {
-      headers: { 'X-Forwarded-For': '198.51.100.77, 192.0.2.1' },
-    })
-    assert.equal(limited.status, 429)
-    const another = await fetch(`${production.baseUrl}/invitation/unknown`, {
-      headers: { 'X-Forwarded-For': '192.0.2.2' },
-    })
-    assert.equal(another.status, 404)
+    const limited = await throughProxy('127.0.0.2', '198.51.100.77')
+    assert.equal(limited, 429)
+    const another = await throughProxy('127.0.0.3', '198.51.100.77')
+    assert.equal(another, 404)
   } finally {
     await production.cleanup()
   }
