@@ -4,7 +4,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { mkdir } from 'node:fs/promises'
 import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
-import type { BrowserContext } from 'playwright'
+import type { BrowserContext, Page } from 'playwright'
 import { production } from '../bootstrap.js'
 
 async function preparePasskey(browserContext: BrowserContext) {
@@ -130,7 +130,7 @@ for (const viewport of [
     const trigger = page.getByRole('button', { name: 'Ajouter un appareil' })
     await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
-    assert.isTrue(await trigger.evaluate((element) => element.matches(':focus-visible')))
+    await page.assertVisible(trigger.and(page.locator(':focus:focus-visible')))
     assert.isAtLeast((await trigger.boundingBox())!.height, 48)
     await page.keyboard.press('Enter')
     const qr = page.getByRole('img', { name: 'QR code du lien d’appareil' })
@@ -245,7 +245,7 @@ for (const viewport of [
     })
     const enter = page.getByRole('button', { name: 'Entrer' })
     await page.keyboard.press('Tab')
-    assert.isTrue(await enter.evaluate((element) => element.matches(':focus-visible')))
+    await page.assertVisible(enter.and(page.locator(':focus:focus-visible')))
     assert.isAtLeast((await enter.boundingBox())!.height, 48)
     assert.isAtLeast((await enter.boundingBox())!.width, 48)
     assert.isTrue(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
@@ -350,7 +350,7 @@ test('Passkey errors get focus and announce the localized rate limit after a bus
   const alert = page.getByRole('alert')
   await alert.waitFor()
   assert.equal(await alert.textContent(), 'Trop de tentatives. Réessaie dans un instant.')
-  assert.isTrue(await alert.evaluate((element) => document.activeElement === element))
+  await page.assertVisible(alert.and(page.locator(':focus')))
 })
 
 test('Invitation fallback omits the phone confirmation and keeps distinct status titles', async ({
@@ -416,7 +416,7 @@ test('A cancelled Invitation confirmation focuses a plain-language retry message
   const alert = page.getByRole('alert')
   await alert.waitFor()
   assert.include(await alert.textContent(), 'Réessaie avec ton visage, ton empreinte ou le code')
-  assert.isTrue(await alert.evaluate((element) => document.activeElement === element))
+  await page.assertVisible(alert.and(page.locator(':focus')))
   assert.equal(
     await page.getByRole('button', { name: 'Entrer' }).getAttribute('aria-busy'),
     'false'
@@ -485,7 +485,7 @@ test('A device link explains when this authenticator is already registered', asy
   await page.getByRole('button', { name: 'Ajouter cet appareil' }).click()
   const alert = page.getByRole('alert')
   assert.equal(await alert.innerText(), 'Cet appareil est déjà enregistré.')
-  assert.isTrue(await alert.evaluate((element) => element === document.activeElement))
+  await page.assertVisible(alert.and(page.locator(':focus')))
 })
 
 test('Moi dialogs focus the active control and restore the trigger', async ({
@@ -538,6 +538,204 @@ test('Moi dialogs focus the active control and restore the trigger', async ({
   await page.keyboard.press('Escape')
   await dialog.and(page.locator('[data-close-dispatched]')).waitFor({ state: 'attached' })
   await page.assertVisible(nextControl.and(focused))
+})
+
+// Release real responses at a known point in the interaction.
+async function holdMoiRequest(page: Page, url: string, method: string, fail = false) {
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  await page.route(url, async (route) => {
+    if (route.request().method() !== method) return route.fallback()
+    started.resolve()
+    await release.promise
+    if (fail) {
+      await route.fulfill({ status: 500, json: { message: 'Échec de test.' } })
+    } else {
+      await route.continue()
+    }
+  })
+  return { started: started.promise, release: release.resolve }
+}
+
+async function observeDialogResponse(page: Page) {
+  // Mark the next frame after the component has consumed the response body and rendered.
+  await page.evaluate(() => {
+    const json = Response.prototype.json
+    Response.prototype.json = async function () {
+      const data: unknown = await json.call(this)
+      if (new URL(this.url).pathname.startsWith('/me/')) {
+        requestAnimationFrame(() => (document.body.dataset.dialogResponse = 'true'))
+      }
+      return data
+    }
+  })
+}
+
+async function forceBusyDialogClosed(page: Page) {
+  const dialog = page.locator('dialog')
+  await page.keyboard.press('Escape')
+  await page.assertVisible(dialog)
+  await page.keyboard.press('Escape')
+  // Exercise the non-cancelable close path even if Chromium suppresses the second Escape.
+  await dialog.evaluate((element: HTMLDialogElement) => element.close())
+  await dialog.waitFor({ state: 'hidden' })
+}
+
+test('Moi dialogs clear the device link on native close', async ({ assert, browserContext }) => {
+  const page = await enrollForDeviceTest(assert, browserContext, 'Givrelune')
+  await page.goto(`${production.httpsUrl}/me`)
+  const add = page.getByRole('button', { name: 'Ajouter un appareil' })
+  await add.click()
+  const dialog = page.locator('dialog')
+  await dialog.locator('code').waitFor()
+  await dialog.evaluate((element: HTMLDialogElement) => {
+    element.addEventListener('close', () => (element.dataset.closed = 'true'), { once: true })
+    element.close()
+  })
+  await dialog.and(page.locator('[data-closed]')).waitFor({ state: 'attached' })
+  assert.equal(await dialog.locator('code, svg, a').count(), 0)
+  await page.assertVisible(add.and(page.locator(':focus')))
+})
+
+test('Moi dialogs discard a device link received after forced closure', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enrollForDeviceTest(assert, browserContext, 'Brumérose')
+  await page.goto(`${production.httpsUrl}/me`)
+  await observeDialogResponse(page)
+  const pending = await holdMoiRequest(page, '**/me/devices', 'POST')
+  const add = page.getByRole('button', { name: 'Ajouter un appareil' })
+  try {
+    await add.click()
+    await pending.started
+    await forceBusyDialogClosed(page)
+  } finally {
+    pending.release()
+  }
+  await page.locator('body[data-dialog-response]').waitFor({ state: 'attached' })
+  assert.equal(await page.locator('dialog code, dialog svg, dialog a').count(), 0)
+  await page.assertVisible(add.and(page.locator(':focus')))
+})
+
+test('Moi dialogs isolate late removal results from later interactions')
+  .with([
+    { fail: false, reopen: false },
+    { fail: true, reopen: false },
+    { fail: false, reopen: true },
+    { fail: true, reopen: true },
+  ])
+  .run(async ({ assert, browserContext }, { fail, reopen }) => {
+    const name = `Nacrétoile ${fail ? 'Baie' : 'Sauge'} ${reopen ? 'Lune' : 'Aube'}`
+    const page = await enrollForDeviceTest(assert, browserContext, name)
+    addSecondDevice(name)
+    await page.goto(`${production.httpsUrl}/me`)
+    await observeDialogResponse(page)
+    const pending = await holdMoiRequest(page, '**/me/devices/*', 'DELETE', fail)
+    const modal = page.getByRole('dialog')
+    const logout = page.getByRole('button', { name: 'Se déconnecter', exact: true })
+    const disconnect = page.getByRole('button', { name: 'Déconnecter mes autres appareils' })
+    try {
+      await page.getByRole('button', { name: 'Retirer Tablette de démo' }).click()
+      await modal.getByRole('button', { name: 'Retirer' }).click()
+      await pending.started
+      await forceBusyDialogClosed(page)
+      if (reopen) {
+        await disconnect.click()
+        await modal.getByRole('heading', { name: 'Déconnecter mes autres appareils' }).waitFor()
+      } else {
+        await logout.focus()
+      }
+    } finally {
+      pending.release()
+    }
+    await page.locator('body[data-dialog-response]').waitFor({ state: 'attached' })
+    const status = page.locator('.me-page [role=status]')
+    if (fail) {
+      assert.equal(await status.textContent(), '')
+    } else {
+      await page.getByText('Appareil retiré. Tes autres sessions sont fermées.').waitFor()
+      await page.getByRole('heading', { name: 'Tablette de démo', includeHidden: true }).waitFor({
+        state: 'detached',
+      })
+    }
+    assert.notInclude(await page.locator('dialog').textContent(), 'Échec de test.')
+    if (reopen) {
+      await page.assertVisible(
+        modal.getByRole('heading', { name: 'Déconnecter mes autres appareils' })
+      )
+      await page.assertVisible(
+        modal.getByRole('button', { name: 'Annuler' }).and(page.locator(':focus'))
+      )
+    } else {
+      await page.assertVisible(logout.and(page.locator(':focus')))
+    }
+  })
+
+test('Moi dialogs restore lost focus after removal and preserve focus moved during reload')
+  .with([false, true])
+  .run(async ({ assert, browserContext }, moveFocus) => {
+    const name = moveFocus ? 'Lunébrume Aube' : 'Lunébrume Lune'
+    const page = await enrollForDeviceTest(assert, browserContext, name)
+    addSecondDevice(name)
+    await page.goto(`${production.httpsUrl}/me`)
+    await page.evaluate(() => {
+      document.addEventListener(
+        'inertia:finish',
+        () => requestAnimationFrame(() => (document.body.dataset.reloadFinished = 'true')),
+        { once: true }
+      )
+    })
+    const pending = await holdMoiRequest(page, '**/me', 'GET')
+    const trigger = page.getByRole('button', { name: 'Retirer Tablette de démo' })
+    const modal = page.getByRole('dialog')
+    const next = page.getByRole('button', { name: 'Déconnecter mes autres appareils' })
+    try {
+      await trigger.click()
+      await modal.getByRole('button', { name: 'Retirer' }).click()
+      await pending.started
+      await page.assertVisible(trigger.and(page.locator(':focus')))
+      if (moveFocus) await next.focus()
+    } finally {
+      pending.release()
+    }
+    await page.locator('body[data-reload-finished]').waitFor({ state: 'attached' })
+    await trigger.waitFor({ state: 'detached' })
+    const target = moveFocus ? next : page.getByRole('button', { name: 'Ajouter un appareil' })
+    await page.assertVisible(target.and(page.locator(':focus')))
+    assert.equal(await modal.count(), 0)
+  })
+
+test('Moi dialogs announce an error in the original alert region', async ({
+  assert,
+  browserContext,
+}) => {
+  const name = 'Jadélune'
+  const page = await enrollForDeviceTest(assert, browserContext, name)
+  addSecondDevice(name)
+  await page.goto(`${production.httpsUrl}/me`)
+  const pending = await holdMoiRequest(page, '**/me/devices/*', 'PUT', true)
+  const dialog = page.locator('dialog')
+  const alert = dialog.locator('[role=alert]')
+  const initial = await alert.elementHandles()
+  await page.getByRole('button', { name: 'Renommer Tablette de démo' }).click()
+  const input = dialog.getByRole('textbox')
+  try {
+    await input.fill('Tablette renommée')
+    await input.press('Enter')
+    await pending.started
+  } finally {
+    pending.release()
+  }
+  await page.assertVisible(dialog.getByRole('alert').filter({ hasText: 'Échec de test.' }))
+  assert.lengthOf(initial, 1)
+  assert.equal(await initial[0]!.textContent(), 'Échec de test.')
+  assert.equal(await input.inputValue(), 'Tablette renommée')
+  await page.assertVisible(input.and(page.locator(':focus')))
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  await alert.filter({ hasNotText: 'Échec de test.' }).waitFor({ state: 'attached' })
+  assert.isTrue(await initial[0]!.evaluate((element) => element.isConnected))
 })
 
 test('Moi identifies the selected device in the removal confirmation', async ({
