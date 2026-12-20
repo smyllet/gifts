@@ -27,8 +27,9 @@ function endsFence(line: string, fence: string): boolean {
   )
 }
 
-export function protocolLines(body: string): string[] {
+export function protocolLines(body: string, excludeHtmlComments = false): string[] {
   let fence: string | undefined
+  let inComment = false
   return body
     .normalize('NFC')
     .split(/\r?\n/)
@@ -37,15 +38,25 @@ export function protocolLines(body: string): string[] {
         if (endsFence(line, fence)) fence = undefined
         return false
       }
+      if (!inComment && INDENTED.test(line)) return false
+      if (excludeHtmlComments) {
+        const hidden = inComment || line.includes('<!--')
+        for (const [marker] of line.matchAll(/<!--|-->/g)) {
+          if (!inComment && marker === '<!--') inComment = true
+          else if (inComment && marker === '-->') inComment = false
+        }
+        if (hidden) return false
+      }
       fence = fenceMarker(line)
-      return !fence && !INDENTED.test(line)
+      return !fence
     })
     .map((line) => line.trim())
 }
 
 const FINDING_LINE_RE =
-  /^-\s+(?:\*\*)?([A-Z]+\d+)(?:\*\*)?\s+[—–]\s+(?:\*\*)?(bloquant|à corriger|suggestion)(?:\*\*)?\s+[—–]\s+`?[\w./-]+:\d+`?(?:,\s+`?[\w./-]+:\d+`?)*\s+[—–]\s+\S/i
-const CLOSED_FINDING_RE = /^-\s+[A-Z]+\d+\s+[—–]\s+(?:fermé|écarté)(?=[\s.,;:]|$)/i
+  /^-\s+(?:\*\*)?([A-Z]+\d+)(?:\*\*)?\s+[—–]\s+(bloquant|à corriger|suggestion)\s+[—–]\s+`?[\w./-]+:\d+`?(?:,\s+`?[\w./-]+:\d+`?)*\s+[—–]\s+\S/u
+const FINDING_ID_RE = /^[-+*]\s+(?:[*_`\[]*\s*)[A-Z]+\d+[*_`\]]*(?=\s|[—–:-]|$)/i
+const CLOSED_FINDING_RE = /^-\s+[A-Z]+\d+\s+[—–]\s+(?:fermé|écarté)(?=[.,;:]|$)/u
 const BLOCKING_WORD = /\bbloquant(?:e?s?)\b/i
 const INDENTED = /^(?: {0,3}\t| {4})/
 
@@ -97,7 +108,11 @@ export function parseReviewComment(comment: PullRequestComment): ParsedReview | 
     else if (!fence) fence = fenceMarker(raw)
     const finding = readable ? line.match(FINDING_LINE_RE) : null
     if (finding?.[2].toLowerCase() === 'bloquant') blockingIds.push(finding[1].toUpperCase())
-    if (!finding && !(readable && CLOSED_FINDING_RE.test(line)) && BLOCKING_WORD.test(line)) {
+    if (
+      !finding &&
+      !(readable && CLOSED_FINDING_RE.test(line)) &&
+      (BLOCKING_WORD.test(line) || (readable && FINDING_ID_RE.test(line)))
+    ) {
       unreadableLines.push(line)
     }
   }
@@ -242,7 +257,9 @@ export function evaluateReviewsForHead(
   for (const review of parsedOwnerReviews) {
     latestByKind.set(review.kind, review)
     for (const line of review.unreadableLines) {
-      errors.push(`avis "${review.kind}" (#${review.commentId}) illisible : ${line}`)
+      errors.push(
+        `avis "${review.kind}" (#${review.commentId}) illisible (gravité, clôture ou format du constat invalide) : ${line}`
+      )
     }
     if (review.blockingIds.length !== review.bloquants) {
       errors.push(
@@ -252,20 +269,44 @@ export function evaluateReviewsForHead(
     for (const id of review.blockingIds) {
       if (seen.has(id)) errors.push(`identifiant de bloquant ${id} en double sur ce SHA`)
       seen.add(id)
-      const resolved = dismissals.some(
-        (dismissal) =>
-          dismissal.findingId === id &&
-          after(dismissal, review) &&
-          agreements.some(
-            (agreement) =>
-              agreement.findingId === id &&
-              after(agreement, dismissal) &&
-              agreement.reviewerProvider !== review.reviewAuthorProvider &&
-              agreement.reviewerProvider !== review.lotAuthorProvider
-          )
+      const matchingDismissals = dismissals.filter((dismissal) => dismissal.findingId === id)
+      const laterDismissals = matchingDismissals.filter((dismissal) => after(dismissal, review))
+      const matchingAgreements = agreements.filter((agreement) => agreement.findingId === id)
+      const orderedPairs = laterDismissals.flatMap((dismissal) =>
+        matchingAgreements.filter((agreement) => after(agreement, dismissal))
       )
-      if (!resolved)
-        errors.push(`avis "${review.kind}" (#${review.commentId}) : bloquant ${id} non résolu`)
+      if (
+        orderedPairs.some(
+          (agreement) =>
+            agreement.reviewerProvider !== review.reviewAuthorProvider &&
+            agreement.reviewerProvider !== review.lotAuthorProvider
+        )
+      )
+        continue
+
+      let reason: string
+      if (!matchingDismissals.length) reason = 'écartement manquant'
+      else if (!laterDismissals.length) reason = 'l’écartement doit suivre l’avis'
+      else if (!matchingAgreements.length) reason = 'accord d’écartement manquant'
+      else if (!orderedPairs.length) {
+        const editedAfterAgreement = laterDismissals.some((dismissal) => {
+          const comment = ownerComments.find((entry) => entry.id === dismissal.commentId)
+          return (
+            !!comment?.updatedAt &&
+            matchingAgreements.some(
+              (agreement) =>
+                after(agreement, { createdAt: comment.createdAt, commentId: comment.id }) &&
+                after(dismissal, agreement)
+            )
+          )
+        })
+        reason = editedAfterAgreement
+          ? 'écartement modifié après l’accord, publier un nouvel accord'
+          : 'l’écartement et l’accord doivent être publiés dans deux commentaires distincts et successifs'
+      } else reason = 'le fournisseur de l’accord doit différer des deux auteurs'
+      errors.push(
+        `avis "${review.kind}" (#${review.commentId}) : bloquant ${id} non résolu (${reason})`
+      )
     }
   }
 

@@ -60,3 +60,10 @@ Les plus récentes en haut. Une décision annulée reste, avec un renvoi vers ce
 **Choix.** Utiliser `better-sqlite3` 13.2.0 (aligné avec Lucid 22.5) et le store `cookie` par défaut en L01 (`memory` en test) ; L03 introduira la migration `sessions` et basculera sur le store `database`.
 **Autres possibilités.** Épingler `better-sqlite3` 12.x ou créer la table `sessions` dès L01 : écarté pour suivre Lucid 22.5 et ne pas créer de table inutilisée en L01.
 **Pour revenir en arrière.** Basculer `SESSION_DRIVER=database` dès l'ajout de la migration `sessions` en L03.
+
+## 2026-12-20 — Corrections des portes avant L02
+
+- A42, A43 — La porte 2 affiche l’accord visible du propriétaire. Cet accord autorise les changements prévus par le protocole. Les contrôles de cohérence de la feuille de route et des critères restent obligatoires.
+- A44, R26, A46 — La porte 4 indique le défaut d’ordre ou d’accord d’un écartement. Elle refuse les lignes de constat dont la gravité ou la clôture est mal formée.
+- A45, R30 — L’analyse des déclarations vérifie aussi le premier niveau et les boucles qui enregistrent des tests. La porte 5 signale les changements de boucle et de hooks à la relecture.
+- R27, R31, R34, A50 — Le protocole précise l’usage de Japa dans le navigateur, l’ajout des rapports de L02 dans les jobs existants, les avis dus pour une PR sans lot et la portée des assouplissements.

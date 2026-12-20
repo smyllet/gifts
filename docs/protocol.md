@@ -32,7 +32,7 @@ Ce dépôt ne nomme aucun modèle : leur répartition est donnée au lancement.
 
 **PR de suivi** : elle ne touche que `docs/roadmap.md`. Elle complète le bilan, ajoute une question ou un constat reporté, ou passe un lot à « en attente ». Seule la porte 1 s'y applique.
 
-Une question en attente ou un constat reporté se conserve jusqu'à un accord du propriétaire. La PR qui termine le lot chargé d'un constat reporté peut retirer ce constat. Sortir un lot de « en attente », ou changer l'ordre, le jalon ou le contenu des lots hors scission, exige aussi une ligne `Accord du propriétaire : <raison>` dans le corps d'une PR ouverte par le propriétaire. Ces modifications passent les portes habituelles.
+Une question en attente ou un constat reporté se conserve jusqu'à un accord du propriétaire. La PR qui termine le lot chargé d'un constat reporté peut retirer ce constat. Sortir un lot de « en attente », ou changer l'ordre, le jalon ou le contenu des lots hors scission, exige aussi une ligne `Accord du propriétaire : <raison>` dans le corps d'une PR ouverte par le propriétaire. Les ajouts de lots et les changements de critères, de niveau ou de dépendances suivent la même règle. L’accord donne une raison concrète en texte visible, hors commentaire HTML et hors bloc de code. La porte 2 affiche la ligne retenue. Les lots et critères restent uniques, les dépendances existent et sont sans cycle. Un lot fait conserve son statut, son contenu et ses critères avec leur texte. Tout nouveau critère figure dans sa spec et dans un seul lot. Ces modifications passent les portes habituelles.
 
 **Après trois allers-retours** de correction sans résultat, le lot est mis « en attente » et le problème est décrit pour l'utilisateur : insister produit du code de contournement.
 
@@ -47,9 +47,9 @@ Une question en attente ou un constat reporté se conserve jusqu'à un accord du
 
 Les portes elles-mêmes (`scripts/gates.ts`, `scripts/gates/`, `scripts/check_criteria.ts`, `.github/workflows/`, commandes de contrôle de `package.json` — `lint`, `typecheck`, `test`, `check`, `check:criteria`, `gates`, et leurs `pre`/`post` —, section `tests` de `adonisrc.ts`, configurations lint/TypeScript, `tests/secrecy/neutralized_values.ts`), une fois créées par L01 et L02, ne changent que dans une PR séparée, relue comme un lot sensible. Une nouvelle dépendance destinée aux portes arrive d'abord par sa propre PR. L01 installe les dépendances initiales des portes.
 
-Pendant L02, conserver les réglages existants de `adonisrc.ts`, les commandes de contrôle et le contenu analysé de `.github/workflows/ci.yml`. Ajouter les suites à la configuration et à la commande locale de test, ajouter les jobs nécessaires et ajouter les étapes en fin de job. Le job `criteria` exige les rapports des suites navigateur et anti-spoil une fois L02 terminé. Toute autre modification d'un contrôle existant exige un assouplissement.
+Pendant L02, conserver les réglages existants de `adonisrc.ts`, les commandes de contrôle et le contenu analysé de `.github/workflows/ci.yml`. Ajouter les suites à la configuration et à la commande locale de test. Ajouter en fin du job `test` l’exécution de `pnpm test secrecy` et la publication de `tmp/test-reports/secrecy.json` sous `test-reports-secrecy`. Ajouter en fin du job `browser` l’installation des dépendances et du navigateur, l’exécution de `pnpm test browser` et la publication de `tmp/test-reports/browser.json` sous `test-reports-browser`. Le téléchargement existant de `test-reports-*` réunit ces rapports dans le job `criteria`. Le job `criteria` exige les rapports des suites navigateur et anti-spoil une fois L02 terminé. Toute autre modification d'un contrôle existant exige un assouplissement.
 
-Dans les fichiers de test et les auxiliaires qui enregistrent des tests, déclarer directement `test('titre', callback)` ou `test('titre').with([données]).run(callback)` avec un tableau littéral non vide et une fonction écrite sur place. Les titres littéraux ou à gabarit sont suivis lors d'un déplacement dans la même suite. Dans un groupe, utiliser des déclarations de tests, des boucles `for…of`, des hooks ou des constantes. Pour le navigateur, utiliser les déclarations, groupes et hooks Playwright équivalents. Le corps comprend une assertion accessible hors condition, hors `try` avec `catch` et avant tout retour qui pourrait la sauter. Un appel à un auxiliaire auquel le test transmet `assert` ou `expect` compte.
+Dans les fichiers de test et les auxiliaires qui enregistrent des tests, déclarer directement `test('titre', callback)` ou `test('titre').with([données]).run(callback)` avec un tableau littéral non vide et une fonction écrite sur place. Les titres littéraux ou à gabarit sont suivis lors d'un déplacement dans la même suite. Dans un groupe, utiliser des déclarations de tests, des boucles `for…of`, des hooks ou des constantes. Utiliser ces mêmes déclarations et hooks Japa pour les tests navigateur, avec Playwright via `@japa/browser-client`. Au premier niveau et dans les boucles qui déclarent des tests, enregistrer les tests sans condition ni saut de contrôle. La porte 5 signale aussi les changements de boucle et de hooks à relire. Le corps comprend une assertion accessible hors condition, hors `try` avec `catch` et avant tout retour qui pourrait la sauter. Un appel à un auxiliaire auquel le test transmet `assert` ou `expect` compte.
 
 Si un outil nécessaire à une porte n'est pas disponible (quota épuisé, service en panne), **on attend**. On peut remplacer un agent par un autre si l'auteur et le relecteur restent de fournisseurs différents. On ne saute jamais une porte.
 
@@ -67,7 +67,7 @@ Assouplissements acceptés : aucun | <texte 1> ; <texte 2>
 Règles exactes lues par le script :
 - **Fournisseurs reconnus** : `Anthropic`, `Google`, `OpenAI`. Le champ `Auteur du lot` doit être identique dans tous les avis d'un même SHA. Pour `relecture`, `Auteur de l'avis` doit différer de `Auteur du lot`.
 - **Espacements et accents** : un ou plusieurs espaces entre champs appariés ; normalisation Unicode NFC.
-- **Lignes de constat** (hors blocs de code ```` ``` ````) : `- <N°> — <gravité> — \`<fichier:ligne>\` — <scénario concret>`. La gravité est lue **uniquement en deuxième position** (`bloquant`, `à corriger`, `suggestion`). Un ancien constat se rappelle sous la forme `- <ID> — fermé…` ou `- <ID> — écarté…`. Toute autre ligne contenant « bloquant » fait refuser l'avis. Un relecteur qui n'a rien trouvé dit ce qu'il a vérifié.
+- **Lignes de constat** (hors blocs de code ```` ``` ````) : `- <N°> — <gravité> — \`<fichier:ligne>\` — <scénario concret>`. La gravité est lue **uniquement en deuxième position** (`bloquant`, `à corriger`, `suggestion`). Un ancien constat se rappelle sous la forme `- <ID> — fermé. …` ou `- <ID> — écarté. …`. Le statut se termine à la fin de la ligne ou par une ponctuation (`.`, `,`, `;`, `:`). Une ligne de constat dont la gravité ou la clôture est mal formée fait refuser l’avis. Toute autre ligne contenant « bloquant » fait refuser l'avis. Un relecteur qui n'a rien trouvé dit ce qu'il a vérifié.
 - **Cohérence en-tête / corps** : le nombre annoncé par `Bloquants : N` dans l'en-tête doit être **strictement égal** au nombre de lignes `- <N°> — bloquant — …` dans le corps (avec des identifiants uniques pour tout le SHA), sinon la porte 4 échoue.
 - **Avis mal formé** : un commentaire du propriétaire qui ressemble à un avis sur le SHA courant (ou sans SHA) mais ne respecte pas cet en-tête (par exemple entouré de ```` ``` ````, en gras `**Avis** :`, en liste ou en tableau) fait échouer la porte 4. Les tris, les réponses aux constats et les avis des anciens SHA sont ignorés.
 
@@ -86,10 +86,17 @@ Assouplissements acceptés : aucun
 
 Un « À corriger » est corrigé dans la PR ou noté dans la feuille de route avec le lot qui le traitera. Une « Suggestion » peut être écartée sans suite.
 
-Pour écarter un constat **bloquant** sur le même SHA sans nouveau commit, deux lignes (en texte brut, hors bloc de code et non citées) doivent être publiées dans cet ordre par le propriétaire sur la PR, après l'avis. Le `Relecteur` de l'accord doit venir d'un fournisseur **différent à la fois de l'auteur du lot et de l'auteur de l'avis qui a posé le constat** :
+Pour écarter un constat **bloquant** sur le même SHA sans nouveau commit, le propriétaire publie deux commentaires distincts et successifs sur la PR, après l’avis. Chaque ligne est en texte brut, hors bloc de code et hors citation. Si le propriétaire modifie l’écartement après l’accord, il publie un nouvel accord. Le `Relecteur` de l'accord doit venir d'un fournisseur **différent à la fois de l'auteur du lot et de l'auteur de l'avis qui a posé le constat** :
+
+Premier commentaire
 
 ```text
 Écartement : R1 | SHA : 1111111111111111111111111111111111111111 | Raison : cas déjà couvert par le contrôle d'origine exacte
+```
+
+Second commentaire
+
+```text
 Accord écartement : R1 | SHA : 1111111111111111111111111111111111111111 | Relecteur : Anthropic
 ```
 
@@ -99,12 +106,16 @@ Pour un **assouplissement** (porte 5), le corps de la PR (écrite par le propri�
 Assouplissement : directive temporaire sur `app/services/example_service.ts`
 ```
 
+Le job `criteria` refuse toujours un test ignoré ou non analysable, même si la porte 5 accepte un assouplissement. En l’absence d’assouplissement, omettre la ligne dans le corps de la PR.
+
 ## Contrôles d'un lot
 | Niveau | Contrôles |
 |---|---|
 | **Ordinaire** | Relecture. Visuel si un écran change |
 | **Surveillé** | Comme ordinaire, plus une attaque |
 | **Sensible** | Auteur et relecteur les plus solides disponibles, plus une attaque par un troisième agent. Visuel si un écran change |
+
+Une PR qui ne termine aucun lot exige une relecture et une attaque, ainsi qu’un avis visuel si elle touche un écran. Une PR de suivi relève de la procédure décrite plus haut.
 
 ### Attaque
 L'attaquant reçoit [secrecy.md](secrecy.md), la spec et la branche. Il ne commente pas le style : il **essaie** d'apprendre un secret, d'agir sans en avoir le droit ou d'atteindre le réseau privé. Il exécute l'application avec les données de démo, écrit des requêtes et des tests, et cherche d'abord les chemins que la suite anti-spoil ne parcourt pas. Une fuite trouvée devient un test avant d'être corrigée. Son avis liste les essais faits, réussis ou non.
