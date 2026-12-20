@@ -111,6 +111,37 @@ test.group('Administration', (group) => {
     assert.notInclude(refused.text(), 'Rives')
   })
 
+  test('R25 and R26 distinguish pending and expired Invitations for managed People', async ({
+    client,
+    assert,
+  }) => {
+    const admin = api(client, await signedIn(client))
+    const { id: pending } = await makeInvitation('Briseclaire')
+    const { id: expired } = await makeInvitation('Aubéline')
+    await db.table('managers').multiInsert(
+      [pending, expired].map((id) => ({
+        id: `manager-${id}`,
+        managed_person_id: id,
+        manager_person_id: first.id,
+      }))
+    )
+    await db
+      .from('one_time_links')
+      .where('person_id', expired)
+      .update({ expires_at: Date.now() - 1 })
+    const response = await admin('get', '/admin/people')
+      .header('X-Inertia', 'true')
+      .header('X-Inertia-Version', '1')
+    response.assertStatus(200)
+    const people: Array<{ href: string; badges: string[] }> = response.body().props.people
+    assert.deepEqual(people.find((person) => person.href.endsWith(pending))?.badges, [
+      'pending_invitation',
+    ])
+    assert.deepEqual(people.find((person) => person.href.endsWith(expired))?.badges, [
+      'without_account',
+    ])
+  })
+
   test('ADM-2 warns before creating a Person with a similar name', async ({ client, assert }) => {
     const admin = api(client, await signedIn(client))
     const { id } = await makeInvitation('Léa')

@@ -27,7 +27,7 @@ Conçue pour le téléphone d'abord, puis composée pour l'ordinateur : pas une 
 - **Pages sans session** (connexion, Invitation, récupération, lien d'appareil) et **erreurs** : une colonne étroite, centrée, sans navigation.
 - **Lien de partage** : la Liste sans navigation, avec le nom de l'application en petit.
 
-Un onglet s'ajoute quand sa page existe. Chaque page a son titre de navigateur.
+Un onglet s'ajoute quand sa page existe. Chaque page a son titre de navigateur. Le nom accessible d'un lien reprend son texte visible dans l'ordre, sous-titres et badges compris.
 
 ## Couleur d'une Personne
 - Son avatar (couleur, forme, initiale) accompagne son nom partout où elle est citée comme Personne. Il est décoratif : le nom est toujours écrit à côté.
@@ -67,6 +67,8 @@ Un Souhait pris reste à sa place dans la Liste, atténué mais lisible.
 - Ajouter des gens ou des Groupes se fait par cases à cocher, plusieurs à la fois.
 - Une page sans contenu dit quoi faire ensuite.
 - Pour agir au nom de quelqu'un, le nom est écrit dans l'action elle-même : « Papy l'offre », pas un mode global facile à oublier.
+
+Les menus présentent leurs actions en gras et séparent l’action destructive des autres par un trait.
 
 ## Composants
 shadcn-vue d'abord (`Button`, `Dialog`, `DropdownMenu`, `Field`, `Checkbox`, `RadioGroup`, `Empty`, `Sonner`…), ajoutés avec `pnpm shadcn-vue add` dans `inertia/components/ui/`, puis habillés avec les couleurs et les tailles de la maquette. Un composant écrit à la main doit avoir une raison. Les pages n'écrivent pas leurs propres styles de bouton, de champ, de panneau ou de ligne.

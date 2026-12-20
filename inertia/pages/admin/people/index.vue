@@ -35,17 +35,15 @@ const props = defineProps<
     </template>
     <Card v-if="!people.length" class="empty-card">{{ labels.empty_people }}</Card>
     <Card v-else as="ul" class="admin-list">
-      <li v-for="(person, index) in people" :key="person.href" class="admin-row">
+      <li v-for="person in people" :key="person.href" class="admin-row">
         <Link
           :href="person.href"
           class="admin-row-link person-row-link"
-          :aria-labelledby="`person-name-${index}`"
-          :aria-describedby="`person-details-${index}`"
           :on-success="() => router.remember(adminNavigation.people.href, 'admin-index')"
         >
           <UserRound class="row-icon" aria-hidden="true" />
-          <bdi :id="`person-name-${index}`" class="person-row-name">{{ person.name }}</bdi>
-          <span :id="`person-details-${index}`" class="person-row-details">
+          <bdi class="person-row-name">{{ person.name }}</bdi>
+          <span class="person-row-details">
             <small v-if="person.groups.length" class="row-description">{{
               person.groups.join(', ')
             }}</small>

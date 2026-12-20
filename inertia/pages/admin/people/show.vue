@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@adonisjs/inertia/vue'
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import {
   ChevronRight,
   Link2,
@@ -31,7 +31,7 @@ const props = defineProps<
     kind: 'invitation' | 'recovery'
     pending: string | null
     isAdmin: boolean
-    unmanaged: boolean
+    badges: string[]
     managerWarning: string | null
     managers: ManagerEntry[]
     managerChoices: ManagerChoice[]
@@ -40,16 +40,6 @@ const props = defineProps<
     groups: Array<{ name: string; href: string }>
   }
 >()
-const badges = computed(() => {
-  const values: string[] = []
-  if (props.isAdmin) values.push('admin_badge')
-  if (props.kind === 'invitation') {
-    if (props.pending) values.push('pending_invitation')
-    if (props.unmanaged) values.push('unmanaged')
-    else if (!props.pending) values.push('without_account')
-  }
-  return values
-})
 const managerStatus = ref('')
 function menuTrigger(id: string) {
   return document.getElementById(id)
@@ -117,6 +107,7 @@ const linkStatus = ref('')
           method="DELETE"
           :url="linkUrl"
           :help="labels.cancel_link_help"
+          quiet
           focus-target="person-access"
           :announce="(message) => (linkStatus = message)"
         />

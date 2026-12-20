@@ -496,7 +496,13 @@ a[href],
   padding: 0.5rem 0.75rem;
   border-radius: 0.625rem;
   overflow-wrap: anywhere;
+  font-weight: 700;
   user-select: none;
+}
+
+.ui-menu-separator {
+  margin: 6px;
+  border-top: 1.5px solid var(--color-border);
 }
 
 .ui-menu-item svg {
@@ -505,7 +511,8 @@ a[href],
   flex: none;
 }
 
-.action-menu-trigger {
+.action-menu-trigger,
+.account-identity > .ui-button-icon {
   color: var(--color-foreground);
 }
 
@@ -620,10 +627,10 @@ a[href],
   flex: none;
   margin-inline-start: -10px;
   padding-inline: 10px;
-  color: var(--color-foreground);
 }
 
 .page-back.mobile-back {
+  color: var(--color-foreground);
   margin-inline-start: 0;
 }
 
@@ -977,21 +984,9 @@ a[href],
   gap: 14px;
 }
 
-.device-row dl {
-  margin-top: 0.25rem;
-  color: var(--color-muted-foreground);
-  font-size: 0.9375rem;
-  line-height: 1.35;
-}
-
-.device-row dl > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.375rem;
-}
-
+.device-row dt,
 .device-row dd {
-  min-width: 0;
+  display: inline;
 }
 
 .device-card > .section-help {
@@ -1006,6 +1001,7 @@ a[href],
 
 .device-code {
   display: block;
+  color: var(--color-foreground);
   font: 800 1.625rem / 1.45 var(--font-display);
   letter-spacing: 0.08em;
 }

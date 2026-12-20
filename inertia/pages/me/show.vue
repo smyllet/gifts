@@ -235,16 +235,12 @@ async function submit() {
       <Link
         v-if="adminNavigation"
         class="account-admin-link admin-row-link ui-card"
-        :aria-label="adminNavigation.label"
-        aria-describedby="admin-entry-description"
         :href="adminNavigation.people.href"
       >
         <UserRoundCog class="row-icon" aria-hidden="true" />
         <span class="row-label">
           {{ adminNavigation.label }}
-          <small id="admin-entry-description" class="row-description">{{
-            adminNavigation.subtitle
-          }}</small>
+          <small class="row-description">{{ adminNavigation.subtitle }}</small>
         </span>
         <ChevronRight class="row-arrow" aria-hidden="true" />
       </Link>
@@ -268,9 +264,10 @@ async function submit() {
               <MonitorSmartphone class="row-icon" aria-hidden="true" />
               <div>
                 <h3>{{ item.name }}</h3>
-                <dl>
+                <dl class="row-description">
                   <div v-if="item.lastUsed">
                     <dt>{{ labels.last_used }}</dt>
+                    {{ ' ' }}
                     <dd>{{ item.lastUsed }}</dd>
                   </div>
                   <div v-else>
@@ -279,6 +276,7 @@ async function submit() {
                   </div>
                   <div>
                     <dt>{{ labels.added_on }}</dt>
+                    {{ ' ' }}
                     <dd>{{ item.added }}</dd>
                   </div>
                 </dl>

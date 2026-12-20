@@ -515,7 +515,10 @@ async function chooseTabletAction(page: Page, name: string, keyboard = false) {
   else await trigger.click()
   const item = page.getByRole('menuitem', { name })
   if (keyboard) {
-    await item.focus()
+    const focused = page.locator(':focus')
+    await page.getByRole('menuitem', { name: 'Renommer Tablette de démo' }).and(focused).waitFor()
+    if (name.startsWith('Retirer')) await page.keyboard.press('ArrowDown')
+    await item.and(focused).waitFor()
     await page.keyboard.press('Enter')
   } else await item.click()
   return trigger
@@ -626,7 +629,7 @@ test('Moi dialogs clear the device link on native close', async ({ assert, brows
     element.close()
   })
   await dialog.and(page.locator('[data-closed]')).waitFor({ state: 'attached' })
-  assert.equal(await dialog.locator('code, svg.device-qr, a').count(), 0)
+  assert.equal(await dialog.locator('form').locator('code, svg, a').count(), 0)
   await page.assertVisible(add.and(page.locator(':focus')))
 })
 
@@ -647,7 +650,7 @@ test('Moi dialogs discard a device link received after forced closure', async ({
     pending.release()
   }
   await page.locator('body[data-dialog-response]').waitFor({ state: 'attached' })
-  assert.equal(await page.locator('dialog code, dialog svg.device-qr, dialog a').count(), 0)
+  assert.equal(await page.locator('#device-dialog form').locator('code, svg, a').count(), 0)
   await page.assertVisible(add.and(page.locator(':focus')))
 })
 
@@ -865,7 +868,9 @@ test('ADM-14 creates a Group and a Person and opens the displayed Invitation', a
   page.setDefaultTimeout(5000)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${production.httpsUrl}/me`)
-  await page.getByRole('link', { name: 'Administration' }).click()
+  await page
+    .getByRole('link', { name: 'Administration Personnes, Groupes et invitations', exact: true })
+    .click()
   await page.getByRole('link', { name: 'Groupes' }).click()
   await page.getByRole('button', { name: 'Créer un Groupe' }).click()
   await page.getByRole('dialog').getByLabel('Nom').fill('Rives bleues')
@@ -1039,7 +1044,10 @@ for (const viewport of [
       if (seen.size === links.length) break
     }
     assert.deepEqual([...seen], ['Personnes', 'Groupes'])
-    await trigger.focus()
+    for (let tab = 0; tab < 8; tab++) {
+      await page.keyboard.press('Tab')
+      if (await trigger.evaluate((element) => element.matches(':focus-visible'))) break
+    }
     await page.assertVisible(trigger.and(page.locator(':focus-visible')))
     assert.isAtLeast((await trigger.boundingBox())!.height, 48)
     await page.keyboard.press('Enter')
@@ -1133,8 +1141,12 @@ test('V24 centers the Administration link like the other Moi actions', async ({
 }) => {
   const page = await enroll(assert, browserContext, 'Ondélive')
   await page.goto(`${production.httpsUrl}/me`)
-  const link = page.getByRole('link', { name: 'Administration' })
+  const link = page.getByRole('link', {
+    name: 'Administration Personnes, Groupes et invitations',
+    exact: true,
+  })
   await link.waitFor()
+  // The current design aligns the subtitle with the label at the start.
   const description = link.getByText('Personnes, Groupes et invitations')
   await description.waitFor()
   assert.equal(
@@ -1152,7 +1164,7 @@ test('V25 styles administration links and marks the current index page', async (
   const nav = page.getByRole('navigation', { name: 'Administration' })
   const people = nav.getByRole('link', { name: 'Personnes', exact: true })
   const groups = nav.getByRole('link', { name: 'Groupes', exact: true })
-  const person = page.getByRole('link', { name: 'Nivétoile', exact: true })
+  const person = page.getByRole('link', { name: 'Nivétoile Admin', exact: true })
   await person.waitFor()
   const current = page.locator('[aria-current="page"]')
   await page.assertVisible(people.and(current))
@@ -1378,7 +1390,7 @@ test('The Person administration page keeps Manager announcements after its actio
     fixture.close()
   }
   await page.goto(`${production.httpsUrl}/admin/people`)
-  await page.getByRole('link', { name: target, exact: true }).click()
+  await page.getByRole('link', { name: `${target} Invitation en attente`, exact: true }).click()
   await page.getByRole('heading', { name: target, exact: true }).waitFor()
   const expectStatus = await mountedManagerStatus(page, 'admin-managers')
   const add = page.getByRole('button', { name: 'Ajouter un Manager' })
@@ -1412,7 +1424,9 @@ test('UI-1 places navigation at the bottom or side and withholds Admin links fro
   await current.waitFor()
   assert.isAbove((await current.boundingBox())!.y, 730)
   await page.getByRole('link', { name: 'Moi' }).click()
-  await page.getByRole('link', { name: 'Administration' }).click()
+  await page
+    .getByRole('link', { name: 'Administration Personnes, Groupes et invitations', exact: true })
+    .click()
   await page.getByRole('link', { name: 'Groupes' }).click()
   await page
     .getByRole('navigation', { name: 'Administration' })
@@ -1692,7 +1706,7 @@ test('UI-4 opens a panel from a keyboard menu and restores focus', async ({
     if (entry.type() === 'error') errors.push(entry.text())
   })
   await page.goto(`${production.httpsUrl}/admin/people`)
-  await page.getByRole('link', { name: 'Claviélune', exact: true }).click()
+  await page.getByRole('link', { name: 'Claviélune Admin', exact: true }).click()
   await page.waitForURL('**/admin/people/*')
   await page.waitForFunction(() =>
     Boolean(Reflect.get(document.querySelector('#app')!, '__vue_app__'))
@@ -1729,6 +1743,30 @@ test('UI-4 opens a panel from a keyboard menu and restores focus', async ({
     await trigger.and(page.locator(':focus')).waitFor()
   }
   assert.deepEqual(errors, [])
+})
+
+test('R27 shows the Admin and managed Invitation badges in the Person header', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enrollForDeviceTest(assert, browserContext, 'Cendrétoile')
+  await production.command('admin:invite', 'Brumeclaire')
+  using fixture = new DatabaseSync(production.databasePath)
+  fixture.exec(`
+    INSERT INTO managers (id, managed_person_id, manager_person_id)
+    SELECT 'r27-manager', managed.id, manager.id
+    FROM people managed, people manager
+    WHERE managed.name = 'Brumeclaire' AND manager.name = 'Cendrétoile'
+  `)
+  await page.goto(`${production.httpsUrl}/admin/people`)
+  await page.getByRole('link', { name: /^Cendrétoile(?: |$)/ }).click()
+  const badges = page.locator('.account-identity .account-badge')
+  await page.getByRole('heading', { name: 'Cendrétoile', exact: true }).waitFor()
+  assert.deepEqual(await badges.allInnerTexts(), ['Admin'])
+  await page.goto(`${production.httpsUrl}/admin/people`)
+  await page.getByRole('link', { name: /^Brumeclaire(?: |$)/ }).click()
+  await page.getByRole('heading', { name: 'Brumeclaire', exact: true }).waitFor()
+  assert.deepEqual(await badges.allInnerTexts(), ['Invitation en attente'])
 })
 
 test('UI-5 announces cancellation in a region that survives removal of the pending link', async ({

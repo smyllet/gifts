@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { Link } from '@adonisjs/inertia/vue'
 import { usePage } from '@inertiajs/vue3'
-import { UserRound, UsersRound } from 'lucide-vue-next'
+import { UserRoundCog, UsersRound } from 'lucide-vue-next'
 import type { AdminNavigation } from '~/types'
 
 defineProps<{ navigation: AdminNavigation; sidebar?: boolean }>()
 const page = usePage()
-const icons = { people: UserRound, groups: UsersRound }
+const icons = { people: UserRoundCog, groups: UsersRound }
 </script>
 
 <template>

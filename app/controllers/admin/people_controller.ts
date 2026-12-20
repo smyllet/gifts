@@ -19,6 +19,22 @@ function personNameKey(name: string) {
     .replace(/[\p{M}\p{White_Space}]/gu, '')
 }
 
+function personBadges(
+  hasAccount: boolean,
+  isAdmin: boolean,
+  hasManager: boolean,
+  pending: boolean
+) {
+  const badges: string[] = []
+  if (isAdmin) badges.push('admin_badge')
+  if (!hasAccount) {
+    if (pending) badges.push('pending_invitation')
+    if (!hasManager) badges.push('unmanaged')
+    else if (!pending) badges.push('without_account')
+  }
+  return badges
+}
+
 export default class PeopleController {
   async index(ctx: HttpContext) {
     const people = await db
@@ -58,21 +74,17 @@ export default class PeopleController {
     return ctx.inertia.render('admin/people/index', {
       ...adminPage(ctx, ctx.i18n.t('admin.people')),
       createUrl: adminUrl.urlFor('admin/people.store'),
-      people: people.map((person) => {
-        const badges: string[] = []
-        if (person.is_admin) badges.push('admin_badge')
-        if (!person.account_id) {
-          if (person.pending_invitation) badges.push('pending_invitation')
-          if (!person.has_manager) badges.push('unmanaged')
-          else if (!person.pending_invitation) badges.push('without_account')
-        }
-        return {
-          name: person.name,
-          groups: groupsByPerson.get(person.id)?.map((group) => group.name) ?? [],
-          badges,
-          href: adminUrl.urlFor('admin/people.show', { id: person.id }),
-        }
-      }),
+      people: people.map((person) => ({
+        name: person.name,
+        groups: groupsByPerson.get(person.id)?.map((group) => group.name) ?? [],
+        badges: personBadges(
+          Boolean(person.account_id),
+          Boolean(person.is_admin),
+          Boolean(person.has_manager),
+          Boolean(person.pending_invitation)
+        ),
+        href: adminUrl.urlFor('admin/people.show', { id: person.id }),
+      })),
       groups,
     })
   }
@@ -104,7 +116,12 @@ export default class PeopleController {
     const self = id === ctx.auth.user!.personId
     const managers = await managersFor(id)
     return ctx.inertia.render('admin/people/show', {
-      unmanaged: !person.account_id && managers.length === 0,
+      badges: personBadges(
+        Boolean(person.account_id),
+        Boolean(person.is_admin),
+        managers.length > 0,
+        Boolean(pending)
+      ),
       managerWarning:
         !person.account_id && managers.length === 1
           ? ctx.i18n.t('managers.warning', { name: person.name })
