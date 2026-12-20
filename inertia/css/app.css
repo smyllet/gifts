@@ -211,7 +211,8 @@ body {
 
 .invite-copy,
 .invite-cta,
-.auth-controls {
+.auth-controls,
+.account-home #main-content {
   display: grid;
   gap: 0.75rem;
 }

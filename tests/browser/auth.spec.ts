@@ -309,6 +309,12 @@ test('An expired CSRF cookie produces a visible message and allows a second logo
   const alert = page.getByRole('alert')
   await alert.waitFor()
   assert.equal(await alert.textContent(), 'Le formulaire a expiré. Réessaie.')
+  const message = await alert.boundingBox()
+  const form = await page.locator('form').boundingBox()
+  const rem = await page.evaluate(() =>
+    Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+  )
+  assert.closeTo(form!.y - message!.y - message!.height, 0.75 * rem, 1)
   await page.getByRole('button', { name: 'Se déconnecter' }).click()
   await page.waitForURL('**/login')
 })
