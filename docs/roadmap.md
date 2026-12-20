@@ -55,11 +55,11 @@ _Aucune._
 - **A91** → L05 (règle de nom commune) : un nom fait du seul caractère braille vide (U+2800) est accepté alors qu'il est invisible.
 - **R7** → L05 (revérification de session) : aucun test n'échoue si l'on retire la revérification dans `AccountMiddleware` ou à l'acceptation d'un lien, ni le contrôle d'expiration de la session.
 - **R8** → L05 (règle de nom commune) : aucun test n'échoue si `admin:invite` n'applique plus la règle de nom.
-- **B1** → L06, par une PR de portes avant la fin du jalon : un accord creux (« non nécessaire », « à obtenir ») ou sur un autre sujet passe encore. Exiger les identifiants touchés et lister dans la sortie les changements couverts.
-- **B2** → L06, par la même PR : permettre, avec accord, de corriger le texte d'un critère d'un lot fait, de le déplacer dans une autre spec, d'abandonner un critère ou un lot, de fusionner deux lots à faire.
-- **B3** → L06, par la même PR : une scission ne doit pas sortir un critère d'un lot « en attente » sans accord.
-- **G1** → L06, par la même PR : dans un avis, une puce comme `- L02 …` ou `- v1 …` est prise à tort pour un constat mal formé ; de même une plage de lignes ou un chemin à crochets dans un constat (B6).
-- **G2** → L06, par la même PR : hors d'une ligne de constat, une gravité entre soulignés échappe encore à la porte 4.
+- **B1** → L13, par une PR de portes au début du jalon 3 : un accord creux (« non nécessaire », « à obtenir ») ou sur un autre sujet passe encore. Exiger les identifiants touchés et lister dans la sortie les changements couverts.
+- **B2** → L13, par la même PR : permettre, avec accord, de corriger le texte d'un critère d'un lot fait, de le déplacer dans une autre spec, d'abandonner un critère ou un lot, de fusionner deux lots à faire.
+- **B3** → L13, par la même PR : une scission ne doit pas sortir un critère d'un lot « en attente » sans accord.
+- **G1** → L13, par la même PR : dans un avis, une puce comme `- L02 …` ou `- v1 …` est prise à tort pour un constat mal formé ; de même une plage de lignes ou un chemin à crochets dans un constat (B6).
+- **G2** → L13, par la même PR : hors d'une ligne de constat, une gravité entre soulignés échappe encore à la porte 4.
 
 ## Bilan des lots
 | Lot | PR | Allers-retours | Bloquants trouvés | Remarque |
