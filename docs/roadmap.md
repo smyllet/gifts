@@ -60,6 +60,7 @@ Consignes :
 _Aucune._
 
 ## Constats reportés
+- **V62** → L07 (sélecteur de forme) : la forme choisie reste grise (`rgb(59, 75, 107)`) au lieu du bleu de la maquette (`rgb(30, 58, 138)`). `.person-avatar` redéfinit `color` sur le `<svg>` et masque celle de `.avatar-option:has(:checked)`.
 - **I3** → L17 (Notifications) : en Vue neutre, ni nombre ni indication de nouveauté, pas même une pastille. L'écrire dans `docs/features/13-notifications.md` et étendre le scénario SEC-4 à un membre qui a une Notification non lue.
 - **A69** → L08 (images) : les fichiers temporaires d'un envoi restent sur le disque, même si la requête est refusée. Les supprimer dans tous les cas, refuser une requête sans session avant d'écrire, et corriger `docs/architecture.md`.
 - **A70** → L09 (suite anti-spoil) : prouver qu'un scénario appelle bien la route qu'il couvre.
@@ -82,3 +83,4 @@ _Aucune._
 | L05 | #13 | 1 | 1 | Le test des deux Admins simultanés restait vert sans la revérification des droits dans la transaction. Une interruption d'agent pour limite d'usage pendant la correction, terminée par un autre fournisseur sans rien refaire. |
 | L06 | #15 | 1 | 1 | Le test qui refuse un Manager sans Compte passait grâce à une autre règle, celle qui interdit d'être son propre Manager. Le contrôle visuel a fait corriger un espacement et des messages de résultat perdus. Une interruption d'agent avant tout travail, relancée sans perte. |
 | L06a | #19 | 2 | 0 | Le premier passage s'écartait trop de la maquette et le premier contrôle visuel n'en avait vu qu'une partie ; mesurer les styles a réglé le reste. La première correction avait retiré d'un test le parcours par Tab, ce qui a demandé un second aller-retour. Une interruption d'agent pour limite d'usage, reprise sans perte. |
+| L06b | #21 | 1 | 1 | Le test d'ADM-15 restait vert quand `admin:invite` gardait l'avatar par défaut. Le contrôle visuel a fait corriger le survol, les virgules et les libellés ; la couleur de la forme choisie est reportée. L'auteur s'est arrêté faute de crédits après avoir poussé la PR, et la correction est passée à un autre fournisseur sans perte. Deux avis ont dû être remis en forme pour la porte 4. |
