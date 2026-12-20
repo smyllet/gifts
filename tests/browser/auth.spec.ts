@@ -1212,7 +1212,8 @@ test('R20 and V26 name the Person in the Group removal buttons and confirmation'
   await dialog.getByText(`${label} ?`, { exact: true }).waitFor()
   const submit = dialog.getByRole('button', { name: label, exact: true })
   assert.equal(await submit.count(), 1)
-  assert.equal((await submit.innerText()).trim(), 'Retirer')
+  const submitText = await submit.innerText()
+  assert.equal(submitText.trim(), 'Retirer')
 })
 
 async function mountedManagerStatus(page: Page, headingId: string) {
