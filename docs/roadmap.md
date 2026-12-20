@@ -11,7 +11,7 @@ Les lots se font dans l'ordre. `scripts/check_criteria.ts` lit ces tableaux : ga
 
 ## Avant de commencer
 - [x] Specs relues par l'utilisateur
-- [x] Maquettes validées dans `docs/mockups/`
+- [x] Maquettes validées dans `docs/mockups/`, remplacées par la maquette interactive validée le 20 décembre 2026
 
 ## Jalon 1 — Socle
 | Lot | Contenu | Niveau | Dépend de | Critères | Statut |
@@ -23,10 +23,23 @@ Les lots se font dans l'ordre. `scripts/check_criteria.ts` lit ces tableaux : ga
 | L05 | Administration : Personnes, Groupes, Admins | ordinaire | L04 | ADM-1, ADM-2, ADM-4, ADM-5, ADM-6, ADM-7, ADM-13, ADM-14 | fait |
 | L06 | Managers | ordinaire | L05 | MGR-1, MGR-4, MGR-6, MGR-7, MGR-8, MGR-9 | fait |
 
+## Jalon 1 bis — Interface
+Demandé après l'essai du jalon 1 : écrans mal alignés, navigation confuse, boutons sans réaction. Le pilote s'arrête à la fin, comme pour tout jalon.
+
+| Lot | Contenu | Niveau | Dépend de | Critères | Statut |
+|---|---|---|---|---|---|
+| L06a | Briques shadcn-vue, navigation téléphone et ordinateur, écrans déjà livrés refaits selon la maquette | ordinaire | L06 | UI-1, UI-2, UI-3, UI-4, UI-5, UI-6 | à faire |
+| L06b | Couleur et forme des Personnes, avatars, ajouts multiples | surveillé | L06a | ADM-15, ADM-16, ADM-17, ADM-18, ADM-19, MGR-11, MGR-12 | à faire |
+
+Consignes :
+- **L06a** remplace les composants écrits à la main, sans en garder deux versions. Les routes et les règles serveur ne changent pas. Les avatars attendent L06b.
+- **L06b** : la migration ajoute les colonnes sans recréer ni supprimer `people`, dont la suppression entraînerait celle des Comptes, des Groupes et des Managers. La nouvelle route entre dans `tests/secrecy/routes.ts`. Les données de démo portent des avatars variés.
+- Les écrans des Listes, des Souhaits et des cadeaux restent dans leurs lots, avec la maquette comme référence.
+
 ## Jalon 2 — Cœur
 | Lot | Contenu | Niveau | Dépend de | Critères | Statut |
 |---|---|---|---|---|---|
-| L07 | Listes, visibilité, accueil | surveillé | L06 | LST-1, LST-2, LST-3, LST-4, LST-5, LST-6, LST-7, LST-8, LST-11, LST-12, ADM-11, ADM-12, MGR-2, MGR-5 | à faire |
+| L07 | Listes, visibilité, accueil | surveillé | L06b | LST-1, LST-2, LST-3, LST-4, LST-5, LST-6, LST-7, LST-8, LST-11, LST-12, ADM-11, ADM-12, MGR-2, MGR-5 | à faire |
 | L08 | Souhaits, variantes, ordre, images | ordinaire | L07 | WSH-1, WSH-2, WSH-3, WSH-4, WSH-5, WSH-6, WSH-7, WSH-8, WSH-9, WSH-12, WSH-13 | à faire |
 | L09 | `SecrecyService`, réserver pour soi, copie et retrait, suite anti-spoil | sensible | L08 | RSV-1, RSV-2, RSV-5, RSV-6, RSV-10, RSV-11, RSV-13, WSH-10, SEC-2, SEC-3, SEC-5, SEC-6, SEC-7 | à faire |
 | L10 | Réserver au nom de quelqu'un, libération par un Admin, perte d'accès, suppressions, Vue neutre | sensible | L09 | RSV-3, RSV-4, RSV-7, RSV-8, RSV-9, RSV-12, RSV-14, MGR-10, LST-9, ADM-8, ADM-9, ADM-10, SEC-8 | à faire |
@@ -47,7 +60,7 @@ Les lots se font dans l'ordre. `scripts/check_criteria.ts` lit ces tableaux : ga
 _Aucune._
 
 ## Constats reportés
-- **V29** → L07 (premier lot qui touche des écrans) : sur la fiche d'administration d'une Personne, annuler un lien en attente retire aussi la zone qui annonce le résultat. La confirmation n'est donc ni affichée ni lue. Garder cette zone montée.
+- **V29** → L06a (couvert par UI-5) : sur la fiche d'administration d'une Personne, annuler un lien en attente retire aussi la zone qui annonce le résultat. La confirmation n'est donc ni affichée ni lue. Garder cette zone montée.
 - **A69** → L08 (images) : les fichiers temporaires d'un envoi restent sur le disque, même si la requête est refusée. Les supprimer dans tous les cas, refuser une requête sans session avant d'écrire, et corriger `docs/architecture.md`.
 - **A70** → L09 (suite anti-spoil) : prouver qu'un scénario appelle bien la route qu'il couvre.
 - **A72** → L09 (suite anti-spoil) : déclarer le statut attendu de chaque observation, pour que deux erreurs ou deux redirections identiques ne passent pas pour une preuve.

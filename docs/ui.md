@@ -1,6 +1,6 @@
 # Interface
 
-Les maquettes validées sont dans `docs/mockups/`. Elles font foi pour l'apparence, ce document pour les règles. Tant qu'elles ne sont pas validées, aucun lot d'interface ne commence.
+La [maquette interactive](mockups/README.md) validée fait foi pour l'apparence, ce document pour les règles, et la spec [15](features/15-interface.md) pour ce que les tests vérifient. En cas d'écart entre la maquette et une spec de feature, la spec l'emporte.
 
 ## Ton
 Chaleureux et sobre : fond clair et doux, coins arrondis, une couleur pastel et une forme d'avatar par Personne, et un seul accent cobalt pour les actions. La couleur d'une Personne ne signale jamais un état. Quand une Liste a une date, elle est suivie de « dans N jours ». Les cadeaux servent toute l'année, donc ni sapin ni neige. Pas de thème sombre en v1.
@@ -11,22 +11,27 @@ L'application **tutoie**, avec des phrases courtes et des mots courants. On n'é
 - Texte courant de 18 px, jamais moins de 15 px. La page reste utilisable avec le texte agrandi à 200 %.
 - Zones tactiles d'au moins 48 × 48 px.
 - Contraste AA (WCAG 2.2). Une information n'est jamais donnée par la couleur seule.
-- Un bouton porte un texte. Une icône seule est réservée à `⋯`, à la cloche, au retour et à la fermeture, avec un libellé pour les lecteurs d'écran.
+- Un bouton porte un texte. Une icône seule est réservée à `⋯`, à la cloche, au crayon du profil, au retour et à la fermeture, avec un libellé pour les lecteurs d'écran.
 - Tout ce qui se fait en glissant se fait aussi avec des boutons.
 - `prefers-reduced-motion` est respecté.
 
 ## Ossature
-Conçue pour le téléphone d'abord.
+Conçue pour le téléphone d'abord, puis composée pour l'ordinateur : pas une colonne de téléphone au milieu d'un grand écran.
 
-- **Barre du bas** sur téléphone, barre latérale sur ordinateur : **Accueil**, **Mes listes**, **Mes cadeaux**, **Moi**. Les quatre onglets tiennent sur une ligne à 360 px. Avec un texte agrandi à 200 % sur téléphone, elle passe sur deux lignes et ne reste plus collée en bas de l'écran.
-- **En-tête** : titre, retour si nécessaire, cloche des notifications, et `⋯` pour les actions secondaires. L’en-tête et le contenu ont les mêmes marges horizontales et partagent une colonne centrée de 42 rem maximum. Les titres utilisent 1,875 rem, un interlignage de 1,15 et un espacement de −0,02 em.
-- « Administration » se trouve dans **Moi**, pour les Admins seulement.
-- Pages sans session (connexion, invitation, récupération, lien d'appareil) : une colonne étroite, centrée, sans navigation.
-- Lien de partage : la Liste sans navigation, avec le nom de l'application en petit.
+- **Téléphone** : barre du bas avec **Accueil**, **Mes listes**, **Mes cadeaux**, **Moi**. Les quatre onglets tiennent sur une ligne à 360 px. Avec un texte agrandi à 200 %, elle passe sur deux lignes et ne reste plus collée en bas.
+- **Ordinateur**, à partir de 48 rem : barre latérale de 16,5 rem avec les mêmes pages, **Notifications** et son compteur, puis **Administration** (Personnes, Groupes) pour les Admins.
+- **En-tête** : titre, retour si nécessaire, action de la page, et `⋯` pour les actions secondaires. La cloche y est sur téléphone seulement.
+- **Administration sur téléphone** : une entrée dans Moi, puis deux onglets, Personnes et Groupes.
+- **Largeurs** : 42 rem au plus pour Moi, Notifications et Administration, qui sont des listes à lire. 70 rem au plus pour Accueil, Mes listes, Liste, Souhait et Mes cadeaux, qui se disposent en grille. L'en-tête et le contenu ont les mêmes marges.
+- **Pages sans session** (connexion, Invitation, récupération, lien d'appareil) et **erreurs** : une colonne étroite, centrée, sans navigation.
+- **Lien de partage** : la Liste sans navigation, avec le nom de l'application en petit.
 
-La connexion et l’Invitation reprennent la colonne étroite de la maquette. L’accueil connecté de L03 salue la Personne et donne accès à la déconnexion. Les onglets s’ajoutent quand leurs pages deviennent disponibles. Les pages d’erreur reprennent la colonne de l’Invitation. Les pages de connexion, d’Invitation et d’accueil ont chacune un titre de navigateur. Pendant une confirmation, le bouton indique l’attente. En cas d’échec, le message reçoit le focus et est annoncé. La consigne de confirmation disparaît quand l’écran propose de copier l’adresse.
+Un onglet s'ajoute quand sa page existe. Chaque page a son titre de navigateur.
 
-L’onglet Moi présente le nom de la Personne et ses appareils. Le QR code et la saisie manuelle donnent deux chemins pour ouvrir un lien d’appareil. Les confirmations de retrait et de déconnexion sont dans un panneau en bas sur téléphone et une fenêtre centrée sur ordinateur. Au clavier, le renommage place le focus dans le champ et les confirmations sur « Annuler ». À la fermeture du panneau et après le retrait d’un appareil, si le focus est perdu, il revient au bouton d’ouverture ou à « Ajouter un appareil » si ce bouton a disparu. La fermeture efface le lien d’appareil et l’erreur. Une réponse tardive laisse intact le panneau ouvert ensuite. Une modification réussie actualise tout de même la liste et annonce le résultat. La confirmation de retrait nomme l’appareil sélectionné. Les régions d’annonce restent montées entre les mises à jour des messages.
+## Couleur d'une Personne
+- Son avatar (couleur, forme, initiale) accompagne son nom partout où elle est citée comme Personne. Il est décoratif : le nom est toujours écrit à côté.
+- Le fond et l'en-tête d'une Liste prennent la couleur de son Destinataire, comme la tuile qui y mène.
+- La palette est dans la [maquette](mockups/README.md#couleurs), l'attribution dans [03](features/03-admin.md#couleur-et-forme).
 
 ## Pages
 | Page | Contenu |
@@ -34,10 +39,10 @@ L’onglet Moi présente le nom de la Personne et ses appareils. Le QR code et l
 | Accueil | Les gens de mes Groupes et leurs Listes, par Groupe ([05](features/05-lists.md#accueil)) |
 | Liste, vue d'un autre | Les Souhaits et leur état, puis les Surprises. Action principale d'un Souhait : « Je l'offre » |
 | Liste, vue du Destinataire | Les Souhaits sans aucun état. Action principale : « Ajouter un souhait » |
-| Souhait | Grande image, prix, lien, note, Variantes, action principale |
+| Souhait | Grande image, prix, lien, note, Variantes, action principale. Deux colonnes sur ordinateur ; sur téléphone, l'action principale reste en bas de l'écran |
 | Mes listes | Mes Listes, puis celles des Personnes que je gère, puis les archivées |
 | Mes cadeaux | Ce que j'offre, par Destinataire ; un onglet par Personne gérée |
-| Moi | Mon nom, mes appareils, mes Managers, notifications, déconnexion |
+| Moi | Mon profil, mes appareils, mes Managers, les Personnes que je gère, notifications, déconnexion |
 | Administration | Personnes, Groupes |
 
 Les deux vues d'une Liste se distinguent au premier regard : la vue d'un autre porte un bandeau « Léa ne voit pas ces informations ». La vue du Destinataire ne porte **aucun** bandeau équivalent : elle ne dit pas que quelque chose est caché.
@@ -55,19 +60,25 @@ Un Souhait pris reste à sa place dans la Liste, atténué mais lisible.
 
 ## Actions
 - Une seule action principale par écran. Les autres sont dans `⋯`.
-- Une action qui retire quelque chose demande une confirmation. Son texte ne dépend jamais d'un secret.
+- Une action qui retire quelque chose demande une confirmation, qui nomme ce qui est retiré. Son texte ne dépend jamais d'un secret.
 - Après une action, une notification brève dit ce qui a été fait.
 - Formulaire court dans un panneau qui monte du bas sur téléphone, dans une fenêtre sur ordinateur. Une saisie n'est pas perdue en cas d'erreur réseau ou de validation.
+- Ajouter des gens ou des Groupes se fait par cases à cocher, plusieurs à la fois.
 - Une page sans contenu dit quoi faire ensuite.
 - Pour agir au nom de quelqu'un, le nom est écrit dans l'action elle-même : « Papy l'offre », pas un mode global facile à oublier.
 
 ## Composants
-shadcn-vue d'abord (`Button`, `Dialog`, `Drawer`, `DropdownMenu`, `AlertDialog`, `Field`, `Empty`, `Sonner`…), ajoutés avec `pnpm shadcn-vue add`. Un composant écrit à la main doit avoir une raison.
+shadcn-vue d'abord (`Button`, `Dialog`, `DropdownMenu`, `Field`, `Checkbox`, `RadioGroup`, `Empty`, `Sonner`…), ajoutés avec `pnpm shadcn-vue add` dans `inertia/components/ui/`, puis habillés avec les couleurs et les tailles de la maquette. Un composant écrit à la main doit avoir une raison. Les pages n'écrivent pas leurs propres styles de bouton, de champ, de panneau ou de ligne.
 
-Les Admins accèdent à Personnes et Groupes depuis Moi. Les liens d’administration sont soulignés. Sur la page Personnes ou Groupes, le lien courant est signalé visuellement et annoncé comme page active. Chaque fiche permet de revenir à ces deux pages. Les formulaires et confirmations utilisent les panneaux de Moi. Après l’émission d’un lien, la fiche affiche son échéance et le panneau propose de le copier ou de le partager. Fermer le panneau efface l’adresse affichée.
+- **CSP** : en production, les styles ne viennent que de fichiers de l'application. Un composant qui injecte une balise `<style>` est réglé pour charger sa feuille, ou remplacé. La CSP n'est pas assouplie.
+- **Panneau** : un seul composant, `Dialog`, placé en bas par le CSS sur téléphone. Pas de second paquet pour le tiroir.
+- **Régions d'annonce** : présentes avant l'action et conservées après, hors des éléments qu'une action peut retirer.
+- **Réponse tardive** : elle laisse intact le panneau ouvert ensuite, mais actualise la page et annonce le résultat.
 
-Dans une fiche Groupe, le bouton et la confirmation de retrait nomment la Personne sélectionnée. Le sélecteur d’ajout tient dans le panneau à 360 px, même avec un nom long sans espace et le texte agrandi à 200 %. La région d’annonce des noms proches est présente avant l’affichage des correspondances.
-
-Dans Moi et sur une fiche Personne, un espace sépare le nom du bouton d’action dans les listes de Managers et de Personnes gérées, même quand le bouton passe à la ligne. Les sections annoncent les ajouts, les retraits et les renoncements dans une région présente avant l’action et conservée après la mise à jour de la liste.
-
-Moi présente « Mes Managers » et « Les Personnes que je gère ». Le panneau d’ajout de Moi explique les droits de la Personne sélectionnée avant validation. Les boutons de retrait et de renoncement nomment la Personne. Si le bouton disparaît après l’action, le focus revient au titre de sa section.
+## Écrans livrés
+- **Connexion, Invitation, récupération** : pendant la confirmation par l'appareil, le bouton indique l'attente. En cas d'échec, le message reçoit le focus et est annoncé. La consigne disparaît quand l'écran propose de copier l'adresse.
+- **Accueil** : jusqu'à L07, il salue la Personne et dit que les listes arrivent. La déconnexion est dans Moi.
+- **Moi, appareils** : le QR code et la saisie du code sont deux chemins pour ouvrir un lien d'appareil. Fermer le panneau efface le lien et l'erreur.
+- **Moi, Managers** : le panneau d'ajout explique les droits donnés avant la validation.
+- **Fiche d'une Personne** : après l'émission d'un lien, la fiche affiche son échéance et le panneau propose de le copier ou de le partager. Fermer le panneau efface l'adresse affichée.
+- **Création d'une Personne** : la région d'annonce des noms proches est présente avant l'affichage des correspondances.

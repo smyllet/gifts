@@ -37,6 +37,8 @@ On n'écrit pas ce que le framework fournit. Consulter ce tableau avant d'ajoute
 | Textes | `@adonisjs/i18n`, `resources/lang/fr/` | Français seul, mais aucun texte en dur |
 | Protection des formulaires | `@adonisjs/shield` | CSRF, CSP avec nonce, HSTS |
 | Santé | `/health/live` | Répond 200, sans détail |
+| Boutons, menus, panneaux, champs, confirmations brèves | shadcn-vue dans `inertia/components/ui/` | Règles dans [ui.md](ui.md#composants). La CSP de production n'est pas assouplie |
+| Avatar d'une Personne | `inertia/components/person_avatar.vue`, palette partagée avec le serveur | Une seule liste de couleurs et de formes pour le validator, l'attribution et l'affichage |
 | PWA | Service worker écrit à la main | [12](features/12-pwa.md) |
 
 Les actions qui revérifient la session en transaction prennent d’abord le verrou d’écriture SQLite. L’administration revalide ensuite le statut Admin avant de modifier des données.
@@ -148,4 +150,4 @@ GitHub Actions, sur chaque PR et sur `main` :
 
 La publication de l'image est décrite dans [deployment.md](deployment.md#publication). Actions épinglées par SHA, permissions minimales.
 
-Le dépôt est public, et `main` n'est pas protégée pour l'instant : ce sont le [protocole](protocol.md) et `pnpm gates` qui interdisent de fusionner une PR en échec. L'image Docker reste privée.
+Le dépôt est public et `main` est protégée. Le [protocole](protocol.md) et `pnpm gates` interdisent en plus de fusionner une PR en échec. L'image Docker reste privée.

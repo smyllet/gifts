@@ -78,21 +78,21 @@
   --lilas-av: #E3B4F2;
   --lilas-line: #9B51B3;
 
-  --tilleul-bg: #EAF7D1;
-  --tilleul-av: #C8E88E;
-  --tilleul-line: #5E8522;
+  --tilleul-bg: #EFF8CC;
+  --tilleul-av: #CDE86B;
+  --tilleul-line: #5F7F14;
 
   --pervenche-bg: #E0E9FF;
   --pervenche-av: #B2C8FF;
   --pervenche-line: #4768B5;
 
-  --framboise-bg: #FCE0E4;
-  --framboise-av: #F4A6B4;
-  --framboise-line: #B84558;
+  --abricot-bg: #FFE9DC;
+  --abricot-av: #FFB98F;
+  --abricot-line: #B0552A;
 
-  --sauge-bg: #DFF2E1;
-  --sauge-av: #ACDCAC;
-  --sauge-line: #3E8247;
+  --sauge-bg: #DCEEDC;
+  --sauge-av: #9CCB9C;
+  --sauge-line: #3A7A42;
 
   --brume-bg: #E4ECF5;
   --brume-av: #B8CAE0;
@@ -316,7 +316,7 @@ main {
 .p-lilas     { --tile-bg: var(--lilas-bg);     --tile-av: var(--lilas-av);     --tile-line: var(--lilas-line); }
 .p-tilleul   { --tile-bg: var(--tilleul-bg);   --tile-av: var(--tilleul-av);   --tile-line: var(--tilleul-line); }
 .p-pervenche { --tile-bg: var(--pervenche-bg); --tile-av: var(--pervenche-av); --tile-line: var(--pervenche-line); }
-.p-framboise { --tile-bg: var(--framboise-bg); --tile-av: var(--framboise-av); --tile-line: var(--framboise-line); }
+.p-abricot { --tile-bg: var(--abricot-bg); --tile-av: var(--abricot-av); --tile-line: var(--abricot-line); }
 .p-sauge     { --tile-bg: var(--sauge-bg);     --tile-av: var(--sauge-av);     --tile-line: var(--sauge-line); }
 .p-brume     { --tile-bg: var(--brume-bg);     --tile-av: var(--brume-av);     --tile-line: var(--brume-line); }
 

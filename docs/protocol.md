@@ -121,7 +121,7 @@ Une PR qui ne termine aucun lot exige une relecture et une attaque, ainsi qu’u
 L'attaquant reçoit [secrecy.md](secrecy.md), la spec et la branche. Il ne commente pas le style : il **essaie** d'apprendre un secret, d'agir sans en avoir le droit ou d'atteindre le réseau privé. Il exécute l'application avec les données de démo, écrit des requêtes et des tests, et cherche d'abord les chemins que la suite anti-spoil ne parcourt pas. Une fuite trouvée devient un test avant d'être corrigée. Son avis liste les essais faits, réussis ou non.
 
 ### Visuel
-Toute modification sous `inertia/` ou `resources/views/` exige cet avis. Captures au format téléphone, plus ordinateur pour l'accueil et une Liste, avec les données de démo. Comparées aux [maquettes](mockups/) et à [ui.md](ui.md) : composition, textes coupés, noms longs, page vide, texte à 200 %.
+Toute modification sous `inertia/` ou `resources/views/` exige cet avis. Captures de chaque écran modifié aux formats téléphone **et** ordinateur, avec les données de démo. Comparées à la [maquette](mockups/README.md) et à [ui.md](ui.md) : composition, alignements, survol et curseur, textes coupés, noms longs, page vide, texte à 200 %.
 
 ## Question imprévue
 | Situation | Que faire |

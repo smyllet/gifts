@@ -26,7 +26,7 @@ Décrire ce qui ferait plaisir, assez précisément pour qu'on ne se trompe pas 
 
 ### Coup de cœur et ordre
 - Coup de cœur : un cœur, sans limite de nombre. Il ne change pas l'ordre.
-- L'ordre est choisi par le Destinataire ou ses Managers, en glissant ou avec « Monter » et « Descendre ». Tout le monde voit le même.
+- L'ordre est choisi par le Destinataire ou ses Managers, dans un panneau « Changer l'ordre », en glissant ou avec « Monter » et « Descendre ». Tout le monde voit le même.
 - Un envoi d'ordre qui ne contient pas exactement les Souhaits actuels de la Liste est refusé, avec « La liste a changé, recharge la page ».
 
 ### Images

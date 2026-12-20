@@ -33,7 +33,7 @@ Ce que chacun voit des Réservations est dans [secrecy.md](../secrecy.md#qui-voi
 - Les Groupes des Personnes gérées qui ne sont pas les miens suivent, sous l'intitulé « Groupes de Papy ».
 - Une Liste partagée avec deux de mes Groupes apparaît dans les deux. C'est la même.
 - Moi-même, je n'apparais pas dans les Groupes : mes Listes sont dans « Mes listes ».
-- Une Personne sans Liste est montrée avec « Pas encore de liste ».
+- Les Personnes sans Liste sont regroupées à la fin de leur Groupe, sous « Pas encore de liste ».
 - Une Liste montre les images de ses premiers Souhaits qui en ont une, trois au plus, dans l'ordre de la Liste. Sans image, une icône de cadeau. Ni une Surprise ni une Réservation n'y change rien, pour personne.
 - Le nombre de Souhaits peut être montré. Aucun compteur de Réservations : « 3 déjà pris » n'apparaît nulle part, pour personne.
 
