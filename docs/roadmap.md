@@ -48,6 +48,14 @@ _Aucune._
 
 ## Constats reportés
 - **A16** → L03 (limites par adresse IP) : `TRUSTED_PROXIES` est retiré de `start/env.ts` d'ici là, puisqu'il n'a pas encore d'effet.
+- **A66** → L03 (premières pages connectées) : avec la propagation des erreurs du rendu serveur (`inertia/ssr.ts`), un `onServerPrefetch`, un `watchEffect` ou un `watch` immédiat asynchrone qui échoue répond 200 puis arrête tout le serveur. Corriger avant d'ajouter une page, avec un test sur le build de production.
+- **A67** → L03 (premières routes) : deux tests de `tests/secrecy/routes.spec.ts` comparent un routeur fictif au vrai registre et échouent dès qu'une route est ajoutée. Leur donner un registre fictif, sans changer leur titre.
+- **A68** → L03 (premiers scénarios) : accepter un scénario écrit avec `.with([...])` quand tous ses jeux de données ont réussi.
+- **A71** → L03 (registre anti-spoil) : remplacer l'exemption de l'accueil par un scénario dès que son contenu dépend du Compte.
+- **A73** → L03 (parcours passkey) : le serveur de test navigateur doit utiliser une adresse et un `APP_URL` acceptés pour créer une passkey.
+- **A69** → L08 (images) : les fichiers temporaires d'un envoi restent sur le disque, même si la requête est refusée. Les supprimer dans tous les cas, refuser une requête sans session avant d'écrire, et corriger `docs/architecture.md`.
+- **A70** → L09 (suite anti-spoil) : prouver qu'un scénario appelle bien la route qu'il couvre.
+- **A72** → L09 (suite anti-spoil) : déclarer le statut attendu de chaque observation, pour que deux erreurs ou deux redirections identiques ne passent pas pour une preuve.
 - **B1** → L06, par une PR de portes avant la fin du jalon : un accord creux (« non nécessaire », « à obtenir ») ou sur un autre sujet passe encore. Exiger les identifiants touchés et lister dans la sortie les changements couverts.
 - **B2** → L06, par la même PR : permettre, avec accord, de corriger le texte d'un critère d'un lot fait, de le déplacer dans une autre spec, d'abandonner un critère ou un lot, de fusionner deux lots à faire.
 - **B3** → L06, par la même PR : une scission ne doit pas sortir un critère d'un lot « en attente » sans accord.
@@ -58,3 +66,4 @@ _Aucune._
 | Lot | PR | Allers-retours | Bloquants trouvés | Remarque |
 |---|---|---|---|---|
 | L01 | #1 | 3 | 28 | Presque tous dans le code des portes. Répartition revue avant L02. Deux abandons d'agent pendant les corrections. L'utilisateur avait permis jusqu'à cinq allers-retours pour ce lot ; trois ont suffi. |
+| L02 | #5 | 1 | 2 | Registre qui ignorait les routes sans nom, et page vide en production quand le rendu serveur échouait. Une interruption d'agent pour limite d'usage, reprise sans remplacement. |
