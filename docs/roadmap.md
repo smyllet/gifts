@@ -50,6 +50,7 @@ _Aucune._
 - **A69** → L08 (images) : les fichiers temporaires d'un envoi restent sur le disque, même si la requête est refusée. Les supprimer dans tous les cas, refuser une requête sans session avant d'écrire, et corriger `docs/architecture.md`.
 - **A70** → L09 (suite anti-spoil) : prouver qu'un scénario appelle bien la route qu'il couvre.
 - **A72** → L09 (suite anti-spoil) : déclarer le statut attendu de chaque observation, pour que deux erreurs ou deux redirections identiques ne passent pas pour une preuve.
+- **A83** → L09 (suite anti-spoil) : le scénario de SEC-9 compare deux mondes presque identiques. Leur donner une vraie différence de données secrètes dès que les premières tables secrètes existent.
 - **B1** → L06, par une PR de portes avant la fin du jalon : un accord creux (« non nécessaire », « à obtenir ») ou sur un autre sujet passe encore. Exiger les identifiants touchés et lister dans la sortie les changements couverts.
 - **B2** → L06, par la même PR : permettre, avec accord, de corriger le texte d'un critère d'un lot fait, de le déplacer dans une autre spec, d'abandonner un critère ou un lot, de fusionner deux lots à faire.
 - **B3** → L06, par la même PR : une scission ne doit pas sortir un critère d'un lot « en attente » sans accord.
@@ -61,3 +62,4 @@ _Aucune._
 |---|---|---|---|---|
 | L01 | #1 | 3 | 28 | Presque tous dans le code des portes. Répartition revue avant L02. Deux abandons d'agent pendant les corrections. L'utilisateur avait permis jusqu'à cinq allers-retours pour ce lot ; trois ont suffi. |
 | L02 | #5 | 1 | 2 | Registre qui ignorait les routes sans nom, et page vide en production quand le rendu serveur échouait. Une interruption d'agent pour limite d'usage, reprise sans remplacement. |
+| L03 | #7 | 2 | 3 | Tests des passkeys incomplets, page connectée visible avec le bouton retour depuis un second onglet, puis plafond commun de défis ajouté par la première correction, qui permettait de bloquer la connexion de tous. Deux interruptions d'agent, en attaque et en correction, reprises par un autre fournisseur. |
