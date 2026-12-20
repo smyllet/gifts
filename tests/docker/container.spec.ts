@@ -138,7 +138,8 @@ test.group('Docker image', () => {
       const pageResponse = await fetch(`${baseUrl1}/`)
       assert.equal(pageResponse.status, 200)
       const html = await pageResponse.text()
-      assert.include(html, '<h1>Gifts</h1>')
+      assert.include(html, '<h1 class="page-title">Content de te revoir</h1>')
+      assert.include(html, '<span>Gifts</span>')
 
       const assetMatch = html.match(/\/assets\/[^"'\s>]+/)
       assert.isNotNull(assetMatch, 'SSR HTML must reference at least one /assets/ file')
