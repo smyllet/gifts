@@ -131,6 +131,7 @@ const linkStatus = ref('')
           :title="managerLabels.add!"
           :icon="Plus"
           :button-label="labels.add"
+          :short-submit-label="labels.add"
           :aria-label="managerLabels.add"
           :labels="labels"
           method="POST"

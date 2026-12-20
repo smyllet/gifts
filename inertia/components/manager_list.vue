@@ -23,6 +23,7 @@ defineProps<{
         :title="person.action"
         :aria-label="person.action"
         :button-label="actionLabel"
+        :short-submit-label="actionLabel"
         :labels="labels"
         quiet
         method="DELETE"

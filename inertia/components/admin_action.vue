@@ -24,6 +24,7 @@ const props = defineProps<{
   groups?: Array<{ id: string; name: string }>
   help?: string
   submitLabel?: string
+  shortSubmitLabel?: string
   buttonLabel?: string
   shortLabel?: string
   icon?: Component
@@ -291,9 +292,18 @@ async function share() {
           :variant="method === 'DELETE' ? 'destructive' : 'default'"
           type="submit"
           :aria-busy="busy"
+          :aria-label="
+            shortSubmitLabel && !busy && !matches.length ? (submitLabel ?? title) : undefined
+          "
           :disabled="busy"
         >
-          {{ busy ? labels.busy : matches.length ? labels.create_anyway : (submitLabel ?? title) }}
+          {{
+            busy
+              ? labels.busy
+              : matches.length
+                ? labels.create_anyway
+                : (shortSubmitLabel ?? submitLabel ?? title)
+          }}
         </Button>
       </div>
     </form>

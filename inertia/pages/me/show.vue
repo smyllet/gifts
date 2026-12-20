@@ -325,6 +325,7 @@ async function submit() {
             :title="managerLabels.add!"
             :icon="Plus"
             :button-label="labels.add_short"
+            :short-submit-label="labels.add_short"
             :aria-label="managerLabels.add"
             :labels="labels"
             method="POST"

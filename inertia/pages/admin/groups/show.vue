@@ -54,6 +54,7 @@ const remove = ref<InstanceType<typeof AdminAction>>()
           :title="labels.add_person!"
           :icon="Plus"
           :button-label="labels.add"
+          :short-submit-label="labels.add"
           :aria-label="labels.add_person"
           focus-target="group-people"
           :announce="(message) => (membershipStatus = message)"
@@ -79,6 +80,7 @@ const remove = ref<InstanceType<typeof AdminAction>>()
           <AdminAction
             :title="member.removeLabel"
             :button-label="labels.remove"
+            :short-submit-label="labels.remove"
             :aria-label="member.removeLabel"
             focus-target="group-people"
             :announce="(message) => (membershipStatus = message)"
