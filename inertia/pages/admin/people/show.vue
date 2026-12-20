@@ -123,7 +123,7 @@ const linkStatus = ref('')
           :announce="(message) => (managerStatus = message)"
         />
       </div>
-      <p class="device-status" aria-live="polite" aria-atomic="true">{{ managerStatus }}</p>
+      <Status v-model="managerStatus" :role="undefined" aria-live="polite" />
       <p v-if="managerWarning">{{ managerWarning }}</p>
       <ManagerList
         :people="managers"

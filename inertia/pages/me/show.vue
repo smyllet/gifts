@@ -301,7 +301,7 @@ async function submit() {
             :announce="(message) => (managerStatus = message)"
           />
         </div>
-        <p class="device-status" aria-live="polite" aria-atomic="true">{{ managerStatus }}</p>
+        <Status v-model="managerStatus" :role="undefined" aria-live="polite" />
         <p>{{ managerLabels.capabilities }}</p>
         <ManagerList
           :people="managers"
@@ -315,7 +315,7 @@ async function submit() {
       </section>
       <section class="device-fields" aria-labelledby="managed-people">
         <h2 id="managed-people" tabindex="-1">{{ managerLabels.managed_people }}</h2>
-        <p class="device-status" aria-live="polite" aria-atomic="true">{{ managedPeopleStatus }}</p>
+        <Status v-model="managedPeopleStatus" :role="undefined" aria-live="polite" />
         <ManagerList
           :people="managedPeople"
           :labels="labels"

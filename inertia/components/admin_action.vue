@@ -141,13 +141,15 @@ async function submit() {
         error.value = result.message ?? result.errors?.[0]?.message ?? props.labels.failure
     } else if (result.link) {
       if (stillOpen()) link.value = result.link
+      else setStatus(result.message ?? props.labels.done)
       router.reload({ only: ['pending'] })
     } else if (result.href) {
-      if (!stillOpen()) {
+      if (!stillOpen() && props.method !== 'DELETE') {
         setStatus(result.message ?? props.labels.done)
+        router.reload()
         return
       }
-      close()
+      if (stillOpen()) close()
       router.visit(result.href, {
         onSuccess: async () => {
           await nextTick()

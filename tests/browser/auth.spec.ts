@@ -574,7 +574,7 @@ test('Moi dialogs focus the active control and restore the trigger', async ({
 })
 
 // Release real responses at a known point in the interaction.
-async function holdMoiRequest(page: Page, url: string, method: string, fail = false) {
+async function holdRequest(page: Page, url: string, method: string, fail = false) {
   const started = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
   await page.route(url, async (route) => {
@@ -637,7 +637,7 @@ test('Moi dialogs discard a device link received after forced closure', async ({
   const page = await enrollForDeviceTest(assert, browserContext, 'Brumérose')
   await page.goto(`${production.httpsUrl}/me`)
   await observeDialogResponse(page)
-  const pending = await holdMoiRequest(page, '**/me/devices', 'POST')
+  const pending = await holdRequest(page, '**/me/devices', 'POST')
   const add = page.getByRole('button', { name: 'Ajouter un appareil' })
   try {
     await add.click()
@@ -664,7 +664,7 @@ test('Moi dialogs isolate late removal results from later interactions')
     addSecondDevice(name)
     await page.goto(`${production.httpsUrl}/me`)
     await observeDialogResponse(page)
-    const pending = await holdMoiRequest(page, '**/me/devices/*', 'DELETE', fail)
+    const pending = await holdRequest(page, '**/me/devices/*', 'DELETE', fail)
     const modal = page.getByRole('dialog')
     const logout = page.getByRole('button', { name: 'Se déconnecter', exact: true })
     const disconnect = page.getByRole('button', { name: 'Déconnecter mes autres appareils' })
@@ -719,7 +719,7 @@ test('Moi dialogs restore lost focus after removal and preserve focus moved duri
         { once: true }
       )
     })
-    const pending = await holdMoiRequest(page, '**/me', 'GET')
+    const pending = await holdRequest(page, '**/me', 'GET')
     const trigger = tabletMenu(page)
     const modal = page.getByRole('dialog')
     const next = page.getByRole('button', { name: 'Déconnecter mes autres appareils' })
@@ -747,7 +747,7 @@ test('Moi dialogs announce an error in the original alert region', async ({
   const page = await enrollForDeviceTest(assert, browserContext, name)
   addSecondDevice(name)
   await page.goto(`${production.httpsUrl}/me`)
-  const pending = await holdMoiRequest(page, '**/me/devices/*', 'PUT', true)
+  const pending = await holdRequest(page, '**/me/devices/*', 'PUT', true)
   const dialog = page.locator('#device-dialog')
   const alert = dialog.locator('[role=alert]')
   const initial = await alert.elementHandles()
@@ -935,8 +935,8 @@ test('R12 and R14 preserve focus when a removal erases or disables the focused c
     const trigger = tabletMenu(page)
     const pending =
       mode === 'forced close'
-        ? await holdMoiRequest(page, '**/me/devices/*', 'DELETE')
-        : await holdMoiRequest(page, '**/me', 'GET')
+        ? await holdRequest(page, '**/me/devices/*', 'DELETE')
+        : await holdRequest(page, '**/me', 'GET')
     await chooseTabletAction(page, 'Retirer Tablette de démo')
     await page.getByRole('dialog').getByRole('button', { name: 'Retirer', exact: true }).click()
     try {
@@ -975,8 +975,8 @@ test('R13 restores focus inside the dialog after its focused submit fails')
     addSecondDevice(name)
     await page.goto(`${production.httpsUrl}/me`)
     const pending = label.startsWith('Déconnecter')
-      ? await holdMoiRequest(page, '**/me/sessions', 'DELETE', true)
-      : await holdMoiRequest(
+      ? await holdRequest(page, '**/me/sessions', 'DELETE', true)
+      : await holdRequest(
           page,
           '**/me/devices/*',
           label.startsWith('Retirer') ? 'DELETE' : 'PUT',
@@ -1726,4 +1726,26 @@ test('UI-6 retains rejected input and sends only one request for two quick press
   await submit.click()
   await dialog.getByRole('alert').filter({ hasText: 'L’action a échoué. Réessaie.' }).waitFor()
   assert.equal(await name.inputValue(), 'Rives dorées')
+  await page.unroute('**/admin/groups')
+  const late = await holdRequest(page, '**/admin/groups', 'POST')
+  try {
+    await submit.click()
+    await late.started
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: 'Créer un Groupe' }).click()
+    await name.fill('Deuxième saisie')
+  } finally {
+    late.release()
+  }
+  await page.getByText('Modification enregistrée.', { exact: true }).waitFor()
+  await page
+    .locator('.admin-row-link')
+    .filter({ hasText: 'Rives dorées' })
+    .waitFor({ state: 'attached' })
+  await dialog.waitFor()
+  assert.equal(await name.inputValue(), 'Deuxième saisie')
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  await page.getByRole('link', { name: 'Rives dorées', exact: true }).waitFor()
 })
