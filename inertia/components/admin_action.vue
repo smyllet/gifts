@@ -13,6 +13,7 @@ const props = defineProps<{
   initial?: string
   choices?: Array<{ id: string; name: string; help?: string }>
   focusTarget?: string
+  announce?: (message: string) => void
   groups?: Array<{ id: string; name: string }>
   help?: string
   submitLabel?: string
@@ -41,6 +42,11 @@ const canShare = ref(false)
 let opening = 0
 
 watch([value, selected], () => (matches.value = []))
+
+function setStatus(message: string) {
+  if (props.announce) props.announce(message)
+  else status.value = message
+}
 
 function clear() {
   opening++
@@ -83,7 +89,7 @@ async function open() {
   value.value = props.initial ?? ''
   selected.value = []
   matches.value = []
-  status.value = ''
+  setStatus('')
   await nextTick()
   if (current !== opening) return
   dialog.value?.showModal()
@@ -133,7 +139,7 @@ async function submit() {
       })
     } else {
       close()
-      status.value = result.message ?? props.labels.done
+      setStatus(result.message ?? props.labels.done)
       const focusTarget = props.focusTarget
       router.reload({
         onFinish: async () => {
@@ -188,7 +194,7 @@ async function share() {
   >
     {{ buttonLabel ?? title }}
   </button>
-  <p class="device-status" role="status">{{ status }}</p>
+  <p v-if="!props.announce" class="device-status" role="status">{{ status }}</p>
 
   <dialog
     ref="dialog"

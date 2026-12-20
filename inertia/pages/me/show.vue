@@ -57,6 +57,8 @@ const deviceName = ref('')
 const busy = ref(false)
 const error = ref('')
 const status = ref('')
+const managerStatus = ref('')
+const managedPeopleStatus = ref('')
 const link = ref<DeviceLink>()
 let opening: { opener: HTMLButtonElement } | undefined
 
@@ -223,6 +225,7 @@ async function submit() {
       </section>
       <section class="device-fields" aria-labelledby="my-managers">
         <h2 id="my-managers" tabindex="-1">{{ managerLabels.my_managers }}</h2>
+        <p class="device-status" aria-live="polite" aria-atomic="true">{{ managerStatus }}</p>
         <p>{{ managerLabels.capabilities }}</p>
         <ManagerList
           :people="managers"
@@ -230,6 +233,7 @@ async function submit() {
           :empty="managerLabels.empty!"
           :help="managerLabels.remove_help!"
           focus-target="my-managers"
+          :announce="(message) => (managerStatus = message)"
         />
         <AdminAction
           v-if="managerChoices.length"
@@ -240,17 +244,20 @@ async function submit() {
           field="select"
           :choices="managerChoices"
           focus-target="my-managers"
+          :announce="(message) => (managerStatus = message)"
         />
         <p v-else>{{ managerLabels.no_choices }}</p>
       </section>
       <section class="device-fields" aria-labelledby="managed-people">
         <h2 id="managed-people" tabindex="-1">{{ managerLabels.managed_people }}</h2>
+        <p class="device-status" aria-live="polite" aria-atomic="true">{{ managedPeopleStatus }}</p>
         <ManagerList
           :people="managedPeople"
           :labels="labels"
           :empty="managerLabels.empty_managed!"
           :help="managerLabels.resign_help!"
           focus-target="managed-people"
+          :announce="(message) => (managedPeopleStatus = message)"
         />
       </section>
 

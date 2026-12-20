@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@adonisjs/inertia/vue'
+import { ref } from 'vue'
 import AdminAction from '~/components/admin_action.vue'
 import ManagerList from '~/components/manager_list.vue'
 import AdminLayout from '~/layouts/admin_layout.vue'
@@ -23,6 +24,7 @@ const props = defineProps<
     groups: Array<{ name: string; href: string }>
   }
 >()
+const managerStatus = ref('')
 </script>
 
 <template>
@@ -63,6 +65,7 @@ const props = defineProps<
     </section>
     <section class="device-fields" aria-labelledby="admin-managers">
       <h2 id="admin-managers" tabindex="-1">{{ managerLabels.title }}</h2>
+      <p class="device-status" aria-live="polite" aria-atomic="true">{{ managerStatus }}</p>
       <p v-if="managerWarning">{{ managerWarning }}</p>
       <ManagerList
         :people="managers"
@@ -70,6 +73,7 @@ const props = defineProps<
         :empty="managerLabels.empty!"
         :help="managerLabels.remove_help!"
         focus-target="admin-managers"
+        :announce="(message) => (managerStatus = message)"
       />
       <AdminAction
         v-if="managerChoices.length"
@@ -80,6 +84,7 @@ const props = defineProps<
         field="select"
         :choices="managerChoices"
         focus-target="admin-managers"
+        :announce="(message) => (managerStatus = message)"
       />
       <p v-else>{{ managerLabels.no_choices }}</p>
     </section>

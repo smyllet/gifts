@@ -68,4 +68,6 @@ Les Admins accèdent à Personnes et Groupes depuis Moi. Les liens d’administr
 
 Dans une fiche Groupe, le bouton et la confirmation de retrait nomment la Personne sélectionnée. Le sélecteur d’ajout tient dans le panneau à 360 px, même avec un nom long sans espace et le texte agrandi à 200 %. La région d’annonce des noms proches est présente avant l’affichage des correspondances.
 
+Dans Moi et sur une fiche Personne, un espace sépare le nom du bouton d’action dans les listes de Managers et de Personnes gérées, même quand le bouton passe à la ligne. Les sections annoncent les ajouts, les retraits et les renoncements dans une région présente avant l’action et conservée après la mise à jour de la liste.
+
 Moi présente « Mes Managers » et « Les Personnes que je gère ». Le panneau d’ajout de Moi explique les droits de la Personne sélectionnée avant validation. Les boutons de retrait et de renoncement nomment la Personne. Si le bouton disparaît après l’action, le focus revient au titre de sa section.

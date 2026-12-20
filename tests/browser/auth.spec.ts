@@ -1153,6 +1153,41 @@ test('R20 and V26 name the Person in the Group removal buttons and confirmation'
   assert.equal(await dialog.getByRole('button', { name: label, exact: true }).count(), 1)
 })
 
+async function mountedManagerStatus(page: Page, headingId: string) {
+  const section = page.locator(`section[aria-labelledby="${headingId}"]`)
+  await section
+    .locator(':scope > :is([role="status"], [aria-live="polite"])')
+    .first()
+    .evaluate((region) => {
+      region.setAttribute('data-status-before-action', '')
+    })
+  return async (message: string) => {
+    const announcement = section
+      .locator(':is([role="status"], [aria-live="polite"]):visible')
+      .filter({ hasText: message })
+    await page.assertElementsCount(announcement, 1)
+    await page.assertVisible(announcement.and(page.locator('[data-status-before-action]')))
+  }
+}
+
+async function waitForManagerActionGap(
+  page: Page,
+  personName: string,
+  gapDirection: 'horizontal' | 'vertical'
+) {
+  await page.waitForFunction(
+    ({ name, direction }) =>
+      [...document.querySelectorAll('.device-card > bdi')].some((label) => {
+        const button = label.nextElementSibling
+        if (label.textContent !== name || !(button instanceof HTMLButtonElement)) return false
+        const text = label.getBoundingClientRect()
+        const action = button.getBoundingClientRect()
+        return direction === 'horizontal' ? action.left > text.right : action.top > text.bottom
+      }),
+    { name: personName, direction: gapDirection }
+  )
+}
+
 test('Managers can be added and removed with the keyboard at 360px and 200% text', async ({
   assert,
   browserContext,
@@ -1181,12 +1216,23 @@ test('Managers can be added and removed with the keyboard at 360px and 200% text
         "INSERT INTO group_people (group_id, person_id) SELECT 'manager-browser', id FROM people WHERE name IN (?, ?) AND id IN (SELECT person_id FROM accounts)"
       )
       .run(name, 'Rivéciel')
+    fixture
+      .prepare(
+        `
+        INSERT INTO managers (id, managed_person_id, manager_person_id)
+        SELECT 'manager-browser-role', managed.id, manager.id
+        FROM people AS managed, people AS manager
+        WHERE managed.name = ? AND manager.name = ?
+      `
+      )
+      .run(name, 'Rivéciel')
   } finally {
     fixture.close()
   }
   await page.setViewportSize({ width: 360, height: 640 })
   await page.goto(`${production.httpsUrl}/me`)
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+  const expectStatus = await mountedManagerStatus(page, 'my-managers')
   const add = page.getByRole('button', { name: 'Ajouter un Manager' })
   await add.focus()
   await page.assertVisible(add.and(page.locator(':focus')))
@@ -1209,8 +1255,10 @@ test('Managers can be added and removed with the keyboard at 360px and 200% text
   assert.isAtLeast((await submit.boundingBox())!.height, 48)
   await page.keyboard.press('Enter')
   await page.assertVisible(page.locator('#my-managers:focus'))
+  await expectStatus('Manager ajouté.')
   const remove = page.getByRole('button', { name: `Retirer ${name}` })
   await page.assertVisible(remove)
+  await waitForManagerActionGap(page, name, 'vertical')
   assert.isAtLeast((await remove.boundingBox())!.height, 48)
   assert.isTrue(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await remove.focus()
@@ -1222,5 +1270,61 @@ test('Managers can be added and removed with the keyboard at 360px and 200% text
   await page.keyboard.press('Enter')
   await page.assertVisible(page.locator('#my-managers:focus'))
   await page.assertVisible(add)
+  await expectStatus('Rôle de Manager retiré.')
+  const expectResignation = await mountedManagerStatus(page, 'managed-people')
+  const resign = page.getByRole('button', { name: `Ne plus gérer ${name}` })
+  await resign.click()
+  await dialog.getByRole('button', { name: `Ne plus gérer ${name}` }).click()
+  await page.assertVisible(page.locator('#managed-people:focus'))
+  await expectResignation('Rôle de Manager retiré.')
   assert.deepEqual(errors, [])
+})
+
+test('The Person administration page keeps Manager announcements after its actions disappear', async ({
+  assert,
+  browserContext,
+}) => {
+  const name = 'Comèteclaire'
+  const target = 'Rivebrume'
+  const page = await enroll(assert, browserContext, name)
+  page.setDefaultTimeout(5000)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await production.command('admin:invite', target)
+  const fixture = new DatabaseSync(production.databasePath)
+  try {
+    fixture
+      .prepare(
+        `
+      INSERT INTO managers (id, managed_person_id, manager_person_id)
+      SELECT 'manager-status-' || accounts.id, managed.id, accounts.person_id
+      FROM accounts
+      JOIN people AS manager ON manager.id = accounts.person_id
+      CROSS JOIN people AS managed
+      WHERE managed.name = ? AND manager.name <> ?
+    `
+      )
+      .run(target, name)
+  } finally {
+    fixture.close()
+  }
+  await page.goto(`${production.httpsUrl}/admin/people`)
+  await page.getByRole('link', { name: target, exact: true }).click()
+  await page.getByRole('heading', { name: target, exact: true }).waitFor()
+  const expectStatus = await mountedManagerStatus(page, 'admin-managers')
+  const add = page.getByRole('button', { name: 'Ajouter un Manager' })
+  const dialog = page.getByRole('dialog')
+  const heading = page.locator('#admin-managers:focus')
+  await add.click()
+  await dialog.getByRole('combobox').selectOption({ label: name })
+  await dialog.getByRole('button', { name: 'Ajouter un Manager' }).click()
+  await page.assertVisible(heading)
+  await page.getByText('Aucune Personne disponible à ajouter.', { exact: true }).waitFor()
+  await expectStatus('Manager ajouté.')
+  const remove = `Retirer ${name}`
+  await waitForManagerActionGap(page, name, 'horizontal')
+  await page.getByRole('button', { name: remove }).click()
+  await dialog.getByRole('button', { name: remove }).click()
+  await page.assertVisible(heading)
+  await page.assertVisible(add)
+  await expectStatus('Rôle de Manager retiré.')
 })

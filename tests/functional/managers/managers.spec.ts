@@ -74,16 +74,22 @@ test.group('Managers', (group) => {
     const member = managerApi(client, await managerSession(client, memberPerson))
     const guest = managerApi(client, sessionCookies(await client.get('/login')))
     const target = await makeInvitation()
+    const withoutAccount = await makeInvitation('Rosétoile')
     await managerGroup(adminPerson.id, memberPerson.id, target.id)
     const path = `/admin/people/${target.id}/managers`
     const choice = { personId: memberPerson.id }
     await expectLogin(guest('post', path, choice))
     await expectStatus(member('post', path, choice), 403)
-    await expectStatus(admin('post', path, { personId: target.id }), 409)
-    await expectStatus(
-      admin('post', `/admin/people/${adminPerson.id}/managers`, { personId: adminPerson.id }),
-      409
-    )
+    const noAccount = await admin('post', path, { personId: withoutAccount.id })
+    noAccount.assertStatus(409)
+    noAccount.assertBodyContains({ message: 'Cette Personne doit avoir un Compte.' })
+    assert.lengthOf(await managerRows(target.id), 0)
+    const self = await admin('post', `/admin/people/${adminPerson.id}/managers`, {
+      personId: adminPerson.id,
+    })
+    self.assertStatus(409)
+    self.assertBodyContains({ message: 'Tu ne peux pas être ton propre Manager.' })
+    assert.lengthOf(await managerRows(adminPerson.id), 0)
     await expectStatus(admin('post', path, choice), 200)
     await expectStatus(admin('post', path, choice), 409)
     await expectStatus(member('post', path, { personId: adminPerson.id }), 403)
