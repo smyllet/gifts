@@ -66,7 +66,8 @@ async function open(nextAction: Action, target?: Device) {
   } else cancelButton.value?.focus()
 }
 
-function closed() {
+function close() {
+  dialog.value?.close()
   link.value = undefined
   if (opener?.isConnected) opener.focus()
   else addButton.value?.focus()
@@ -101,7 +102,7 @@ async function submit() {
       link.value = data
     } else {
       status.value = data.message
-      dialog.value?.close()
+      close()
       router.reload({
         only: ['devices'],
         onFinish: () => {
@@ -190,8 +191,7 @@ async function submit() {
       ref="dialog"
       class="device-dialog"
       aria-labelledby="device-dialog-title"
-      @close="closed"
-      @cancel="busy && $event.preventDefault()"
+      @cancel.prevent="!busy && close()"
     >
       <form class="device-fields" @submit.prevent="submit">
         <h2 id="device-dialog-title" ref="dialogTitle" tabindex="-1">{{ labels[action] }}</h2>
@@ -232,7 +232,7 @@ async function submit() {
             class="device-secondary"
             type="button"
             :disabled="busy"
-            @click="dialog?.close()"
+            @click="close()"
           >
             {{ link ? labels.close : labels.cancel }}
           </button>

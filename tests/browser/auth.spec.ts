@@ -141,7 +141,7 @@ for (const viewport of [
       .analyze()
     assert.deepEqual(violations, [])
     await page.keyboard.press('Escape')
-    assert.isTrue(await trigger.evaluate((element) => element === document.activeElement))
+    await page.assertVisible(trigger.and(page.locator(':focus')))
     assert.deepEqual(errors, [])
   })
 }
@@ -496,6 +496,7 @@ test('Moi dialogs focus the active control and restore the trigger', async ({
   addSecondDevice('Brumelande')
   await page.goto(`${production.httpsUrl}/me`)
   const modal = page.getByRole('dialog')
+  const focused = page.locator(':focus')
   for (const [label, target] of [
     ['Renommer Tablette de démo', 'textbox'],
     ['Déconnecter mes autres appareils', 'cancel'],
@@ -509,11 +510,34 @@ test('Moi dialogs focus the active control and restore the trigger', async ({
       target === 'textbox'
         ? modal.getByRole('textbox')
         : modal.getByRole('button', { name: 'Annuler' })
-    assert.isTrue(await active.evaluate((element) => element === document.activeElement), label)
+    await page.assertVisible(active.and(focused))
     await page.keyboard.press('Escape')
     await modal.waitFor({ state: 'hidden' })
-    assert.isTrue(await trigger.evaluate((element) => element === document.activeElement), label)
+    await page.assertVisible(trigger.and(focused))
   }
+
+  const trigger = page.getByRole('button', { name: 'Retirer Tablette de démo' })
+  const nextControl = page.getByRole('button', { name: 'Se déconnecter', exact: true })
+  await trigger.press('Enter')
+  await modal.getByRole('button', { name: 'Annuler' }).waitFor()
+  await trigger.evaluate(
+    (element, nextButton) => {
+      // Model focus moving on as soon as the browser restores the trigger.
+      element.addEventListener('focus', () => queueMicrotask(() => nextButton.focus()), {
+        once: true,
+      })
+    },
+    (await nextControl.elementHandle())!
+  )
+  const dialog = page.locator('dialog')
+  await dialog.evaluate((element) => {
+    element.addEventListener('close', () => (element.dataset.closeDispatched = 'true'), {
+      once: true,
+    })
+  })
+  await page.keyboard.press('Escape')
+  await dialog.and(page.locator('[data-close-dispatched]')).waitFor({ state: 'attached' })
+  await page.assertVisible(nextControl.and(focused))
 })
 
 test('Moi identifies the selected device in the removal confirmation', async ({
