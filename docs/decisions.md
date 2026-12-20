@@ -14,6 +14,18 @@ Les plus récentes en haut. Une décision annulée reste, avec un renvoi vers ce
 **Pour revenir en arrière.** Ce qu'il faudrait changer.
 ```
 
+## 2026-12-20 — Sessions avant connexion et limites d’essais (lot L03, PR #7)
+**Question.** Comment conserver la protection des formulaires et les défis à usage unique sans créer une session SQLite à chaque visite ?
+**Choix.** Le store de session Adonis place les sessions anonymes dans un cookie chiffré de 30 minutes. À la connexion, le nouvel identifiant est associé au Compte dans SQLite et reste valable 180 jours. Seules les soumissions de connexion et d’acceptation comptent dans leur limite respective. Le défi en attente suit la session dans ce cookie : une demande d’options n’écrit rien dans SQLite et ne peut pas gêner un autre visiteur.
+**Autres possibilités.** Garder chaque visite dans SQLite fixe une durée de rétention sans borne sur le nombre de lignes. Garder les défis en attente dans SQLite oblige à les plafonner, et un seul visiteur peut alors remplir le plafond et bloquer tous les autres. Stocker le défi uniquement dans le cookie empêche d’en garantir la consommation atomique.
+**Pour revenir en arrière.** Remplacer le stockage des sessions anonymes ou des défis par une solution conservant la durée, la liaison à la session et la consommation atomique.
+
+## 2026-12-20 — Défis atomiques et parcours local (lot L03, PR #7)
+**Question.** Comment consommer un défi sous concurrence, essayer les passkeys sur le build et accéder aux Comptes de démo ?
+**Choix.** Le défi est gardé dans la session. Avant la vérification, sa valeur est insérée dans `used_challenges`, dont elle est la clé : une seule requête y parvient, même si la réponse reçue est invalide. L’échéance est contrôlée après l’insertion, pour qu’un nettoyage simultané ne rouvre pas un défi expiré. Deux compteurs par IP couvrent respectivement les requêtes de connexion et celles des liens. Un proxy HTTPS éphémère sur `localhost` permet au navigateur de vérifier le domaine et l’origine sur le build. Les liens de démo expirent après dix minutes. Le seeder affiche une seule fois l’Invitation de la Personne de démo sans Compte. L’accueil présente les actions déjà disponibles.
+**Autres possibilités.** Une suppression dans les seules données de session est enregistrée en fin de requête. Deux requêtes concurrentes peuvent alors lire le même défi. Un build servi en HTTP sur une IP ne permet pas de vérifier une passkey pour l’origine HTTPS configurée.
+**Pour revenir en arrière.** Remplacer l’insertion SQL par un stockage de session qui garantit une consommation atomique, et garder un démarrage HTTPS avec un authentificateur de test équivalent.
+
 ## 2026-12-20 — Vérification de l’ossature compilée et couverture anti-spoil (lot L02, PR #5)
 **Question.** Comment vérifier les erreurs de rendu et les en-têtes vus en production, ainsi que l’exécution des scénarios du registre ?
 **Choix.** La suite navigateur compile et démarre une copie isolée de l’application. Elle y ajoute ses pages d’essai, dont les pannes de rendu. Le registre anti-spoil exige les résultats Japa de ses scénarios. La comparaison neutralise uniquement la valeur des deux cookies nommés dans la spec.

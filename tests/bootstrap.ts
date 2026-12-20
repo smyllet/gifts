@@ -12,12 +12,13 @@ import type { Config, PluginFn } from '@japa/runner/types'
 import { pluginAdonisJS } from '@japa/plugin-adonisjs'
 import { dbAssertions } from '@adonisjs/lucid/plugins/db'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { scenarioCoverageErrors } from './secrecy/routes.js'
+import { scenarioCoverageErrors, type ScenarioRun } from './secrecy/routes.js'
 import { startProductionServer } from './browser/production_server.js'
 
 export let productionBaseUrl: string
+export let production: Awaited<ReturnType<typeof startProductionServer>>
 
-const successfulSecrecyTests: string[] = []
+const successfulSecrecyTests: ScenarioRun[] = []
 
 function executionReportPlugin(): PluginFn {
   return ({ emitter }) => {
@@ -48,7 +49,7 @@ function executionReportPlugin(): PluginFn {
         !payload.isFailing &&
         !payload.isPinned
       ) {
-        successfulSecrecyTests.push(payload.title.original)
+        successfulSecrecyTests.push({ title: payload.title.original, dataset: payload.dataset })
       }
       suiteTests.push({
         title: payload.title.original,
@@ -87,7 +88,7 @@ export const plugins: Config['plugins'] = [
   apiClient(),
   browserClient({
     runInSuites: ['browser'],
-    contextOptions: { viewport: { width: 390, height: 844 } },
+    contextOptions: { ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 } },
   }),
   pluginAdonisJS(app),
   dbAssertions(app),
@@ -107,6 +108,7 @@ export const functionalFixtureCoverage = Object.create(null) as Record<
 
 export const configureSuite: Config['configureSuite'] = (suite) => {
   if (suite.name === 'secrecy') {
+    suite.setup(() => testUtils.httpServer().start())
     return suite.teardown(() => {
       const errors = scenarioCoverageErrors(successfulSecrecyTests)
       if (errors.length) throw new Error(errors.join('\n'))
@@ -114,7 +116,7 @@ export const configureSuite: Config['configureSuite'] = (suite) => {
   }
   if (suite.name === 'browser') {
     return suite.setup(async () => {
-      const production = await startProductionServer()
+      production = await startProductionServer()
       productionBaseUrl = production.baseUrl
       return production.cleanup
     })
@@ -131,9 +133,12 @@ export const configureSuite: Config['configureSuite'] = (suite) => {
           .as('fixtures.form'),
         router
           .get('/test/session', ({ session, inertia }) =>
-            inertia.render('home', {
+            inertia.render('error', {
+              title: 'Session',
               brand: session.has('test.challenge') ? 'Present' : 'Consumed',
               brandInitial: 'G',
+              homeLabel: 'Home',
+              homeUrl: '/',
             })
           )
           .as('fixtures.session'),

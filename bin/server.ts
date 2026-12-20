@@ -39,6 +39,13 @@ new Ignitor(APP_ROOT, { importer: IMPORTER })
   })
   .httpServer()
   .start()
+  .then(async () => {
+    const { default: env } = await import('#start/env')
+    if (env.get('NODE_ENV') === 'production' && !env.get('TRUSTED_PROXIES')?.trim()) {
+      const { default: logger } = await import('@adonisjs/core/services/logger')
+      logger.warn('TRUSTED_PROXIES is empty. Rate limits use the direct peer address.')
+    }
+  })
   .catch((error) => {
     process.exitCode = 1
     prettyPrintError(error)

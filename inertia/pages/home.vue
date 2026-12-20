@@ -1,15 +1,36 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3'
-import GuestLayout from '~/layouts/guest_layout.vue'
+import { Form } from '@adonisjs/inertia/vue'
+import { Head, usePage } from '@inertiajs/vue3'
+import { House } from 'lucide-vue-next'
+import AppLayout from '~/layouts/app_layout.vue'
 
-defineProps<{ brand: string; brandInitial: string }>()
+defineProps<{
+  brand: string
+  brandInitial: string
+  greeting: string
+  homeLabel: string
+  homeUrl: string
+  navigationLabel: string
+  skipLabel: string
+  logoutLabel: string
+}>()
 </script>
 
 <template>
-  <Head :title="brand" />
-  <GuestLayout :brand="brand" :brand-initial="brandInitial">
-    <template #brand
-      ><h1>{{ brand }}</h1></template
-    >
-  </GuestLayout>
+  <Head :title="`${homeLabel} - ${brand}`" />
+  <AppLayout
+    class="account-home"
+    :title="greeting"
+    :navigation-label="navigationLabel"
+    :skip-label="skipLabel"
+    :items="[{ href: homeUrl, label: homeLabel, icon: House, current: true }]"
+  >
+    <template #back>
+      <span class="brand-mark" aria-hidden="true">{{ brandInitial }}</span>
+    </template>
+    <p v-if="usePage().flash.error" role="alert">{{ usePage().flash.error }}</p>
+    <Form route="sessions.destroy">
+      <button class="button" type="submit">{{ logoutLabel }}</button>
+    </Form>
+  </AppLayout>
 </template>

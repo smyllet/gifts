@@ -4,5 +4,10 @@
  */
 
 export const controllers = {
+  DevLogin: () => import('#controllers/dev_login_controller'),
   HealthChecks: () => import('#controllers/health_checks_controller'),
+  Home: () => import('#controllers/home_controller'),
+  Invitations: () => import('#controllers/invitations_controller'),
+  OneTimeLinks: () => import('#controllers/one_time_links_controller'),
+  Sessions: () => import('#controllers/sessions_controller'),
 }

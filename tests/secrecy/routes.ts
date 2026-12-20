@@ -3,7 +3,36 @@ import type router from '@adonisjs/core/services/router'
 type Coverage = { scenario: string } | { exemption: string }
 
 export const routeCoverage: Record<string, Coverage> = {
-  'home': { exemption: 'The public landing page displays only the application name in L02.' },
+  'home': { scenario: 'SEC-9 protects the signed-in home for an Admin and another Account' },
+  'sessions.create': {
+    scenario: 'Login routes reveal no Person or Account to a guest and require a verified passkey',
+  },
+  'sessions.options': {
+    scenario: 'Login routes reveal no Person or Account to a guest and require a verified passkey',
+  },
+  'sessions.store': {
+    scenario: 'Login routes reveal no Person or Account to a guest and require a verified passkey',
+  },
+  'invitations.show': {
+    scenario:
+      'Invitation routes show only the named Person and accept only a verified registration',
+  },
+  'one_time_links.options': {
+    scenario:
+      'Invitation routes show only the named Person and accept only a verified registration',
+  },
+  'one_time_links.accept': {
+    scenario:
+      'Invitation routes show only the named Person and accept only a verified registration',
+  },
+  'dev_login.show': {
+    scenario:
+      'A demo link signs in the chosen Account once and logout clears its session and history',
+  },
+  'sessions.destroy': {
+    scenario:
+      'A demo link signs in the chosen Account once and logout clears its session and history',
+  },
   'health_checks.live': { exemption: 'The stateless probe returns a constant response.' },
 }
 
@@ -29,13 +58,26 @@ export function routeCoverageErrors(
   ].sort()
 }
 
-export function scenarioCoverageErrors(successfulTitles: string[], coverage = routeCoverage) {
+export type ScenarioRun = { title: string; dataset?: { index: number; size: number } }
+
+export function scenarioCoverageErrors(
+  successful: Array<string | ScenarioRun>,
+  coverage = routeCoverage
+) {
+  const successfulRuns = successful.map((run) => (typeof run === 'string' ? { title: run } : run))
+
   return Object.entries(coverage)
-    .filter(
-      ([, entry]) =>
-        'scenario' in entry &&
-        successfulTitles.filter((title) => title === entry.scenario).length !== 1
-    )
+    .filter(([, entry]) => {
+      if (!('scenario' in entry)) return false
+      const runs = successfulRuns.filter(({ title }) => title === entry.scenario)
+      const dataset = runs[0]?.dataset
+      if (!dataset) return runs.length !== 1
+      return (
+        runs.length !== dataset.size ||
+        runs.some((run) => run.dataset?.size !== dataset.size) ||
+        new Set(runs.map((run) => run.dataset?.index)).size !== dataset.size
+      )
+    })
     .map(([name]) => `Unverified scenario: ${name}`)
     .sort()
 }

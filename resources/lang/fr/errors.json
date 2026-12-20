@@ -1,3 +1,4 @@
 {
-  "E_BAD_CSRF_TOKEN": "Le formulaire a expiré. Réessaie."
+  "E_BAD_CSRF_TOKEN": "Le formulaire a expiré. Réessaie.",
+  "E_TOO_MANY_REQUESTS": "Trop de tentatives. Réessaie dans un instant."
 }

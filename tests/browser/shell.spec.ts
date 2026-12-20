@@ -77,7 +77,7 @@ for (const viewport of [
       assert.isTrue(await goHome.evaluate((link) => link.matches(':focus-visible')))
       await page.keyboard.press('Enter')
       await page.getByRole('heading', { name: 'Gifts' }).waitFor()
-      assert.equal(new URL(page.url()).pathname, '/')
+      assert.equal(new URL(page.url()).pathname, '/login')
     })
   })
 
@@ -190,4 +190,22 @@ test('R3 renders the emergency template when the error page fails in SSR', async
   assert.include(html, '<h1>Un problème est survenu</h1>')
   assert.include(html, 'href="/"')
   assert.notInclude(html, 'INTERNAL_TEST_DETAIL')
+})
+
+test('A66 contains asynchronous SSR failures in the production process', async ({ assert }) => {
+  const requests = ['prefetch', 'effect', 'watch'].map(async (phase) => {
+    const response = await fetch(`${baseUrl}/test/failing-page/${phase}`)
+    return { status: response.status, text: await response.text() }
+  })
+  const results = await Promise.all(requests)
+  assert.deepEqual(
+    results.map(({ status }) => status),
+    [500, 500, 500]
+  )
+  for (const { text } of results) {
+    assert.include(text, 'Un problème est survenu')
+    assert.notInclude(text, 'INTERNAL_TEST_DETAIL')
+  }
+  const health = await fetch(`${baseUrl}/health/live`)
+  assert.equal(health.status, 200)
 })

@@ -1,0 +1,343 @@
+/// <reference lib="dom" />
+import { DatabaseSync } from 'node:sqlite'
+import AxeBuilder from '@axe-core/playwright'
+import { mkdir } from 'node:fs/promises'
+import { test } from '@japa/runner'
+import type { Assert } from '@japa/assert'
+import type { BrowserContext } from 'playwright'
+import { production } from '../bootstrap.js'
+
+async function preparePasskey(browserContext: BrowserContext) {
+  const page = await browserContext.newPage()
+  const cdp = await browserContext.newCDPSession(page)
+  await cdp.send('WebAuthn.enable')
+  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+    },
+  })
+  return page
+}
+
+async function enroll(assert: Assert, browserContext: BrowserContext, name: string) {
+  const { stdout } = await production.command('admin:invite', name)
+  const invitation = stdout.match(/https:\/\/localhost:\d+\/invitation\/[^\s]+/)?.[0]
+  assert.isString(invitation)
+  const page = await preparePasskey(browserContext)
+  await page.goto(invitation!)
+  await page.getByRole('heading', { name: `Bonjour ${name}` }).waitFor()
+  const accepted = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' && /\/link\/invitation\/[^/]+$/.test(response.url())
+  )
+  await page.getByRole('button', { name: 'Entrer' }).click()
+  const acceptedResponse = await accepted
+  assert.equal(acceptedResponse.status(), 200)
+  await page.waitForURL(`${production.httpsUrl}/`)
+  await page.getByRole('heading', { name: `Bonjour ${name}` }).waitFor()
+  return page
+}
+
+test('AUTH-1 enrolls a discoverable passkey for the named Person and signs in', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enroll(assert, browserContext, 'Azélune')
+  await page.reload()
+  await page.getByRole('heading', { name: 'Bonjour Azélune' }).waitFor()
+  assert.equal(new URL(page.url()).pathname, '/')
+})
+
+test('AUTH-2 signs in again with a passkey after logout without asking for an identity', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enroll(assert, browserContext, 'Aubépeline')
+  await page.getByRole('button', { name: 'Se déconnecter' }).click()
+  await page.getByRole('button', { name: 'Se connecter' }).waitFor()
+  assert.equal(await page.getByRole('textbox').count(), 0)
+  await page.getByRole('button', { name: 'Se connecter' }).click()
+  await page.getByRole('heading', { name: 'Bonjour Aubépeline' }).waitFor()
+  assert.equal(new URL(page.url()).pathname, '/')
+})
+
+test('AUTH-16 keeps the signed-in page out of Back navigation after logout', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enroll(assert, browserContext, 'Rosélune')
+  await page.goto(`${production.httpsUrl}/?next=1`)
+  await page.getByRole('button', { name: 'Se déconnecter' }).click()
+  await page.getByRole('button', { name: 'Se connecter' }).waitFor()
+  await page.goBack()
+  await page.getByRole('button', { name: 'Se connecter' }).waitFor()
+  assert.equal(await page.getByRole('heading', { name: 'Bonjour Rosélune' }).count(), 0)
+})
+
+test('Invitation does not send its token as a Referer or record it in production logs', async ({
+  assert,
+  browserContext,
+}) => {
+  const { stdout } = await production.command('admin:invite', 'Fleur-de-Jade')
+  const invitation = stdout.trim().split('\n').at(-1)!
+  const token = new URL(invitation).pathname.split('/').at(-1)!
+  const page = await browserContext.newPage()
+  const requests: Array<Record<string, string>> = []
+  page.on('request', (request) => requests.push(request.headers()))
+  await page.goto(invitation)
+  await page.getByRole('heading', { name: 'Bonjour Fleur-de-Jade' }).waitFor()
+  const options = await page.evaluate(async () => {
+    const cookie = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/)?.[1]
+    const path = location.pathname.replace('/invitation/', '/link/invitation/')
+    const response = await fetch(`${path}/options`, {
+      method: 'POST',
+      headers: { 'X-XSRF-TOKEN': cookie ?? '', 'Accept': 'application/json' },
+    })
+    return response.status
+  })
+  assert.equal(options, 200)
+  const missing = await page.goto(`${production.httpsUrl}/link/invitation/${token}`)
+  assert.equal(missing?.status(), 404)
+  assert.notInclude(await missing!.text(), token)
+  const failure = await page.goto(`${invitation}/test-failure`)
+  assert.equal(failure?.status(), 500)
+  assert.notInclude(await failure!.text(), token)
+  assert.include(production.logs(), 'Private link request failed')
+  assert.notInclude(production.logs(), token)
+  assert.isAbove(requests.length, 2)
+  assert.deepEqual(
+    requests
+      .flatMap((headers) => headers['referer'] || [])
+      .filter((referer) => referer.includes(token)),
+    []
+  )
+})
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 360, height: 640 },
+  { width: 1280, height: 800 },
+]) {
+  test(`Invitation fits long names and remains accessible at ${viewport.width}px`, async ({
+    assert,
+    browserContext,
+  }) => {
+    const name = 'Rosévalde-Célestine-Mirafleur-de-la-Rivière-des-Nuages'
+    const { stdout } = await production.command('admin:invite', name)
+    const page = await preparePasskey(browserContext)
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    page.on('console', (entry) => {
+      if (entry.type() === 'error') errors.push(entry.text())
+    })
+    await page.setViewportSize(viewport)
+    await page.goto(stdout.trim().split('\n').at(-1)!)
+    await page.getByRole('heading', { name: `Bonjour ${name}` }).waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    assert.equal(await page.title(), 'Invitation - Gifts')
+    assert.equal(
+      await page
+        .locator('.invite-art')
+        .evaluate((element) => getComputedStyle(element).borderRadius),
+      '28px'
+    )
+    assert.equal(
+      await page.locator('.invite-avatar').evaluate((element) => getComputedStyle(element).width),
+      '54px'
+    )
+    assert.equal(
+      await page.locator('.page-title').evaluate((element) => getComputedStyle(element).hyphens),
+      'auto'
+    )
+    const captureDir = 'tmp/l03-visual'
+    await mkdir(captureDir, { recursive: true })
+    await page.screenshot({
+      path: `${captureDir}/invitation-${viewport.width}.png`,
+      fullPage: true,
+    })
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%'
+    })
+    const enter = page.getByRole('button', { name: 'Entrer' })
+    await page.keyboard.press('Tab')
+    assert.isTrue(await enter.evaluate((element) => element.matches(':focus-visible')))
+    assert.isAtLeast((await enter.boundingBox())!.height, 48)
+    assert.isAtLeast((await enter.boundingBox())!.width, 48)
+    assert.isTrue(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+      .analyze()
+    assert.deepEqual(violations, [])
+    assert.deepEqual(errors, [])
+    await page.screenshot({
+      path: `${captureDir}/invitation-${viewport.width}-zoom.png`,
+      fullPage: true,
+    })
+    await page.keyboard.press('Enter')
+    await page.waitForURL(`${production.httpsUrl}/`)
+    await page.getByRole('heading', { name: `Bonjour ${name}` }).waitFor()
+    assert.equal(await page.title(), 'Accueil - Gifts')
+    const brand = await page.locator('.brand-mark').evaluate((element) => {
+      const style = getComputedStyle(element)
+      return [style.fontFamily, style.fontWeight, style.fontSize]
+    })
+    assert.include(brand[0], 'Bricolage Grotesque')
+    assert.deepEqual(brand.slice(1), ['800', '22px'])
+    await page.screenshot({ path: `${captureDir}/home-${viewport.width}.png`, fullPage: true })
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%'
+    })
+    assert.isTrue(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    const homeAudit = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+      .analyze()
+    assert.deepEqual(homeAudit.violations, [])
+    assert.deepEqual(errors, [])
+    await page.screenshot({ path: `${captureDir}/home-${viewport.width}-zoom.png`, fullPage: true })
+  })
+}
+
+test('AUTH-16 clears another tab’s history when it reaches the login page')
+  .with(['logout', 'expired', 'revoked'])
+  .run(async ({ assert, browserContext }, ending) => {
+    const name = `Florélune-${ending}`
+    const page = await enroll(assert, browserContext, name)
+    const other = await browserContext.newPage()
+    await other.goto(`${production.httpsUrl}/`)
+    await other.getByRole('heading', { name: `Bonjour ${name}` }).waitFor()
+    if (ending === 'logout') {
+      await page.getByRole('button', { name: 'Se déconnecter' }).click()
+      await page.waitForURL('**/login')
+    } else {
+      const fixture = new DatabaseSync(production.databasePath)
+      try {
+        const account = fixture
+          .prepare(
+            'SELECT accounts.id FROM accounts JOIN people ON people.id = accounts.person_id WHERE people.name = ?'
+          )
+          .get(name)!
+        fixture
+          .prepare(
+            ending === 'expired'
+              ? 'UPDATE sessions SET expires_at = 0 WHERE user_id = ?'
+              : 'DELETE FROM sessions WHERE user_id = ?'
+          )
+          .run(account.id)
+      } finally {
+        fixture.close()
+      }
+    }
+    await other.getByRole('link', { name: 'Accueil' }).click()
+    await other.waitForURL('**/login', { timeout: 5000 })
+    await other.goBack()
+    await other.getByRole('button', { name: 'Se connecter' }).waitFor({ timeout: 5000 })
+    assert.equal(await other.getByRole('heading', { name: `Bonjour ${name}` }).count(), 0)
+  })
+
+test('Passkey errors get focus and announce the localized rate limit after a busy state', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await browserContext.newPage()
+  let respond!: () => void
+  const blocked = new Promise<void>((resolve) => {
+    respond = resolve
+  })
+  await page.route('**/login/options', async (route) => {
+    await blocked
+    await route.fulfill({
+      status: 429,
+      json: { errors: [{ message: 'Trop de tentatives. Réessaie dans un instant.' }] },
+    })
+  })
+  await page.goto(`${production.httpsUrl}/login`)
+  try {
+    assert.equal(await page.title(), 'Connexion - Gifts')
+    const button = page.getByRole('button', { name: 'Se connecter' })
+    await button.click()
+    assert.equal(
+      await page.locator('button[aria-busy=true]').textContent(),
+      'Confirmation en cours…'
+    )
+  } finally {
+    respond()
+  }
+  const alert = page.getByRole('alert')
+  await alert.waitFor()
+  assert.equal(await alert.textContent(), 'Trop de tentatives. Réessaie dans un instant.')
+  assert.isTrue(await alert.evaluate((element) => document.activeElement === element))
+})
+
+test('Invitation fallback omits the phone confirmation and keeps distinct status titles', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await browserContext.newPage()
+  const { stdout } = await production.command('admin:invite', 'Aubépine-Lune')
+  const invitation = stdout.trim().split('\n').at(-1)!
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', { value: 'WhatsApp' })
+  })
+  await page.goto(invitation)
+  await page.getByRole('button', { name: 'Copier l’adresse' }).waitFor()
+  assert.equal(await page.locator('.invite-footnote').count(), 0)
+  await page.goto(`${production.httpsUrl}/invitation/inconnue`)
+  assert.equal(await page.title(), 'Ce lien n’est plus valable - Gifts')
+
+  const signedIn = await enroll(assert, browserContext, 'Floréclat')
+  await signedIn.goto(invitation)
+  assert.equal(await signedIn.title(), 'Session déjà ouverte - Gifts')
+  const form = await signedIn.locator('form').boundingBox()
+  const submit = await signedIn.getByRole('button', { name: 'Se déconnecter' }).boundingBox()
+  assert.closeTo(submit!.width, form!.width, 1)
+})
+
+test('An expired CSRF cookie produces a visible message and allows a second logout attempt', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enroll(assert, browserContext, 'Fleurélune')
+  const cookies = await browserContext.cookies()
+  const xsrf = cookies.find(({ name }) => name === 'XSRF-TOKEN')
+  assert.closeTo(xsrf!.expires - Date.now() / 1000, 180 * 24 * 60 * 60, 10)
+  await browserContext.clearCookies({ name: 'XSRF-TOKEN' })
+  await page.getByRole('button', { name: 'Se déconnecter' }).click()
+  const alert = page.getByRole('alert')
+  await alert.waitFor()
+  assert.equal(await alert.textContent(), 'Le formulaire a expiré. Réessaie.')
+  const message = await alert.boundingBox()
+  const form = await page.locator('form').boundingBox()
+  const rem = await page.evaluate(() =>
+    Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+  )
+  assert.closeTo(form!.y - message!.y - message!.height, 0.75 * rem, 1)
+  await page.getByRole('button', { name: 'Se déconnecter' }).click()
+  await page.waitForURL('**/login')
+})
+
+test('A cancelled Invitation confirmation focuses a plain-language retry message', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await browserContext.newPage()
+  const { stdout } = await production.command('admin:invite', 'Roséclat')
+  await page.addInitScript(() => {
+    navigator.credentials.create = async () => {
+      throw new DOMException('Confirmation cancelled', 'NotAllowedError')
+    }
+  })
+  await page.goto(stdout.trim().split('\n').at(-1)!)
+  await page.getByRole('button', { name: 'Entrer' }).click()
+  const alert = page.getByRole('alert')
+  await alert.waitFor()
+  assert.include(await alert.textContent(), 'Réessaie avec ton visage, ton empreinte ou le code')
+  assert.isTrue(await alert.evaluate((element) => document.activeElement === element))
+  assert.equal(
+    await page.getByRole('button', { name: 'Entrer' }).getAttribute('aria-busy'),
+    'false'
+  )
+})

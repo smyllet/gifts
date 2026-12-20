@@ -16,6 +16,8 @@ router.use([
   () => import('#middleware/session_middleware'),
   () => import('@adonisjs/core/bodyparser_middleware'),
   () => import('#middleware/shield_middleware'),
+  () => import('@adonisjs/auth/initialize_auth_middleware'),
+  () => import('#middleware/guest_history_middleware'),
 ])
 
-export const middleware = router.named({})
+export const middleware = router.named({ account: () => import('#middleware/account_middleware') })

@@ -7,13 +7,14 @@ const sessionConfig = defineConfig({
   cookieName: 'gifts-session',
   clearWithBrowser: false,
   age: '180 days',
+  renewMissingSessionId: true,
   cookie: {
     path: '/',
     httpOnly: true,
     secure: app.inProduction,
     sameSite: 'lax',
   },
-  store: env.get('SESSION_DRIVER', 'cookie'),
+  store: app.inTest ? env.get('SESSION_DRIVER', 'memory') : 'database',
   stores: {
     cookie: stores.cookie(),
     database: stores.database(),

@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { test } from '@japa/runner'
+import { sessionCookies, demoSession } from '../../helpers/auth.js'
 
 const projectRoot = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -21,13 +22,13 @@ test.group('Instance health', () => {
   })
 
   test('home page renders a single Gifts title without duplication', async ({ client, assert }) => {
-    const response = await client.get('/')
+    const response = await client.get('/').cookies(sessionCookies(await demoSession(client)))
 
     response.assertStatus(200)
     const html = response.text()
     const titleMatches = html.match(/<title\b[^>]*>.*?<\/title>/g) ?? []
     assert.lengthOf(titleMatches, 1)
-    assert.include(titleMatches[0], '>Gifts<')
+    assert.include(titleMatches[0], '>Accueil - Gifts<')
   })
 
   test('session, CSRF, and security headers apply by default to routes other than /health/live', async ({
