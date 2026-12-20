@@ -12,6 +12,9 @@ export default class SessionsController {
     return inertia.render('auth/login', {
       ...instanceBrand(),
       title: i18n.t('auth.sign_in_title'),
+      heading: i18n.t('auth.welcome_back'),
+      note: i18n.t('auth.invitation_note'),
+      confirmation: i18n.t('auth.sign_in_help'),
       busyLabel: i18n.t('auth.confirming'),
       optionsUrl: router.urlBuilder.urlFor('sessions.options'),
       submitUrl: router.urlBuilder.urlFor('sessions.store'),

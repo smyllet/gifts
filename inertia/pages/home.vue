@@ -1,20 +1,21 @@
 <script setup lang="ts">
-import { Form } from '@adonisjs/inertia/vue'
-import { Head, usePage } from '@inertiajs/vue3'
+import { Head } from '@inertiajs/vue3'
 import { House, UserRound } from 'lucide-vue-next'
 import AppLayout from '~/layouts/app_layout.vue'
+import type { AdminNavigation } from '~/types'
 
 defineProps<{
   brand: string
   brandInitial: string
   greeting: string
+  intro: string
   homeLabel: string
   homeUrl: string
   meLabel: string
   meUrl: string
   navigationLabel: string
   skipLabel: string
-  logoutLabel: string
+  adminNavigation?: AdminNavigation
 }>()
 </script>
 
@@ -23,6 +24,9 @@ defineProps<{
   <AppLayout
     class="account-home"
     :title="greeting"
+    :brand="brand"
+    :brand-initial="brandInitial"
+    :admin-navigation="adminNavigation"
     :navigation-label="navigationLabel"
     :skip-label="skipLabel"
     :items="[
@@ -31,11 +35,8 @@ defineProps<{
     ]"
   >
     <template #back>
-      <span class="brand-mark" aria-hidden="true">{{ brandInitial }}</span>
+      <span class="brand-mark mobile-brand" aria-hidden="true">{{ brandInitial }}</span>
     </template>
-    <p v-if="usePage().flash.error" role="alert">{{ usePage().flash.error }}</p>
-    <Form route="sessions.destroy">
-      <button class="button" type="submit">{{ logoutLabel }}</button>
-    </Form>
+    <p class="home-intro">{{ intro }}</p>
   </AppLayout>
 </template>

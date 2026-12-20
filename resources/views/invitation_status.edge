@@ -25,10 +25,10 @@
       @if(csrf)
         <form method="post" action="{{ url }}">
           <input type="hidden" name="_csrf" value="{{ csrf }}" />
-          <button class="button w-full" type="submit">{{ label }}</button>
+          <button class="ui-button ui-button-primary w-full" type="submit">{{ label }}</button>
         </form>
       @else
-        <a class="button" href="{{ url }}">{{ label }}</a>
+        <a class="ui-button ui-button-primary" href="{{ url }}">{{ label }}</a>
       @endif
     </main>
   </body>

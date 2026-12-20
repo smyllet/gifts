@@ -48,7 +48,8 @@ for (const viewport of [
       const policy = home?.headers()['content-security-policy']
       assert.include(policy, "style-src 'self';")
       assert.notInclude(policy, "'unsafe-inline'")
-      await page.getByRole('heading', { name: 'Gifts' }).waitFor()
+      await page.getByRole('heading', { name: 'Content de te revoir' }).waitFor()
+      await page.getByText('Gifts', { exact: true }).waitFor()
       assert.equal(await page.getByRole('navigation').count(), 0)
       const homeAudit = await new AxeBuilder({ page }).analyze()
       assert.deepEqual(
@@ -76,7 +77,8 @@ for (const viewport of [
       await page.keyboard.press('Tab')
       assert.isTrue(await goHome.evaluate((link) => link.matches(':focus-visible')))
       await page.keyboard.press('Enter')
-      await page.getByRole('heading', { name: 'Gifts' }).waitFor()
+      await page.getByRole('heading', { name: 'Content de te revoir' }).waitFor()
+      await page.getByText('Gifts', { exact: true }).waitFor()
       assert.equal(new URL(page.url()).pathname, '/login')
     })
   })
@@ -145,9 +147,10 @@ for (const viewport of [
       if (viewport.width === 1280) {
         const main = await page.locator('main').boundingBox()
         assert.equal(main?.width, 672)
+        const sidebar = await page.locator('.app-sidebar').boundingBox()
         assert.closeTo(
           (main?.x ?? 0) + (main?.width ?? 0) / 2,
-          ((initialBox?.width ?? 0) + 1280) / 2,
+          ((sidebar?.width ?? 0) + 1280) / 2,
           1
         )
       }

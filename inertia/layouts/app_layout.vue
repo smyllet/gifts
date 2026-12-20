@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { Link } from '@adonisjs/inertia/vue'
 import type { Component } from 'vue'
+import AdminNavigation from './admin_navigation.vue'
+import type { AdminNavigation as AdminLinks } from '~/types'
 
 defineProps<{
   title: string
+  brand?: string
+  brandInitial?: string
+  adminNavigation?: AdminLinks
   navigationLabel: string
   skipLabel: string
   items: Array<{ href: string; label: string; icon: Component; current?: boolean }>
@@ -21,16 +26,22 @@ defineProps<{
       </header>
       <main id="main-content" tabindex="-1"><slot /></main>
     </div>
-    <nav class="app-navigation" :aria-label="navigationLabel">
-      <Link
-        v-for="item in items"
-        :key="item.href"
-        :href="item.href"
-        :aria-current="item.current ? 'page' : undefined"
-      >
-        <component :is="item.icon" aria-hidden="true" />
-        {{ item.label }}
-      </Link>
-    </nav>
+    <div class="app-sidebar">
+      <div v-if="brand" class="brand sidebar-brand">
+        <span class="brand-mark" aria-hidden="true">{{ brandInitial }}</span>{{ brand }}
+      </div>
+      <nav class="app-navigation" :aria-label="navigationLabel">
+        <Link
+          v-for="item in items"
+          :key="item.href"
+          :href="item.href"
+          :aria-current="item.current ? 'page' : undefined"
+        >
+          <component :is="item.icon" aria-hidden="true" />
+          {{ item.label }}
+        </Link>
+      </nav>
+      <AdminNavigation v-if="adminNavigation" :navigation="adminNavigation" sidebar />
+    </div>
   </div>
 </template>

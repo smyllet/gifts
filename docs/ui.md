@@ -73,11 +73,12 @@ shadcn-vue d'abord (`Button`, `Dialog`, `DropdownMenu`, `Field`, `Checkbox`, `Ra
 
 - **CSP** : en production, les styles ne viennent que de fichiers de l'application. Un composant qui injecte une balise `<style>` est réglé pour charger sa feuille, ou remplacé. Aucun attribut `style` dans le HTML rendu par le serveur, qui serait refusé lui aussi : les couleurs et les formes des avatars sont des classes. La CSP n'est pas assouplie.
 - **Panneau** : un seul composant, `Dialog`, placé en bas par le CSS sur téléphone. Pas de second paquet pour le tiroir.
-- **Régions d'annonce** : présentes avant l'action et conservées après, hors des éléments qu'une action peut retirer.
+- **Régions d'annonce** : présentes avant l'action et conservées après, hors des éléments qu'une action peut retirer. La confirmation d’annulation apparaît dans la section Accès de la fiche et disparaît après cinq secondes.
 - **Réponse tardive** : elle laisse intact le panneau ouvert ensuite, mais actualise la page et annonce le résultat.
 
 ## Écrans livrés
 - **Connexion, Invitation, récupération** : pendant la confirmation par l'appareil, le bouton indique l'attente. En cas d'échec, le message reçoit le focus et est annoncé. La consigne disparaît quand l'écran propose de copier l'adresse.
+- **Navigation livrée** : Accueil et Moi en bas sur téléphone. Sur ordinateur, les Admins trouvent aussi Personnes et Groupes dans la barre latérale. Sur téléphone, le lien Administration dans Moi ouvre les onglets Personnes et Groupes.
 - **Accueil** : jusqu'à L07, il salue la Personne et dit que les listes arrivent. La déconnexion est dans Moi.
 - **Moi, appareils** : le QR code et la saisie du code sont deux chemins pour ouvrir un lien d'appareil. Fermer le panneau efface le lien et l'erreur.
 - **Moi, Managers** : le panneau d'ajout explique les droits donnés avant la validation.

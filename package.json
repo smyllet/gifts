@@ -89,6 +89,7 @@
     "@vinejs/vine": "^4.4.0",
     "@vue/server-renderer": "^3.5.46",
     "better-sqlite3": "^13.2.0",
+    "class-variance-authority": "0.7.1",
     "edge.js": "^6.5.1",
     "lucide-vue-next": "^1.0.0",
     "luxon": "^3.7.2",

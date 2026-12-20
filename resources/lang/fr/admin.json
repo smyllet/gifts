@@ -1,4 +1,9 @@
 {
+  "actions": "Autres actions",
+  "access": "Accès",
+  "has_account": "Cette Personne a un Compte.",
+  "no_account": "Cette Personne n’a pas encore de Compte.",
+  "replace_link": "Créer un nouveau lien",
   "title": "Administration",
   "people": "Personnes",
   "groups": "Groupes",

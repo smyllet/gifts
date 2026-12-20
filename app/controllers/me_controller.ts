@@ -5,11 +5,13 @@ import env from '#start/env'
 import { renameValidator } from '#validators/administration'
 import { accountSessionIsActive } from '#services/account_session'
 import { managedBy, managerChoices, managersFor } from '#services/managers'
+import { adminNavigation } from '#services/admin_page'
 import { instanceBrand } from '#services/instance_brand'
 import { revokeOtherSessions } from '#services/revoke_sessions'
 
 export default class MeController {
-  async show({ auth, inertia, i18n }: HttpContext) {
+  async show(ctx: HttpContext) {
+    const { auth, inertia, i18n } = ctx
     const account = auth.user!
     const person = await db
       .from('people')
@@ -87,6 +89,7 @@ export default class MeController {
           'remove_help',
           'resign_help',
           'capabilities',
+          'add_help',
         ].map((key) => [key, i18n.t(`managers.${key}`)])
       ),
       title: i18n.t('auth.me'),
@@ -97,8 +100,7 @@ export default class MeController {
       navigationLabel: i18n.t('auth.navigation'),
       skipLabel: i18n.t('auth.skip'),
       logoutLabel: i18n.t('auth.sign_out'),
-      adminUrl: account.isAdmin ? url.urlFor('admin/people.index') : null,
-      adminLabel: i18n.t('admin.title'),
+      ...(account.isAdmin ? { adminNavigation: adminNavigation(ctx) } : {}),
       updateUrl: url.urlFor('me.update'),
       addUrl: url.urlFor('me.devices.store'),
       sessionsUrl: url.urlFor('me.sessions.destroy'),
@@ -111,6 +113,7 @@ export default class MeController {
       devices: keys.map((key) => ({
         id: key.id,
         name: key.label,
+        actionLabel: i18n.t('me.device_actions', { name: key.label }),
         added: format.format(
           new Date(
             key.created_at.includes('T') ? key.created_at : key.created_at.replace(' ', 'T') + 'Z'

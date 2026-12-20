@@ -8,6 +8,7 @@
   "device_name": "Nom de l’appareil",
   "rename": "Renommer",
   "renamed": "Nom de l’appareil enregistré.",
+  "device_actions": "Actions pour {name}",
   "remove": "Retirer",
   "remove_help": "Tu ne pourras plus utiliser cet appareil pour te connecter. Tes autres sessions seront fermées.",
   "removed": "Appareil retiré. Tes autres sessions sont fermées.",
