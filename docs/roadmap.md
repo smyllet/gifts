@@ -55,11 +55,16 @@ _Aucune._
 - **A91** → L05 (règle de nom commune) : un nom fait du seul caractère braille vide (U+2800) est accepté alors qu'il est invisible.
 - **R7** → L05 (revérification de session) : aucun test n'échoue si l'on retire la revérification dans `AccountMiddleware` ou à l'acceptation d'un lien, ni le contrôle d'expiration de la session.
 - **R8** → L05 (règle de nom commune) : aucun test n'échoue si `admin:invite` n'applique plus la règle de nom.
-- **B1** → L06, par une PR de portes avant la fin du jalon : un accord creux (« non nécessaire », « à obtenir ») ou sur un autre sujet passe encore. Exiger les identifiants touchés et lister dans la sortie les changements couverts.
-- **B2** → L06, par la même PR : permettre, avec accord, de corriger le texte d'un critère d'un lot fait, de le déplacer dans une autre spec, d'abandonner un critère ou un lot, de fusionner deux lots à faire.
-- **B3** → L06, par la même PR : une scission ne doit pas sortir un critère d'un lot « en attente » sans accord.
-- **G1** → L06, par la même PR : dans un avis, une puce comme `- L02 …` ou `- v1 …` est prise à tort pour un constat mal formé ; de même une plage de lignes ou un chemin à crochets dans un constat (B6).
-- **G2** → L06, par la même PR : hors d'une ligne de constat, une gravité entre soulignés échappe encore à la porte 4.
+- **R12** → L05 (page Moi) : la CI échoue parfois sur le test de focus des boîtes de dialogue, car la fermeture reprend le focus trop tard. Le correctif est prêt sur la branche `fix/moi-dialog-focus` (#11, fermée sans fusion) : le reprendre dans la PR de L05. Reste à corriger : après un retrait puis une fermeture forcée, ou si le focus est sur un autre « Retirer » pendant le rechargement, le focus se perd.
+- **R13** → L05 (page Moi) : avec ce correctif, après l'échec d'un retrait, d'une déconnexion ou d'un renommage validé par son bouton, le focus se perd alors que la boîte reste ouverte.
+- **R15** → L05 (socle des pages) : au chargement, Vue remplace la page envoyée par le serveur et perd un focus posé très tôt. Reprendre le HTML existant, puis retirer des tests de zoom l'attente qui contourne ce défaut.
+- **A93** → L05 (sessions) : quand la session a été fermée depuis un autre appareil, une action affiche « Le formulaire a expiré. Réessaie. » au lieu de renvoyer à la connexion.
+- **A94** → L09 (secret) : après une déconnexion, les données initiales de la page restent dans son HTML jusqu'au rechargement, visibles avec les outils du navigateur. À traiter avant que des Secrets y figurent.
+- **B1** → L13, par une PR de portes au début du jalon 3 : un accord creux (« non nécessaire », « à obtenir ») ou sur un autre sujet passe encore. Exiger les identifiants touchés et lister dans la sortie les changements couverts.
+- **B2** → L13, par la même PR : permettre, avec accord, de corriger le texte d'un critère d'un lot fait, de le déplacer dans une autre spec, d'abandonner un critère ou un lot, de fusionner deux lots à faire.
+- **B3** → L13, par la même PR : une scission ne doit pas sortir un critère d'un lot « en attente » sans accord.
+- **G1** → L13, par la même PR : dans un avis, une puce comme `- L02 …` ou `- v1 …` est prise à tort pour un constat mal formé ; de même une plage de lignes ou un chemin à crochets dans un constat (B6).
+- **G2** → L13, par la même PR : hors d'une ligne de constat, une gravité entre soulignés échappe encore à la porte 4.
 
 ## Bilan des lots
 | Lot | PR | Allers-retours | Bloquants trouvés | Remarque |
