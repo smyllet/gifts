@@ -1688,6 +1688,10 @@ test('UI-4 opens a panel from a keyboard menu and restores focus', async ({
   })
   await page.goto(`${production.httpsUrl}/admin/people`)
   await page.getByRole('link', { name: 'Claviélune', exact: true }).click()
+  await page.waitForURL('**/admin/people/*')
+  await page.waitForFunction(() =>
+    Boolean(Reflect.get(document.querySelector('#app')!, '__vue_app__'))
+  )
   await mkdir('tmp/l06a-visual', { recursive: true })
   for (const { width, height } of [
     { width: 390, height: 844 },
