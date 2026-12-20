@@ -351,7 +351,8 @@ body {
 }
 
 .device-secondary,
-.device-fields input {
+.device-fields input,
+.device-fields select {
   min-height: 48px;
   min-width: 48px;
   max-width: 100%;
@@ -364,6 +365,7 @@ body {
   color: #1e3a8a;
   background: #fff;
   font-weight: 800;
+  text-align: center;
 }
 
 .device-secondary:disabled {
@@ -425,12 +427,22 @@ body {
   min-height: 48px;
 }
 
+.admin-links a,
+.admin-page .device-card a {
+  color: #1d4ed8;
+  text-decoration: underline;
+}
+
+.admin-links a[aria-current='page'] {
+  font-weight: 800;
+}
+
 .admin-choice {
   gap: 0.5rem;
 }
 
 .device-fields select {
-  max-width: 100%;
-  min-height: 48px;
+  width: 100%;
+  min-width: 0;
   font: inherit;
 }

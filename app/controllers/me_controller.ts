@@ -31,7 +31,6 @@ export default class MeController {
       'name',
       'rename_person',
       'save',
-      'done',
       'devices',
       'empty',
       'add',
@@ -109,7 +108,7 @@ export default class MeController {
       return true
     })
     if (!updated) return ctx.response.unauthorized({ message: ctx.i18n.t('auth.sign_in_failed') })
-    return { message: ctx.i18n.t('admin.done') }
+    return { message: ctx.i18n.t('me.done') }
   }
 
   async destroyOtherSessions({ auth, session, i18n, response }: HttpContext) {

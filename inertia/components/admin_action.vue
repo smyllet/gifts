@@ -234,12 +234,14 @@ async function share() {
             <bdi>{{ group.name }}</bdi>
           </label>
         </fieldset>
-        <ul v-if="matches.length" aria-live="polite">
+      </template>
+      <div class="device-status" aria-live="polite">
+        <ul v-if="matches.length">
           <li v-for="match in matches" :key="match.id">
             <Link :href="match.href">{{ match.message }}</Link>
           </li>
         </ul>
-      </template>
+      </div>
       <div class="device-actions">
         <button ref="cancel" class="device-secondary" type="button" @click="close">
           {{ link ? labels.close : labels.cancel }}

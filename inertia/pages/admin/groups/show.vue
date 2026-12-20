@@ -6,7 +6,13 @@ import type { AdminPage } from '~/types'
 
 const props = defineProps<
   AdminPage & {
-    members: Array<{ name: string; href: string; removeUrl: string }>
+    members: Array<{
+      name: string
+      href: string
+      removeUrl: string
+      removeLabel: string
+      removeHelp: string
+    }>
     candidates: Array<{ id: string; name: string }>
     addUrl: string
     updateUrl: string
@@ -36,11 +42,11 @@ const props = defineProps<
             ><bdi>{{ member.name }}</bdi></Link
           >
           <AdminAction
-            :title="labels.remove_person!"
+            :title="member.removeLabel"
             :labels="labels"
             method="DELETE"
             :url="member.removeUrl"
-            :help="labels.remove_person_help"
+            :help="member.removeHelp"
           />
         </li>
       </ul>

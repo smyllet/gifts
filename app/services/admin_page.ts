@@ -44,8 +44,6 @@ export function adminPage({ i18n }: HttpContext, title: string) {
     'remove_admin',
     'admin_badge',
     'add_person',
-    'remove_person',
-    'remove_person_help',
     'done',
     'select_person',
   ] as const

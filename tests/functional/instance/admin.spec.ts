@@ -1,3 +1,4 @@
+import { mock } from 'node:test'
 import { test } from '@japa/runner'
 import limiter from '@adonisjs/limiter/services/main'
 import db from '@adonisjs/lucid/services/db'
@@ -8,6 +9,7 @@ import {
   sessionCookies,
   withSessionCookies,
 } from '#tests/helpers/auth'
+import AdminMiddleware from '#middleware/admin_middleware'
 import { demoPeople } from '#services/demo_account'
 
 function api(client: ApiClient, cookies: Record<string, string>) {
@@ -145,12 +147,42 @@ test.group('Administration', (group) => {
     selfDeletion.assertStatus(403)
     const other = api(client, await signedIn(client, second))
     await db.from('accounts').where('person_id', second.id).update({ is_admin: true })
-    const results = await Promise.all([
-      admin('put', '/admin/people/' + second.id + '/admin', { isAdmin: false }),
-      other('put', own + '/admin', { isAdmin: false }),
-    ])
-    assert.deepEqual(results.map((result) => result.status()).sort(), [200, 403])
-    assert.lengthOf(await db.from('accounts').where('is_admin', true), 1)
+    const bothAuthorized = Promise.withResolvers<void>()
+    let authorized = 0
+    const authorizedAtContinuation: number[] = []
+    const handle = AdminMiddleware.prototype.handle
+    const pause = mock.method(
+      AdminMiddleware.prototype,
+      'handle',
+      function (
+        this: AdminMiddleware,
+        ctx: Parameters<AdminMiddleware['handle']>[0],
+        next: Parameters<AdminMiddleware['handle']>[1]
+      ) {
+        return handle.call(this, ctx, async () => {
+          // Only the real middleware's successful continuation can reach this barrier.
+          if (++authorized === 2) bothAuthorized.resolve()
+          await bothAuthorized.promise
+          authorizedAtContinuation.push(authorized)
+          return next()
+        })
+      }
+    )
+    try {
+      const results = await Promise.all([
+        Promise.resolve(
+          admin('put', '/admin/people/' + second.id + '/admin', { isAdmin: false })
+        ).finally(bothAuthorized.resolve),
+        Promise.resolve(other('put', own + '/admin', { isAdmin: false })).finally(
+          bothAuthorized.resolve
+        ),
+      ])
+      assert.deepEqual(authorizedAtContinuation, [2, 2])
+      assert.deepEqual(results.map((result) => result.status()).sort(), [200, 403])
+      assert.lengthOf(await db.from('accounts').where('is_admin', true), 1)
+    } finally {
+      pause.mock.restore()
+    }
   })
 
   test('ADM-13 enforces case-insensitive Group names', async ({ client }) => {
@@ -159,6 +191,26 @@ test.group('Administration', (group) => {
     created.assertStatus(201)
     const duplicate = await admin('post', '/admin/groups', { name: 'NOËL' })
     duplicate.assertStatus(409)
+  })
+
+  test('ADM-13 refuses renaming a Group to an existing name with uppercase accents', async ({
+    client,
+  }) => {
+    const admin = api(client, await signedIn(client))
+    const existing = await admin('post', '/admin/groups', { name: 'Noël' })
+    existing.assertStatus(201)
+    const renamedGroup = await admin('post', '/admin/groups', { name: 'Rives' })
+    renamedGroup.assertStatus(201)
+    const refused = await admin('put', renamedGroup.body().href, { name: 'NOËL' })
+    refused.assertStatus(409)
+    refused.assertBody({ message: 'Un Groupe porte déjà ce nom.' })
+  })
+
+  test('Moi reports that the Person’s name was saved', async ({ client }) => {
+    const member = api(client, await signedIn(client, second))
+    const renamed = await member('put', '/me', { name: 'Lumélande' })
+    renamed.assertStatus(200)
+    renamed.assertBody({ message: 'Nom enregistré.' })
   })
 
   test('Administration removes membership, a Group, and a Person with their Account and sessions', async ({

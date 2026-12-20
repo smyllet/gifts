@@ -44,6 +44,8 @@ export default class GroupsController {
         .filter((person) => person.group_id !== null)
         .map((person) => ({
           name: person.name,
+          removeLabel: ctx.i18n.t('admin.remove_person', { name: person.name }),
+          removeHelp: ctx.i18n.t('admin.remove_person_help', { name: person.name }),
           href: adminUrl.urlFor('admin/people.show', { id: person.id }),
           removeUrl: adminUrl.urlFor('admin/group_people.destroy', { id, personId: person.id }),
         })),

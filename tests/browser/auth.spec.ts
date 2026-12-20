@@ -1016,3 +1016,139 @@ for (const viewport of [
     assert.deepEqual(errors, [])
   })
 }
+
+test('R18 keeps the similar-name announcement region mounted before and after the warning', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enroll(assert, browserContext, 'Roséliane')
+  await page.goto(`${production.httpsUrl}/admin/people`)
+  await page.getByRole('button', { name: 'Créer une Personne' }).click()
+  const dialog = page.getByRole('dialog')
+  const name = dialog.getByLabel('Nom')
+  await page.assertVisible(name.and(page.locator(':focus')))
+  const region = dialog.locator('[aria-live="polite"]')
+  await region.waitFor({ state: 'attached', timeout: 5000 })
+  await region.evaluate((element) => element.setAttribute('data-test-original-region', ''))
+  await name.fill('roseliane')
+  await dialog.getByRole('button', { name: 'Créer', exact: true }).click()
+  const warning = region.getByRole('link', { name: /Roséliane.*existe déjà/ })
+  await warning.waitFor()
+  assert.equal(await region.getAttribute('data-test-original-region'), '')
+  await name.fill('Rivéliane')
+  await warning.waitFor({ state: 'detached' })
+  assert.equal(await region.getAttribute('data-test-original-region'), '')
+})
+
+for (const fontSize of ['100%', '200%']) {
+  test(`V23 fits the Person selector at 360px with ${fontSize} text`, async ({
+    assert,
+    browserContext,
+  }) => {
+    const longName = 'Florétoile'.repeat(6)
+    await production.command('admin:invite', longName)
+    const page = await enroll(assert, browserContext, 'Mirafleur')
+    await page.setViewportSize({ width: 360, height: 640 })
+    await page.goto(`${production.httpsUrl}/admin/groups`)
+    await page.getByRole('button', { name: 'Créer un Groupe' }).click()
+    await page.getByRole('dialog').getByLabel('Nom').fill(`Bruyères ${fontSize}`)
+    await page.getByRole('dialog').getByRole('button', { name: 'Créer', exact: true }).click()
+    const heading = page.getByRole('heading', { name: `Bruyères ${fontSize}` })
+    await heading.waitFor()
+    await page.evaluate((size) => (document.documentElement.style.fontSize = size), fontSize)
+    await page.getByRole('button', { name: 'Ajouter une Personne' }).click()
+    const dialog = page.getByRole('dialog')
+    const select = dialog.getByRole('combobox', { name: 'Choisis une Personne' })
+    await page.assertVisible(select.and(page.locator(':focus')))
+    await select.selectOption({ label: longName })
+    assert.isTrue(
+      await select.evaluate((element) => {
+        const panel = element.closest('dialog')!
+        const box = element.getBoundingClientRect()
+        return (
+          panel.scrollWidth <= panel.clientWidth &&
+          box.left >= 0 &&
+          box.right <= innerWidth &&
+          getComputedStyle(element).borderRightWidth !== '0px' &&
+          getComputedStyle(element).paddingInlineEnd !== '0px'
+        )
+      })
+    )
+  })
+}
+
+test('V24 centers the Administration link like the other Moi actions', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enroll(assert, browserContext, 'Ondélive')
+  await page.goto(`${production.httpsUrl}/me`)
+  const link = page.getByRole('link', { name: 'Administration' })
+  await link.waitFor()
+  assert.equal(await link.evaluate((element) => getComputedStyle(element).textAlign), 'center')
+})
+
+test('V25 styles administration links and marks the current index page', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enroll(assert, browserContext, 'Nivétoile')
+  await page.goto(`${production.httpsUrl}/admin/people`)
+  const nav = page.getByRole('navigation', { name: 'Administration' })
+  const people = nav.getByRole('link', { name: 'Personnes', exact: true })
+  const groups = nav.getByRole('link', { name: 'Groupes', exact: true })
+  const person = page.getByRole('link', { name: 'Nivétoile', exact: true })
+  await person.waitFor()
+  const current = page.locator('[aria-current="page"]')
+  await page.assertVisible(people.and(current))
+  assert.isNull(await groups.getAttribute('aria-current'))
+  for (const link of [people, groups, person]) {
+    assert.include(
+      await link.evaluate((element) => getComputedStyle(element).textDecorationLine),
+      'underline'
+    )
+  }
+  await person.click()
+  await page.waitForURL('**/admin/people/*')
+  await page.getByRole('heading', { name: 'Nivétoile', exact: true }).waitFor()
+  assert.isNull(await people.getAttribute('aria-current'))
+  await groups.click()
+  await page.waitForURL('**/admin/groups')
+  await page.assertVisible(groups.and(current))
+  assert.isNull(await people.getAttribute('aria-current'))
+})
+
+test('R20 and V26 name the Person in the Group removal buttons and confirmation', async ({
+  assert,
+  browserContext,
+}) => {
+  const name = 'Lunérive'
+  const page = await enroll(assert, browserContext, name)
+  const fixture = new DatabaseSync(production.databasePath)
+  try {
+    fixture
+      .prepare('INSERT INTO groups (id, name, name_key) VALUES (?, ?, ?)')
+      .run('01900000-0000-7000-8000-000000000026', 'Aubépines', 'aubépines')
+    fixture
+      .prepare(
+        'INSERT INTO group_people (group_id, person_id) SELECT ?, id FROM people WHERE name = ?'
+      )
+      .run('01900000-0000-7000-8000-000000000026', name)
+  } finally {
+    fixture.close()
+  }
+  await page.goto(`${production.httpsUrl}/admin/groups`)
+  await page.getByRole('link', { name: 'Aubépines', exact: true }).click()
+  await page.getByRole('heading', { name: 'Aubépines', exact: true }).waitFor()
+  const label = `Retirer ${name} du Groupe`
+  const trigger = page.getByRole('button', { name: label, exact: true })
+  await trigger.focus({ timeout: 5000 })
+  await page.assertVisible(trigger.and(page.locator(':focus')))
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: label, exact: true })
+  await page.assertVisible(
+    dialog.getByRole('button', { name: 'Annuler' }).and(page.locator(':focus'))
+  )
+  await dialog.getByText(`${label} ?`, { exact: true }).waitFor()
+  assert.equal(await dialog.getByRole('button', { name: label, exact: true }).count(), 1)
+})

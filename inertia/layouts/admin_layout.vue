@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { Link } from '@adonisjs/inertia/vue'
-import { Head } from '@inertiajs/vue3'
+import { Head, usePage } from '@inertiajs/vue3'
 import { House, UserRound } from 'lucide-vue-next'
 import AppLayout from './app_layout.vue'
 import type { AdminPage } from '~/types'
 
 defineProps<{ page: AdminPage }>()
+const current = usePage()
 </script>
 
 <template>
@@ -21,8 +22,18 @@ defineProps<{ page: AdminPage }>()
   >
     <div class="me-page admin-page">
       <nav class="admin-links" :aria-label="page.adminLabel">
-        <Link :href="page.peopleUrl">{{ page.labels.people }}</Link>
-        <Link :href="page.groupsUrl">{{ page.labels.groups }}</Link>
+        <Link
+          :href="page.peopleUrl"
+          :aria-current="current.component === 'admin/people/index' ? 'page' : undefined"
+        >
+          {{ page.labels.people }}
+        </Link>
+        <Link
+          :href="page.groupsUrl"
+          :aria-current="current.component === 'admin/groups/index' ? 'page' : undefined"
+        >
+          {{ page.labels.groups }}
+        </Link>
       </nav>
       <slot />
     </div>
