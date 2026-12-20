@@ -23,10 +23,11 @@ Le dépôt fournit `compose.example.yml`, commenté.
 ## HTTPS et reverse proxy
 Le proxy fournit HTTPS aux passkeys et aux cookies. L’exemple Compose exige `TRUSTED_PROXIES` avant le démarrage. En production, sans cette variable, l’application avertit que les limites de débit utilisent l’adresse de la connexion directe. Renseigner `TRUSTED_PROXIES` avec les adresses ou réseaux CIDR des seuls relais maîtrisés, séparés par des virgules. Utiliser l’adresse du pair telle qu’Adonis la voit dans le conteneur. Le proxy de bordure doit écraser `X-Forwarded-For` reçu du client, et le conteneur doit rester inaccessible directement depuis Internet. Laisser passer des corps de 16 Mo.
 
-Désactiver les journaux d’accès pour `/invitation/` et `/link/` et garder les traces de requête brutes désactivées. Le lien affiché par `admin:invite` est à remettre en privé à la Personne.
+Désactiver les journaux d’accès pour `/invitation/`, `/device` (y compris les requêtes avec un code), `/recovery/` et `/link/` et garder les traces de requête brutes désactivées. Le lien affiché par `admin:invite` est à remettre en privé à la Personne.
 
 ## Premier Admin
 `docker compose exec app node ace admin:invite "Prénom"` affiche le lien à ouvrir sur son téléphone ([01](features/01-instance.md)).
+Pour un Compte Admin qui a perdu ses appareils, `docker compose exec app node ace admin:recover` propose le choix du Compte. Passe `--person=<id>` pour le choisir directement. Remets le lien de récupération en privé à la Personne.
 
 ## Sauvegarde et restauration
 - `node ace db:backup` crée dans `backups/` une archive datée contenant une copie cohérente de la base (`VACUUM INTO`) et les images, vérifie l'intégrité de la copie, et garde les 14 dernières. À planifier chaque nuit, et à copier hors du serveur. Copier `db.sqlite3` à la main pendant que l'application tourne n'est pas une sauvegarde fiable.
@@ -47,3 +48,5 @@ La page d'invitation et la documentation expliquent comment ajouter l'applicatio
 - **DEP-2** `maintenance:run` supprime exactement ce que décrit l'[architecture](architecture.md#entretien), et une seconde exécution ne change rien.
 - **DEP-3** En production, la route de `dev:login` n'existe pas et la commande refuse de s'exécuter.
 - **DEP-4** Dans la CI, l'image démarre sur un volume vide, puis redémarre sur le même volume sans perte, sous un utilisateur non root.
+
+Sur une base de développement neuve, Moi affiche deux appareils fictifs pour Églantelle. Ouvre son Compte avec `pnpm dev:login Églantelle` puis utilise « Ajouter un appareil » pour enregistrer une vraie passkey locale.

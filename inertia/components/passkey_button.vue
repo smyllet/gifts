@@ -5,6 +5,7 @@ import {
   startRegistration,
 } from '@simplewebauthn/browser'
 import { nextTick, onMounted, ref } from 'vue'
+import { jsonRequest } from '~/composables/json_request'
 
 const props = defineProps<{
   mode: 'login' | 'register'
@@ -32,16 +33,7 @@ onMounted(() => {
 })
 
 async function post(url: string, body?: unknown) {
-  const xsrf = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/)?.[1]
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Accept': 'application/json',
-      'Content-Type': 'application/json',
-      'X-XSRF-TOKEN': xsrf ? decodeURIComponent(xsrf) : '',
-    },
-    body: JSON.stringify(body ?? {}),
-  })
+  const response = await jsonRequest('POST', url, body)
   const data = await response.json()
   if (!response.ok) {
     const detail = data.message ?? data.errors?.[0]?.message

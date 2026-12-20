@@ -1,24 +1,36 @@
+import db from '@adonisjs/lucid/services/db'
 import type { HttpContext } from '@adonisjs/core/http'
-import { acceptInvitation, findInvitation } from '#services/one_time_link_service'
+import { acceptLink, findLink, linkConflicts, type LinkKind } from '#services/one_time_link_service'
 import { registrationOptions, verifyRegistration } from '#services/passkey_service'
 import { openAccountSession } from '#services/account_session'
 
 export default class OneTimeLinksController {
   async options(ctx: HttpContext) {
-    const invitation = await findInvitation(ctx.params.token)
+    const kind = ctx.params.kind as LinkKind
+    const invitation = await findLink(kind, ctx.params.token)
     if (!invitation)
       return ctx.response.status(404).send({ message: ctx.i18n.t('auth.link_invalid') })
-    if (await ctx.auth.check()) {
+    if (linkConflicts(invitation, (await ctx.auth.check()) ? ctx.auth.user : undefined)) {
       return ctx.response.status(403).send({ message: ctx.i18n.t('auth.sign_out_first') })
     }
-    return registrationOptions(ctx.session, invitation.id, invitation.name)
+    const keys = invitation.account_id
+      ? await db.from('passkeys').where('account_id', invitation.account_id).select('credential_id')
+      : []
+    return registrationOptions(
+      ctx.session,
+      invitation.id,
+      invitation.name,
+      invitation.webauthn_user_id,
+      keys.map(({ credential_id }) => ({ id: credential_id }))
+    )
   }
 
   async accept(ctx: HttpContext) {
-    const invitation = await findInvitation(ctx.params.token)
+    const kind = ctx.params.kind as LinkKind
+    const invitation = await findLink(kind, ctx.params.token)
     if (!invitation)
       return ctx.response.status(404).send({ message: ctx.i18n.t('auth.link_invalid') })
-    if (await ctx.auth.check()) {
+    if (linkConflicts(invitation, (await ctx.auth.check()) ? ctx.auth.user : undefined)) {
       return ctx.response.status(403).send({ message: ctx.i18n.t('auth.sign_out_first') })
     }
 
@@ -39,8 +51,10 @@ export default class OneTimeLinksController {
             : /Windows/i.test(agent)
               ? 'windows'
               : 'other'
-    const account = await acceptInvitation(
+    const account = await acceptLink(
+      kind,
       invitation.id,
+      invitation.account_id,
       verification.credential,
       verification.userHandle,
       ctx.i18n.t(`auth.device_${device}`)
@@ -49,6 +63,6 @@ export default class OneTimeLinksController {
       return ctx.response.status(400).send({ message: ctx.i18n.t('auth.registration_failed') })
     }
     if (!account) return ctx.response.status(404).send({ message: ctx.i18n.t('auth.link_invalid') })
-    return { redirect: await openAccountSession(ctx, account) }
+    return { redirect: await openAccountSession(ctx, account, verification.credential.id) }
   }
 }

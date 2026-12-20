@@ -40,6 +40,7 @@ Créées par les premiers lots ; tenir cette liste à jour.
 | `node ace maintenance:run` | Entretien périodique de l'instance |
 | `pnpm dev:setup` | Prépare `.env`, la base et les données de démo |
 | `node ace admin:invite "Prénom"` | Crée une Personne et affiche son Invitation pour un Compte Admin |
+| `node ace admin:recover --person=<id>` | Affiche un lien de récupération pour un Compte Admin |
 | `pnpm dev:login <prénom>` | Affiche un lien de connexion à un Compte de démo |
 
 ## Définition du fini

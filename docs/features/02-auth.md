@@ -38,7 +38,7 @@ Règles communes aux trois sortes :
 - Session connectée de 180 jours, prolongée à chaque usage. Identifiant de session renouvelé à la connexion.
 - « Se déconnecter » ferme la session de l'appareil, retire son abonnement push et vide l'historique Inertia.
 
-Le serveur utilise le store SQLite de la session Adonis pour les Comptes connectés. Avant la connexion, la session dure 30 minutes et reste dans un cookie chiffré. Une page restée ouverte affiche un message si le formulaire a expiré. Chaque onglet vide son historique Inertia quand il arrive sur une page sans session. Les aperçus et les demandes d’options restent hors du quota de soumissions. La déconnexion renouvelle l’identifiant, ferme la session précédente et demande à Inertia d’effacer son historique. Le nettoyage des abonnements push sera appliqué lorsque les abonnements seront disponibles.
+Le serveur utilise le store SQLite de la session Adonis pour les Comptes connectés. Avant la connexion, la session dure 30 minutes et reste dans un cookie chiffré. Une page restée ouverte affiche un message si le formulaire a expiré. Chaque onglet vide son historique Inertia quand il arrive sur une page sans session. Les aperçus et demandes d’options des Invitations et liens de récupération restent hors du quota de soumissions. Les ouvertures et demandes d’options d’un lien d’appareil partagent une limite de 20 requêtes par IP en 10 minutes, en plus de la limite commune de soumission. Le code saisi accepte les minuscules et les espaces. La récupération révoque aussi le lien d’appareil encore en cours. La déconnexion renouvelle l’identifiant, ferme la session précédente et demande à Inertia d’effacer son historique. Le nettoyage des abonnements push sera appliqué lorsque les abonnements seront disponibles.
 
 ### Mes appareils (page Moi)
 - Liste des passkeys : nom, date d'ajout, dernière utilisation. On peut les renommer.
@@ -86,7 +86,7 @@ Le serveur utilise le store SQLite de la session Adonis pour les Comptes connect
 - **AUTH-15** Le jeton n'apparaît ni en base ni dans les journaux.
 - **AUTH-16** (e2e) Après déconnexion, le bouton « précédent » n'affiche aucune page de l'application.
 
-Les pages et actions des liens à usage unique appliquent `Referrer-Policy: no-referrer`. Le serveur refuse le retour vers une adresse extérieure, y compris si ses séparateurs sont encodés.
+La page de saisie du code et les pages et actions des liens à usage unique appliquent `Referrer-Policy: no-referrer`. Le serveur refuse le retour vers une adresse extérieure, y compris si ses séparateurs sont encodés.
 
 ## Vérification manuelle (jalon 1)
 Sur un vrai iPhone et un vrai Android : invitation ouverte depuis WhatsApp, connexion, ajout d'un ordinateur par QR code, récupération.

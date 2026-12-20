@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { createDemoLogin, demoPeople } from '#services/demo_account'
+import { createLink } from '#services/one_time_link_service'
 import {
   demoSession,
   makeInvitation,
@@ -8,6 +9,7 @@ import {
   registration,
   requestOptions,
   sessionCookies,
+  withSessionCookies,
 } from '../helpers/auth.js'
 import { observeTwoWorlds } from './two_worlds.js'
 
@@ -106,4 +108,135 @@ test('A demo link signs in the chosen Account once and logout clears its session
   login.assertBodyContains({ component: 'auth/login', clearHistory: true })
   const previous = await client.get('/').cookies(cookies).redirects(0)
   previous.assertStatus(302)
+})
+
+async function signedInCookies(client: Parameters<typeof demoSession>[0], person = demoPeople[0]) {
+  const signedIn = sessionCookies(await demoSession(client, person))
+  return { ...signedIn, ...sessionCookies(await client.get('/').cookies(signedIn)) }
+}
+
+test('Moi only exposes and changes the active Account’s devices and sessions', async ({
+  assert,
+  client,
+}) => {
+  const admin = await signedInCookies(client)
+  const member = await signedInCookies(client, demoPeople[1])
+  const otherSession = await signedInCookies(client, demoPeople[1])
+  const guest = sessionCookies(await client.get('/login'))
+  const account = await db.from('accounts').where('person_id', demoPeople[1].id).firstOrFail()
+  await db.table('passkeys').insert(
+    ['Premier', 'Deuxième'].map((label, index) => ({
+      id: `device-fixture-${index}`,
+      account_id: account.id,
+      credential_id: `CANARY-credential-${index}`,
+      public_key: Buffer.from([1]),
+      counter: 0,
+      transports: '[]',
+      label,
+    }))
+  )
+  const request = (verb: 'put' | 'delete', path: string, cookies: Record<string, string>) =>
+    withSessionCookies(client[verb](path), cookies)
+      .header('X-CSRF-TOKEN', cookies['XSRF-TOKEN'])
+      .accept('json')
+      .redirects(0)
+  const target = '/me/devices/device-fixture-0'
+  const guestPage = await client.get('/me').redirects(0)
+  guestPage.assertHeader('location', '/login')
+  for (const denied of [
+    await postWithSession(client, '/me/devices', guest),
+    await request('put', target, guest).json({ name: 'Faux' }),
+    await request('delete', target, guest),
+    await request('delete', '/me/sessions', guest),
+  ]) {
+    denied.assertHeader('location', '/login')
+  }
+  const adminPage = await client.get('/me').cookies(admin).accept('html')
+  adminPage.assertStatus(200)
+  assert.notInclude(adminPage.text(), 'Deuxième')
+  const page = await client.get('/me').cookies(member).accept('html')
+  page.assertTextIncludes('Deuxième')
+  assert.notInclude(page.text(), 'CANARY-credential')
+  const renamedByAdmin = await request('put', target, admin).json({ name: 'Faux' })
+  renamedByAdmin.assertStatus(404)
+  const removedByAdmin = await request('delete', target, admin)
+  removedByAdmin.assertStatus(404)
+  const invalid = await request('put', target, member).json({ name: ' ' })
+  invalid.assertStatus(422)
+  invalid.assertTextIncludes('Indique un nom pour cet appareil.')
+  const renamed = await request('put', target, member).json({ name: 'Tablette de démo' })
+  renamed.assertStatus(200)
+  const renamedPage = await client.get('/me').cookies(member).accept('html')
+  renamedPage.assertTextIncludes('Tablette de démo')
+  const link = await postWithSession(client, '/me/devices', member, { person: demoPeople[0].id })
+  link.assertStatus(200)
+  const stored = await db
+    .from('one_time_links')
+    .where({ person_id: account.person_id, kind: 'device' })
+    .first()
+  assert.isDefined(stored)
+  assert.notInclude(JSON.stringify(stored), link.body().code)
+  const disconnected = await request('delete', '/me/sessions', member)
+  disconnected.assertStatus(200)
+  const previous = await client.get('/me').cookies(otherSession).redirects(0)
+  previous.assertHeader('location', '/login')
+  assert.lengthOf(await db.from('passkeys').where('account_id', account.id), 2)
+  const removed = await request('delete', target, member)
+  removed.assertStatus(200)
+  assert.lengthOf(await db.from('passkeys').where('account_id', account.id), 1)
+})
+
+test('Device and recovery links refuse a different Account and conceal invalid links', async ({
+  assert,
+  client,
+}) => {
+  const owner = await signedInCookies(client)
+  const other = await signedInCookies(client, demoPeople[1])
+  const codePage = await client.get('/device').accept('html')
+  codePage.assertStatus(200)
+  codePage.assertHeader('referrer-policy', 'no-referrer')
+  assert.notInclude(codePage.text(), demoPeople[0].name)
+  assert.notInclude(codePage.text(), demoPeople[1].name)
+  const issued = await postWithSession(client, '/me/devices', owner)
+  issued.assertStatus(200)
+  const code = issued.body().code
+  const recovery = await db.transaction((trx) => createLink(trx, 'recovery', demoPeople[0].id))
+  for (const [kind, token] of [
+    ['device', code],
+    ['recovery', recovery],
+  ]) {
+    const endpoint = `/link/${kind}/${token}`
+    const wrongPage = await client.get(`/${kind}/${token}`).cookies(other).accept('html')
+    wrongPage.assertStatus(403)
+    wrongPage.assertTextIncludes(demoPeople[1].name)
+    assert.notInclude(wrongPage.text(), demoPeople[0].name)
+    const wrongOptions = await requestOptions(client, endpoint, other)
+    wrongOptions.assertStatus(403)
+    const wrongAccept = await postWithSession(client, endpoint, other)
+    wrongAccept.assertStatus(403)
+    wrongAccept.assertHeader('referrer-policy', 'no-referrer')
+    const invalid = await client.get(`/${kind}/invalid`).accept('html')
+    invalid.assertStatus(404)
+    invalid.assertTextIncludes('Ce lien n’est plus valable')
+    const page = await client.get(`/${kind}/${token}`).accept('html')
+    page.assertStatus(200)
+    page.assertHeader('referrer-policy', 'no-referrer')
+    page.assertTextIncludes(demoPeople[0].name)
+    const cookies = sessionCookies(page)
+    const options = await requestOptions(client, endpoint, cookies)
+    options.assertStatus(200)
+    const accepted = await postWithSession(
+      client,
+      endpoint,
+      cookies,
+      registration(options.body().challenge)
+    )
+    accepted.assertStatus(200)
+    const reused = await client.get(`/${kind}/${token}`).accept('html')
+    reused.assertStatus(404)
+    assert.equal(
+      reused.text().replace(/nonce="[^"]+"/g, 'nonce=""'),
+      invalid.text().replace(/nonce="[^"]+"/g, 'nonce=""')
+    )
+  }
 })

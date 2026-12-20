@@ -28,11 +28,11 @@ export default class SessionsController {
   }
 
   async store(ctx: HttpContext) {
-    const id = await verifyAuthentication(ctx.session, ctx.request.body())
-    const account = id && (await Account.find(id))
-    if (!account)
+    const verified = await verifyAuthentication(ctx.session, ctx.request.body())
+    const account = verified && (await Account.find(verified.accountId))
+    if (!verified || !account)
       return ctx.response.status(401).send({ message: ctx.i18n.t('auth.sign_in_failed') })
-    return { redirect: await openAccountSession(ctx, account) }
+    return { redirect: await openAccountSession(ctx, account, verified.credential) }
   }
 
   async destroy(ctx: HttpContext) {

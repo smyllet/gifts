@@ -14,6 +14,12 @@ Les plus récentes en haut. Une décision annulée reste, avec un renvoi vers ce
 **Pour revenir en arrière.** Ce qu'il faudrait changer.
 ```
 
+## 2026-12-20 — Présentation des appareils (lot L04)
+**Question.** Comment présenter les appareils et leur ajout sur la page Moi ?
+**Choix.** Les appareils sont classés par date d’ajout croissante. L’adresse courte mène à la saisie du code et le QR code ouvre directement le lien. Les actions secondaires et le QR code utilisent la boîte de dialogue native.
+**Autres possibilités.** Une page supplémentaire pour chaque action ou le tri par dernière utilisation.
+**Pour revenir en arrière.** Changer le tri, la présentation ou la destination du QR code sans modifier les liens stockés.
+
 ## 2026-12-20 — Sessions avant connexion et limites d’essais (lot L03, PR #7)
 **Question.** Comment conserver la protection des formulaires et les défis à usage unique sans créer une session SQLite à chaque visite ?
 **Choix.** Le store de session Adonis place les sessions anonymes dans un cookie chiffré de 30 minutes. À la connexion, le nouvel identifiant est associé au Compte dans SQLite et reste valable 180 jours. Seules les soumissions de connexion et d’acceptation comptent dans leur limite respective. Le défi en attente suit la session dans ce cookie : une demande d’options n’écrit rien dans SQLite et ne peut pas gêner un autre visiteur.

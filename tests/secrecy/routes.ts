@@ -3,6 +3,28 @@ import type router from '@adonisjs/core/services/router'
 type Coverage = { scenario: string } | { exemption: string }
 
 export const routeCoverage: Record<string, Coverage> = {
+  'me.show': { scenario: 'Moi only exposes and changes the active Account’s devices and sessions' },
+  'me.devices.store': {
+    scenario: 'Moi only exposes and changes the active Account’s devices and sessions',
+  },
+  'me.devices.update': {
+    scenario: 'Moi only exposes and changes the active Account’s devices and sessions',
+  },
+  'me.devices.destroy': {
+    scenario: 'Moi only exposes and changes the active Account’s devices and sessions',
+  },
+  'me.sessions.destroy': {
+    scenario: 'Moi only exposes and changes the active Account’s devices and sessions',
+  },
+  'recoveries.show': {
+    scenario: 'Device and recovery links refuse a different Account and conceal invalid links',
+  },
+  'devices.create': {
+    scenario: 'Device and recovery links refuse a different Account and conceal invalid links',
+  },
+  'devices.show': {
+    scenario: 'Device and recovery links refuse a different Account and conceal invalid links',
+  },
   'home': { scenario: 'SEC-9 protects the signed-in home for an Admin and another Account' },
   'sessions.create': {
     scenario: 'Login routes reveal no Person or Account to a guest and require a verified passkey',

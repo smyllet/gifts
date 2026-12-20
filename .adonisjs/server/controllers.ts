@@ -5,9 +5,12 @@
 
 export const controllers = {
   DevLogin: () => import('#controllers/dev_login_controller'),
+  Devices: () => import('#controllers/devices_controller'),
   HealthChecks: () => import('#controllers/health_checks_controller'),
   Home: () => import('#controllers/home_controller'),
   Invitations: () => import('#controllers/invitations_controller'),
+  Me: () => import('#controllers/me_controller'),
+  MeDevices: () => import('#controllers/me_devices_controller'),
   OneTimeLinks: () => import('#controllers/one_time_links_controller'),
   Sessions: () => import('#controllers/sessions_controller'),
 }

@@ -14,11 +14,29 @@ export interface ApiDefinition {
   invitations: {
     show: typeof routes['invitations.show']
   }
+  recoveries: {
+    show: typeof routes['recoveries.show']
+  }
+  devices: {
+    create: typeof routes['devices.create']
+    show: typeof routes['devices.show']
+  }
   oneTimeLinks: {
     options: typeof routes['one_time_links.options']
     accept: typeof routes['one_time_links.accept']
   }
   home: typeof routes['home']
+  me: {
+    show: typeof routes['me.show']
+    devices: {
+      store: typeof routes['me.devices.store']
+      update: typeof routes['me.devices.update']
+      destroy: typeof routes['me.devices.destroy']
+    }
+    sessions: {
+      destroy: typeof routes['me.sessions.destroy']
+    }
+  }
   devLogin: {
     show: typeof routes['dev_login.show']
   }

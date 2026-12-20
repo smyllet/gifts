@@ -18,6 +18,7 @@ export default class DemoSeeder extends BaseSeeder {
   async run() {
     router.commit()
     const token = await db.transaction(async (trx) => {
+      const adminExists = await trx.from('accounts').where('person_id', demoPeople[0].id).first()
       for (const person of demoPeople) {
         await trx.table('people').insert(person).onConflict('id').ignore()
         await trx
@@ -30,6 +31,28 @@ export default class DemoSeeder extends BaseSeeder {
           })
           .onConflict('person_id')
           .ignore()
+      }
+      if (!adminExists) {
+        const demoAccount = await trx
+          .from('accounts')
+          .where('person_id', demoPeople[0].id)
+          .select('id')
+          .firstOrFail()
+        for (const [index, label] of ['Tablette d’Églantelle', 'Ordinateur de démo'].entries()) {
+          await trx
+            .table('passkeys')
+            .insert({
+              id: `019b3f42-8500-7010-8000-00000000001${index}`,
+              account_id: demoAccount.id,
+              credential_id: Buffer.from(`demo-device-${index}`).toString('base64url'),
+              public_key: Buffer.alloc(0),
+              counter: 0,
+              transports: '[]',
+              label,
+            })
+            .onConflict('id')
+            .ignore()
+        }
       }
       const [person] = await trx.rawQuery<{ id: string }[]>(
         'INSERT INTO people (id, name, color) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING RETURNING id',

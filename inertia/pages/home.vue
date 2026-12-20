@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Form } from '@adonisjs/inertia/vue'
 import { Head, usePage } from '@inertiajs/vue3'
-import { House } from 'lucide-vue-next'
+import { House, UserRound } from 'lucide-vue-next'
 import AppLayout from '~/layouts/app_layout.vue'
 
 defineProps<{
@@ -10,6 +10,8 @@ defineProps<{
   greeting: string
   homeLabel: string
   homeUrl: string
+  meLabel: string
+  meUrl: string
   navigationLabel: string
   skipLabel: string
   logoutLabel: string
@@ -23,7 +25,10 @@ defineProps<{
     :title="greeting"
     :navigation-label="navigationLabel"
     :skip-label="skipLabel"
-    :items="[{ href: homeUrl, label: homeLabel, icon: House, current: true }]"
+    :items="[
+      { href: homeUrl, label: homeLabel, icon: House, current: true },
+      { href: meUrl, label: meLabel, icon: UserRound },
+    ]"
   >
     <template #back>
       <span class="brand-mark" aria-hidden="true">{{ brandInitial }}</span>

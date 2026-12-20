@@ -43,25 +43,28 @@ async function consumeChallenge(session: Session, purpose: string) {
 
 export async function registrationOptions(
   session: Session,
-  invitationId: string,
-  personName: string
+  linkId: string,
+  personName: string,
+  userHandle?: string | null,
+  excludeCredentials: { id: string }[] = []
 ) {
-  const userID = randomBytes(32)
+  const userID = userHandle ? Buffer.from(userHandle, 'base64url') : randomBytes(32)
   const options = await generateRegistrationOptions({
     rpID,
     rpName: env.get('APP_NAME', 'Gifts'),
     userID,
     userName: personName,
+    excludeCredentials,
     attestationType: 'none',
     authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
     timeout: lifetime,
   })
-  saveChallenge(session, invitationId, options.challenge, userID.toString('base64url'))
+  saveChallenge(session, linkId, options.challenge, userID.toString('base64url'))
   return options
 }
 
-export async function verifyRegistration(session: Session, invitationId: string, input: unknown) {
-  const challenge = await consumeChallenge(session, invitationId)
+export async function verifyRegistration(session: Session, linkId: string, input: unknown) {
+  const challenge = await consumeChallenge(session, linkId)
   if (!challenge?.userHandle) return null
   const response = input as RegistrationResponseJSON
   try {
@@ -139,5 +142,5 @@ export async function verifyAuthentication(session: Session, input: unknown) {
       last_used_at: now,
       updated_at: now,
     })
-  return updated ? passkey.account_id : null
+  return updated ? { accountId: passkey.account_id, credential: response.id } : null
 }

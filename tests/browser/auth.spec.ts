@@ -65,6 +65,87 @@ test('AUTH-2 signs in again with a passkey after logout without asking for an id
   assert.equal(new URL(page.url()).pathname, '/')
 })
 
+test('AUTH-9 adds a passkey on a second browser and keeps the first working', async ({
+  assert,
+  browserContext,
+}) => {
+  const name = 'Clairétoile'
+  const original = await enroll(assert, browserContext, name)
+  original.setDefaultTimeout(5000)
+  const profile = await original.goto(`${production.httpsUrl}/me`)
+  assert.equal(profile?.status(), 200)
+  await original.getByRole('button', { name: 'Ajouter un appareil' }).click()
+  const short = original.getByRole('link', { name: /\/device$/ })
+  const address = await short.getAttribute('href')
+  assert.isTrue(await original.getByRole('img', { name: 'QR code du lien d’appareil' }).isVisible())
+  const code = await original.locator('code').textContent()
+  await original.keyboard.press('Escape')
+  assert.match(code!, /^[A-HJ-KM-NP-Z2-9]{10}$/)
+  const secondBrowser = await browserContext.browser()!.newContext({ ignoreHTTPSErrors: true })
+  try {
+    const second = await preparePasskey(secondBrowser)
+    second.setDefaultTimeout(5000)
+    await second.goto(address!)
+    await second.getByRole('textbox').fill(code!.toLowerCase().replace(/(.{5})/, '$1 '))
+    await second.getByRole('button', { name: 'Continuer' }).click()
+    await second.waitForURL(`**/device/${code}`)
+    const scanned = await second.reload()
+    assert.equal(scanned?.headers()['referrer-policy'], 'no-referrer')
+    assert.notInclude(production.logs(), code!)
+    await second.getByRole('button', { name: 'Ajouter cet appareil' }).click()
+    await second.getByRole('heading', { name: `Bonjour ${name}` }).waitFor()
+    for (const page of [second, original]) {
+      await page.getByRole('button', { name: 'Se déconnecter' }).click()
+      await page.getByRole('button', { name: 'Se connecter' }).click()
+      await page.getByRole('heading', { name: `Bonjour ${name}` }).waitFor()
+    }
+  } finally {
+    await secondBrowser.close()
+  }
+})
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 360, height: 640 },
+  { width: 1280, height: 800 },
+]) {
+  test(`Moi fits a long name at 200% zoom at ${viewport.width}px`, async ({
+    assert,
+    browserContext,
+  }) => {
+    const name = 'Rosévalde-Célestine-Mirafleur-de-la-Rivière-des-Nuages'
+    const page = await enroll(assert, browserContext, name)
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    page.on('console', (entry) => {
+      if (entry.type() === 'error') errors.push(entry.text())
+    })
+    await page.setViewportSize(viewport)
+    const profile = await page.goto(`${production.httpsUrl}/me`)
+    assert.include(await profile!.text(), name)
+    assert.equal(await page.title(), 'Moi - Gifts')
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%'
+    })
+    const trigger = page.getByRole('button', { name: 'Ajouter un appareil' })
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    assert.isTrue(await trigger.evaluate((element) => element.matches(':focus-visible')))
+    assert.isAtLeast((await trigger.boundingBox())!.height, 48)
+    await page.keyboard.press('Enter')
+    const qr = page.getByRole('img', { name: 'QR code du lien d’appareil' })
+    await qr.waitFor()
+    assert.isTrue(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+      .analyze()
+    assert.deepEqual(violations, [])
+    await page.keyboard.press('Escape')
+    assert.isTrue(await trigger.evaluate((element) => element === document.activeElement))
+    assert.deepEqual(errors, [])
+  })
+}
+
 test('AUTH-16 keeps the signed-in page out of Back navigation after logout', async ({
   assert,
   browserContext,

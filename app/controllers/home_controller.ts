@@ -15,6 +15,8 @@ export default class HomeController {
       greeting: i18n.t('auth.greeting', { name: person.name }),
       logoutLabel: i18n.t('auth.sign_out'),
       homeLabel: i18n.t('auth.home'),
+      meUrl: router.urlBuilder.urlFor('me.show'),
+      meLabel: i18n.t('auth.me'),
       homeUrl: router.urlBuilder.urlFor('home'),
       navigationLabel: i18n.t('auth.navigation'),
       skipLabel: i18n.t('auth.skip'),
