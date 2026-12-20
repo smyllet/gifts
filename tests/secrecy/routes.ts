@@ -3,6 +3,21 @@ import type router from '@adonisjs/core/services/router'
 type Coverage = { scenario: string } | { exemption: string }
 
 export const routeCoverage: Record<string, Coverage> = {
+  'admin/managers.store': {
+    scenario: 'Manager writes and subsequent protected pages expose only relationship data',
+  },
+  'admin/managers.destroy': {
+    scenario: 'Manager writes and subsequent protected pages expose only relationship data',
+  },
+  'me.managers.store': {
+    scenario: 'Manager writes and subsequent protected pages expose only relationship data',
+  },
+  'me.managers.destroy': {
+    scenario: 'Manager writes and subsequent protected pages expose only relationship data',
+  },
+  'me.managed.destroy': {
+    scenario: 'Manager writes and subsequent protected pages expose only relationship data',
+  },
   'admin/people.index': {
     scenario: 'SEC-9 protects the signed-in home for an Admin and another Account',
   },

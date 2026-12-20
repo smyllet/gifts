@@ -4,6 +4,7 @@ import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
 import { renameValidator } from '#validators/administration'
 import { accountSessionIsActive } from '#services/account_session'
+import { managedBy, managerChoices, managersFor } from '#services/managers'
 import { instanceBrand } from '#services/instance_brand'
 import { revokeOtherSessions } from '#services/revoke_sessions'
 
@@ -30,6 +31,7 @@ export default class MeController {
     const labels = [
       'name',
       'rename_person',
+      'select_person',
       'save',
       'devices',
       'empty',
@@ -54,8 +56,39 @@ export default class MeController {
       'code',
       'expires',
     ] as const
+    const managers = await managersFor(account.personId)
+    const managedPeople = await managedBy(account.personId)
+    const choices = await managerChoices(account.personId, true)
     return inertia.render('me/show', {
       ...instanceBrand(),
+      managers: managers.map((manager) => ({
+        ...manager,
+        deleteUrl: url.urlFor('me.managers.destroy', { managerId: manager.id }),
+        action: i18n.t('managers.remove', { name: manager.name }),
+      })),
+      managedPeople: managedPeople.map((managed) => ({
+        ...managed,
+        deleteUrl: url.urlFor('me.managed.destroy', { personId: managed.id }),
+        action: i18n.t('managers.resign', { name: managed.name }),
+      })),
+      managerChoices: choices.map((choice) => ({
+        ...choice,
+        help: i18n.t('managers.confirm', { name: choice.name }),
+      })),
+      managerStoreUrl: url.urlFor('me.managers.store'),
+      managerLabels: Object.fromEntries(
+        [
+          'my_managers',
+          'managed_people',
+          'empty',
+          'empty_managed',
+          'no_choices',
+          'add',
+          'remove_help',
+          'resign_help',
+          'capabilities',
+        ].map((key) => [key, i18n.t(`managers.${key}`)])
+      ),
       title: i18n.t('auth.me'),
       name: person.name as string,
       homeLabel: i18n.t('auth.home'),
@@ -69,10 +102,12 @@ export default class MeController {
       updateUrl: url.urlFor('me.update'),
       addUrl: url.urlFor('me.devices.store'),
       sessionsUrl: url.urlFor('me.sessions.destroy'),
-      labels: Object.fromEntries(labels.map((label) => [label, i18n.t(`me.${label}`)])) as Record<
-        (typeof labels)[number],
-        string
-      >,
+      labels: Object.fromEntries(
+        labels.map((label) => [
+          label,
+          i18n.t(label === 'select_person' ? 'admin.select_person' : `me.${label}`),
+        ])
+      ) as Record<(typeof labels)[number], string>,
       devices: keys.map((key) => ({
         id: key.id,
         name: key.label,

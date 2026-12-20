@@ -9,6 +9,7 @@ import {
   deletePersonValidator,
   renameValidator,
 } from '#validators/administration'
+import { managerChoices, managersFor } from '#services/managers'
 import { adminPage, adminUrl } from '#services/admin_page'
 
 function personNameKey(name: string) {
@@ -21,10 +22,13 @@ function personNameKey(name: string) {
 export default class PeopleController {
   async index(ctx: HttpContext) {
     const people = await db
-      .query<{ id: string; name: string; account_id: string | null }>()
+      .query<{ id: string; name: string; account_id: string | null; has_manager: number }>()
       .from('people')
       .leftJoin('accounts', 'accounts.person_id', 'people.id')
       .select('people.id', 'people.name', 'accounts.id as account_id')
+      .select(
+        db.raw('exists (select 1 from managers where managed_person_id = people.id) as has_manager')
+      )
       .orderBy(['people.name', 'people.id'])
     const groups = await db
       .query<{ id: string; name: string }>()
@@ -34,9 +38,9 @@ export default class PeopleController {
     return ctx.inertia.render('admin/people/index', {
       ...adminPage(ctx, ctx.i18n.t('admin.people')),
       createUrl: adminUrl.urlFor('admin/people.store'),
-      people: people.map(({ id, name, account_id }) => ({
+      people: people.map(({ id, name, account_id, has_manager }) => ({
         name,
-        unmanaged: !account_id,
+        unmanaged: !account_id && !has_manager,
         href: adminUrl.urlFor('admin/people.show', { id }),
       })),
       groups,
@@ -68,7 +72,26 @@ export default class PeopleController {
       .select('expires_at')
       .first()
     const self = id === ctx.auth.user!.personId
+    const managers = await managersFor(id)
     return ctx.inertia.render('admin/people/show', {
+      unmanaged: !person.account_id && managers.length === 0,
+      managerWarning:
+        !person.account_id && managers.length === 1
+          ? ctx.i18n.t('managers.warning', { name: person.name })
+          : null,
+      managers: managers.map((manager) => ({
+        ...manager,
+        deleteUrl: adminUrl.urlFor('admin/managers.destroy', { id, managerId: manager.id }),
+        action: ctx.i18n.t('managers.remove', { name: manager.name }),
+      })),
+      managerChoices: await managerChoices(id),
+      managerStoreUrl: adminUrl.urlFor('admin/managers.store', { id }),
+      managerLabels: Object.fromEntries(
+        ['title', 'empty', 'no_choices', 'add', 'remove_help'].map((key) => [
+          key,
+          ctx.i18n.t(`managers.${key}`),
+        ])
+      ),
       ...adminPage(ctx, person.name),
       groups: groups.map((group) => ({
         name: group.name,

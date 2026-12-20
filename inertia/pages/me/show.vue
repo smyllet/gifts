@@ -4,6 +4,9 @@ import { Head, router, usePage } from '@inertiajs/vue3'
 import { House, UserRound } from 'lucide-vue-next'
 import { nextTick, ref } from 'vue'
 import { jsonRequest } from '~/composables/json_request'
+import AdminAction from '~/components/admin_action.vue'
+import ManagerList from '~/components/manager_list.vue'
+import type { ManagerChoice, ManagerEntry } from '~/types'
 import AppLayout from '~/layouts/app_layout.vue'
 
 type Device = {
@@ -33,6 +36,11 @@ const props = defineProps<{
   addUrl: string
   sessionsUrl: string
   devices: Device[]
+  managers: ManagerEntry[]
+  managedPeople: ManagerEntry[]
+  managerChoices: ManagerChoice[]
+  managerStoreUrl: string
+  managerLabels: Record<string, string>
   labels: Record<string, string>
 }>()
 
@@ -49,6 +57,8 @@ const deviceName = ref('')
 const busy = ref(false)
 const error = ref('')
 const status = ref('')
+const managerStatus = ref('')
+const managedPeopleStatus = ref('')
 const link = ref<DeviceLink>()
 let opening: { opener: HTMLButtonElement } | undefined
 
@@ -213,6 +223,44 @@ async function submit() {
           </li>
         </ul>
       </section>
+      <section class="device-fields" aria-labelledby="my-managers">
+        <h2 id="my-managers" tabindex="-1">{{ managerLabels.my_managers }}</h2>
+        <p class="device-status" aria-live="polite" aria-atomic="true">{{ managerStatus }}</p>
+        <p>{{ managerLabels.capabilities }}</p>
+        <ManagerList
+          :people="managers"
+          :labels="labels"
+          :empty="managerLabels.empty!"
+          :help="managerLabels.remove_help!"
+          focus-target="my-managers"
+          :announce="(message) => (managerStatus = message)"
+        />
+        <AdminAction
+          v-if="managerChoices.length"
+          :title="managerLabels.add!"
+          :labels="labels"
+          method="POST"
+          :url="managerStoreUrl"
+          field="select"
+          :choices="managerChoices"
+          focus-target="my-managers"
+          :announce="(message) => (managerStatus = message)"
+        />
+        <p v-else>{{ managerLabels.no_choices }}</p>
+      </section>
+      <section class="device-fields" aria-labelledby="managed-people">
+        <h2 id="managed-people" tabindex="-1">{{ managerLabels.managed_people }}</h2>
+        <p class="device-status" aria-live="polite" aria-atomic="true">{{ managedPeopleStatus }}</p>
+        <ManagerList
+          :people="managedPeople"
+          :labels="labels"
+          :empty="managerLabels.empty_managed!"
+          :help="managerLabels.resign_help!"
+          focus-target="managed-people"
+          :announce="(message) => (managedPeopleStatus = message)"
+        />
+      </section>
+
       <button class="device-secondary" type="button" @click="open($event, 'disconnect')">
         {{ labels.disconnect }}
       </button>

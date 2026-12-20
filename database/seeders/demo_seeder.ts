@@ -64,12 +64,18 @@ export default class DemoSeeder extends BaseSeeder {
         color: 'blue',
       }
       await trx.table('people').insert(unclaimed).onConflict('id').ignore()
+      const managerDemoGroup = {
+        id: '019b3f42-8500-7010-8000-000000000022',
+        name: 'Clairière des Aulnes',
+        name_key: 'clairière des aulnes',
+      }
       const groups = [
         {
           id: '019b3f42-8500-7010-8000-000000000020',
           name: 'Rives de Brume',
           name_key: 'rives de brume',
         },
+        managerDemoGroup,
         {
           id: '019b3f42-8500-7010-8000-000000000021',
           name: 'Sentier des Saules',
@@ -88,8 +94,24 @@ export default class DemoSeeder extends BaseSeeder {
         await trx
           .table('group_people')
           .multiInsert(
-            [demoPeople[0], unclaimed].map(({ id }) => ({ group_id: group.id, person_id: id }))
+            [...demoPeople, unclaimed].map(({ id }) => ({ group_id: group.id, person_id: id }))
           )
+        if (group === managerDemoGroup) {
+          for (const [manager, managed] of [
+            [demoPeople[1], demoPeople[0]],
+            [demoPeople[0], unclaimed],
+          ]) {
+            await trx
+              .table('managers')
+              .insert({
+                id: randomUUIDv7(),
+                manager_person_id: manager.id,
+                managed_person_id: managed.id,
+              })
+              .onConflict(['manager_person_id', 'managed_person_id'])
+              .ignore()
+          }
+        }
       }
       return person ? createInvitation(trx, person.id, false) : null
     })

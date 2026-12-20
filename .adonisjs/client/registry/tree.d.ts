@@ -29,6 +29,13 @@ export interface ApiDefinition {
   me: {
     show: typeof routes['me.show']
     update: typeof routes['me.update']
+    managers: {
+      store: typeof routes['me.managers.store']
+      destroy: typeof routes['me.managers.destroy']
+    }
+    managed: {
+      destroy: typeof routes['me.managed.destroy']
+    }
     devices: {
       store: typeof routes['me.devices.store']
       update: typeof routes['me.devices.update']
@@ -47,6 +54,10 @@ export interface ApiDefinition {
     show: typeof routes['admin/people.show']
     update: typeof routes['admin/people.update']
     destroy: typeof routes['admin/people.destroy']
+  }
+  adminManagers: {
+    store: typeof routes['admin/managers.store']
+    destroy: typeof routes['admin/managers.destroy']
   }
   adminLinks: {
     store: typeof routes['admin/links.store']

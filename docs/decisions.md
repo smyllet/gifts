@@ -111,3 +111,7 @@ Les plus récentes en haut. Une décision annulée reste, avec un renvoi vers ce
 - Depuis Moi, deux entrées, Personnes et Groupes, restent accessibles sur chacune des quatre pages d’administration. Les formulaires courts et les confirmations utilisent le même panneau natif que Moi.
 - La recherche de noms proches ignore les accents, la casse et les espaces. Elle montre les correspondances liées à leurs fiches et les noms de leurs Groupes au moment de la création.
 - La fiche affiche l’échéance dans le fuseau de l’instance. L’adresse émise reste dans le panneau jusqu’à sa fermeture. La fiche est relue après l’émission pour afficher l’état en attente.
+
+## L06 — Choix d’un Manager
+
+Les panneaux d’administration et de Moi réutilisent le sélecteur natif des Groupes. Dans Moi, le texte de confirmation apparaît dès qu’une Personne est sélectionnée. L’ajout, le retrait et le renoncement restent dans la page courante. Sur la fiche d’administration, l’avertissement reprend le texte commun de la spec et apparaît sous le titre « Managers ».

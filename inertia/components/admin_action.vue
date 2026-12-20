@@ -11,7 +11,9 @@ const props = defineProps<{
   url: string
   field?: 'name' | 'exact' | 'select'
   initial?: string
-  choices?: Array<{ id: string; name: string }>
+  choices?: Array<{ id: string; name: string; help?: string }>
+  focusTarget?: string
+  announce?: (message: string) => void
   groups?: Array<{ id: string; name: string }>
   help?: string
   submitLabel?: string
@@ -40,6 +42,11 @@ const canShare = ref(false)
 let opening = 0
 
 watch([value, selected], () => (matches.value = []))
+
+function setStatus(message: string) {
+  if (props.announce) props.announce(message)
+  else status.value = message
+}
 
 function clear() {
   opening++
@@ -82,7 +89,7 @@ async function open() {
   value.value = props.initial ?? ''
   selected.value = []
   matches.value = []
-  status.value = ''
+  setStatus('')
   await nextTick()
   if (current !== opening) return
   dialog.value?.showModal()
@@ -132,12 +139,13 @@ async function submit() {
       })
     } else {
       close()
-      status.value = result.message ?? props.labels.done
+      setStatus(result.message ?? props.labels.done)
+      const focusTarget = props.focusTarget
       router.reload({
         onFinish: async () => {
           await nextTick()
           if (document.activeElement === document.body)
-            document.querySelector<HTMLElement>('#main-content')?.focus()
+            document.getElementById(focusTarget ?? 'main-content')?.focus()
         },
       })
     }
@@ -186,7 +194,7 @@ async function share() {
   >
     {{ buttonLabel ?? title }}
   </button>
-  <p class="device-status" role="status">{{ status }}</p>
+  <p v-if="!props.announce" class="device-status" role="status">{{ status }}</p>
 
   <dialog
     ref="dialog"
@@ -226,6 +234,9 @@ async function share() {
               {{ person.name }}
             </option>
           </select>
+          <p v-if="choices?.some((person) => person.help)" aria-live="polite">
+            {{ choices.find((person) => person.id === value)?.help }}
+          </p>
         </template>
         <fieldset v-if="groups?.length" :disabled="busy">
           <legend>{{ labels.groups }}</legend>
