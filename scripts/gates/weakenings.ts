@@ -509,7 +509,7 @@ export function detectWeakenings(
     const analyze = (path: string, source: string | undefined) =>
       path.startsWith('tests/') && isCodeFile(path) && source !== undefined
         ? analyzeTestSource(source, path, testSuiteOf(path))
-        : { tests: [], errors: [] }
+        : { tests: [], hooks: [], errors: [] }
     return {
       file,
       base: analyze(file.previousFilename ?? file.filename, file.baseContent),
@@ -523,11 +523,17 @@ export function detectWeakenings(
       findings.push({ file: file.filename, message })
     }
     if (file.status === 'removed') continue
+    if ((base.tests.length || base.hooks.length) && !isDeepStrictEqual(base.hooks, head.hooks)) {
+      changedTests.push(`${file.filename} — hooks modifiés`)
+    }
     for (const test of base.tests) {
       const match = (candidate: (typeof headTests)[number]) =>
         candidate.suite === test.suite && candidate.title === test.title
       let index = headTests.findIndex(
-        (candidate) => match(candidate) && candidate.body === test.body
+        (candidate) =>
+          match(candidate) &&
+          candidate.body === test.body &&
+          isDeepStrictEqual(test.loops, candidate.loops)
       )
       if (index < 0) index = headTests.findIndex(match)
       if (index < 0) {
@@ -537,7 +543,9 @@ export function detectWeakenings(
         })
       } else {
         const [current] = headTests.splice(index, 1)
-        if (test.body !== current.body) changedTests.push(`${current.file} — "${current.title}"`)
+        if (test.body !== current.body || !isDeepStrictEqual(test.loops, current.loops)) {
+          changedTests.push(`${current.file} — "${current.title}"`)
+        }
       }
     }
   }

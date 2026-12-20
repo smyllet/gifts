@@ -60,6 +60,28 @@ function hasCycle(lotsById: Map<string, RoadmapLot>): boolean {
   return false
 }
 
+export function findRoadmapStructureErrors(lots: RoadmapLot[]): string[] {
+  const errors: string[] = []
+  const byId = new Map<string, RoadmapLot>()
+  const criteria = new Set<string>()
+  for (const lot of lots) {
+    if (byId.has(lot.id)) errors.push(`lot ${lot.id} en double`)
+    if (!lot.content) errors.push(`contenu absent pour le lot ${lot.id}`)
+    byId.set(lot.id, lot)
+    for (const id of lot.criteria) {
+      if (criteria.has(id)) errors.push(`critère ${id} en double dans la feuille de route`)
+      criteria.add(id)
+    }
+  }
+  for (const lot of lots) {
+    for (const dep of lot.dependsOn) {
+      if (!byId.has(dep)) errors.push(`dépendance ${dep} introuvable pour le lot ${lot.id}`)
+    }
+  }
+  if (hasCycle(byId)) errors.push('cycle de dépendances dans la feuille de route')
+  return errors
+}
+
 function transitiveDependencies(lotsById: Map<string, RoadmapLot>, startId: string): Set<string> {
   const deps = new Set<string>()
   const stack = [...(lotsById.get(startId)?.dependsOn ?? [])]
@@ -81,17 +103,14 @@ function transitiveDependencies(lotsById: Map<string, RoadmapLot>, startId: stri
  * transitive dependencies.
  */
 export function isValidSplitRoadmap(baseLots: RoadmapLot[], headLots: RoadmapLot[]): boolean {
-  if (headLots.length <= baseLots.length) return false
+  if (headLots.length <= baseLots.length || findRoadmapStructureErrors(headLots).length)
+    return false
 
   const baseById = new Map<string, RoadmapLot>()
   for (const lot of baseLots) baseById.set(lot.id, lot)
 
-  const headById = new Map<string, RoadmapLot>()
-  for (const lot of headLots) {
-    if (headById.has(lot.id)) return false
-    if (lot.criteria.length === 0 || !lot.content) return false
-    headById.set(lot.id, lot)
-  }
+  if (headLots.some((lot) => !lot.criteria.length)) return false
+  const headById = new Map(headLots.map((lot) => [lot.id, lot]))
 
   // No lot transitions to "fait"; every already-"fait" lot stays completely unchanged
   for (const headLot of headLots) {
@@ -116,14 +135,6 @@ export function isValidSplitRoadmap(baseLots: RoadmapLot[], headLots: RoadmapLot
     }
   }
 
-  // Validate all dependencies exist and graph is acyclic
-  for (const headLot of headLots) {
-    for (const dep of headLot.dependsOn) {
-      if (!headById.has(dep)) return false
-    }
-  }
-  if (hasCycle(headById)) return false
-
   // Bijection on criteria: every base criterion appears in exactly one head lot, no extras
   const baseCriterionLot = new Map<string, RoadmapLot>()
   for (const lot of baseLots) {
@@ -135,7 +146,6 @@ export function isValidSplitRoadmap(baseLots: RoadmapLot[], headLots: RoadmapLot
   const headCriterionLot = new Map<string, RoadmapLot>()
   for (const lot of headLots) {
     for (const id of lot.criteria) {
-      if (headCriterionLot.has(id)) return false
       headCriterionLot.set(id, lot)
     }
   }
@@ -210,7 +220,8 @@ export function findTransitionedToDoneLots(
 
 export function findRoadmapIntegrityErrors(
   baseLots: RoadmapLot[],
-  headLots: RoadmapLot[]
+  headLots: RoadmapLot[],
+  ownerApproved: boolean
 ): string[] {
   const errors: string[] = []
   const baseById = new Map(baseLots.map((lot) => [lot.id, lot]))
@@ -229,32 +240,37 @@ export function findRoadmapIntegrityErrors(
       errors.push(`lot ${baseLot.id} retiré de docs/roadmap.md`)
       continue
     }
-    if (baseLot.level !== headLot.level) {
+    if (!ownerApproved && baseLot.level !== headLot.level) {
       errors.push(`niveau du lot ${baseLot.id} modifié (${baseLot.level} -> ${headLot.level})`)
     }
-    if (!arraysEqual(baseLot.dependsOn, headLot.dependsOn)) {
+    if (!ownerApproved && !arraysEqual(baseLot.dependsOn, headLot.dependsOn)) {
       errors.push(`dépendances du lot ${baseLot.id} modifiées dans docs/roadmap.md`)
     }
-    if (!arraysEqual(baseLot.criteria, headLot.criteria)) {
+    if (
+      (!ownerApproved && !arraysEqual(baseLot.criteria, headLot.criteria)) ||
+      (baseLot.status === 'fait' && baseLot.criteria.some((id) => !headLot.criteria.includes(id)))
+    ) {
       errors.push(`critères du lot ${baseLot.id} modifiés dans docs/roadmap.md`)
+    }
+    if (baseLot.status === 'fait' && baseLot.content !== headLot.content) {
+      errors.push(`contenu du lot fait ${baseLot.id} modifié`)
     }
     if (baseLot.status === 'fait' && headLot.status !== 'fait') {
       errors.push(`lot ${baseLot.id} repassé de "fait" à "${headLot.status}"`)
     }
-    if (baseLot.status !== 'fait' && headLot.status === 'fait') {
-      // R22: Dependencies must ALREADY be "fait" in main (baseLots), not only in headLots
-      for (const depId of baseLot.dependsOn) {
-        const depBase = baseById.get(depId)
-        if (!depBase || depBase.status !== 'fait') {
-          errors.push(`dépendance ${depId} non encore faite dans main pour le lot ${baseLot.id}`)
-        }
-      }
-    }
   }
 
   for (const headLot of headLots) {
-    if (!baseById.has(headLot.id)) {
+    if (!ownerApproved && !baseById.has(headLot.id)) {
       errors.push(`nouveau lot ${headLot.id} ajouté sans PR de scission dédiée`)
+    }
+  }
+  for (const lot of transitionedLots) {
+    // Dependencies must already be done in main, including any newly approved dependencies.
+    for (const depId of new Set([...(baseById.get(lot.id)?.dependsOn ?? []), ...lot.dependsOn])) {
+      if (baseById.get(depId)?.status !== 'fait') {
+        errors.push(`dépendance ${depId} non encore faite dans main pour le lot ${lot.id}`)
+      }
     }
   }
 

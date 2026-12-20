@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from '@japa/runner'
+import { checkCriteria } from '../../../scripts/check_criteria.ts'
 import {
   EXPECTED_CI_JOBS,
   evaluateGates,
@@ -2161,5 +2162,225 @@ test.group('Round three gate regressions', () => {
       run(cases[2].replace('INS-6, INS-7, SEC-1 | à faire', 'INS-6, INS-7, SEC-1 | fait')).gates[1]
         .ok
     )
+  })
+})
+
+test.group('scripts/gates — pre-L02 regressions', () => {
+  test('A42: requires a visible, substantive owner agreement and shows it', ({ assert }) => {
+    const base = BASE_ROADMAP_L01_DONE + '\n## Questions en attente\n- Question still open\n'
+    const run = (body: string) =>
+      evaluateGates(
+        validL01Pr({
+          baseRoadmapMarkdown: base,
+          headRoadmapMarkdown: BASE_ROADMAP_L01_DONE,
+          files: [{ filename: 'docs/roadmap.md', status: 'modified' }],
+          body,
+        })
+      ).gates[1]
+    const agreement = 'Accord du propriétaire : Le retour confirme la reprise.'
+    const invalid = [
+      ...[
+        '',
+        'aucun.',
+        'Sans objet',
+        'non-requis',
+        '— --',
+        '<raison à compléter>',
+        'N/A',
+        'TODO',
+      ].map((reason) => 'Accord du propriétaire : ' + reason),
+      '<!--\n' + agreement + '\n-->',
+      '\x60\x60\x60text\n' + agreement + '\n\x60\x60\x60',
+      '<pre><code>\n' + agreement + '\n</code></pre>',
+      '    ' + agreement,
+      '> ' + agreement,
+    ]
+    assert.deepEqual(
+      invalid.filter((body) => run(body).ok),
+      []
+    )
+    assert.include(run('<!-- note -->\n' + agreement).message, agreement)
+    assert.isTrue(run(agreement).ok)
+  })
+
+  test('A43: accepts approved milestone feedback and preserves roadmap integrity', ({ assert }) => {
+    const base = BASE_ROADMAP_L01_DONE
+    const head =
+      base.replace(
+        ' | Admin | ordinaire | L04 | ADM-1 |',
+        ' | Groupes | sensible | L03 | ADM-2 |'
+      ) + '| L19 | Administration | surveillé | L05 | ADM-1 | à faire |\n'
+    const evaluate = (
+      headRoadmapMarkdown: string,
+      body = 'Accord du propriétaire : Retours du premier jalon validés.'
+    ) =>
+      evaluateGates(
+        validL01Pr({
+          baseRoadmapMarkdown: base,
+          headRoadmapMarkdown,
+          body,
+          files: [
+            { filename: 'docs/roadmap.md', status: 'modified' },
+            {
+              filename: 'docs/features/example.md',
+              status: 'modified',
+              baseContent: '- **ADM-1** Existing example.',
+              headContent: '- **ADM-1** Existing example.\n- **ADM-2** New example.',
+            },
+          ],
+        })
+      )
+    assert.isTrue(evaluate(head).ok)
+    assert.isFalse(evaluate(head, '').gates[1].ok)
+    const accepted = 'Rewrite completed criterion in `docs/features/example.md`'
+    const rewritten = evaluateGates(
+      validL01Pr({
+        baseRoadmapMarkdown: base,
+        headRoadmapMarkdown: base,
+        body: 'Accord du propriétaire : Retours validés.\nAssouplissement : ' + accepted,
+        files: [
+          {
+            filename: 'docs/features/example.md',
+            status: 'modified',
+            baseContent: '- **INS-5** Existing requirement.',
+            headContent: '- **INS-5** Changed requirement.',
+          },
+        ],
+        comments: [makeReviewComment({ accepted }), makeReviewComment({ id: 2, kind: 'attaque' })],
+      })
+    )
+    assert.isFalse(rewritten.gates[1].ok)
+    for (const invalid of [
+      head + '| L19 | Repeated | surveillé | L05 | ADM-3 | à faire |\n',
+      head.replace('L05 | ADM-1', 'L99 | ADM-1'),
+      head.replace('L05 | ADM-1', 'L19 | ADM-1'),
+      head.replace('L05 | ADM-1', 'L05 | ADM-1, ADM-2'),
+      head.replace('L05 | ADM-1', 'L05 | ADM-1, INS-5').replace('INS-5, INS-8', 'INS-8'),
+      head.replace('DEP-4 | fait', 'DEP-4 | à faire'),
+      head.replace('L01 | Projet', 'L01 | Another project'),
+    ]) {
+      assert.isFalse(evaluate(invalid).gates[1].ok, invalid)
+    }
+  })
+
+  test('A43: criteria checks require milestone feedback to appear in both roadmap and spec', ({
+    assert,
+    cleanup,
+  }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'gifts-feedback-'))
+    cleanup(() => rmSync(dir, { recursive: true, force: true }))
+    mkdirSync(join(dir, 'docs/features'), { recursive: true })
+    mkdirSync(join(dir, 'tests'))
+    writeFileSync(join(dir, 'docs/secrecy.md'), '')
+    writeFileSync(join(dir, 'docs/deployment.md'), '')
+    const roadmap = join(dir, 'docs/roadmap.md')
+    const spec = join(dir, 'docs/features/feedback.md')
+    const lot = '| L19 | Feedback | ordinaire | — | ADM-2 | à faire |'
+    writeFileSync(roadmap, '')
+    writeFileSync(spec, '- **ADM-2** A new requirement.')
+    assert.include(checkCriteria(dir).errors.join('\n'), 'is not assigned to any lot')
+    writeFileSync(roadmap, lot)
+    assert.isTrue(checkCriteria(dir).ok)
+    writeFileSync(spec, '')
+    assert.include(checkCriteria(dir).errors.join('\n'), 'is not defined in docs/')
+  })
+
+  test('A44: explains the order required for dismissal comments, including edits', ({ assert }) => {
+    const review = makeReviewComment({ bloquants: 1 })
+    const dismissal = {
+      ...review,
+      id: 3,
+      createdAt: '2026-12-19T13:00:00Z',
+      body: `Écartement : R1 | SHA : ${HEAD_SHA} | Raison : couverture existante`,
+    }
+    const agreement = {
+      ...dismissal,
+      id: 4,
+      body: `Accord écartement : R1 | SHA : ${HEAD_SHA} | Relecteur : Anthropic`,
+    }
+    const run = (...comments: PullRequestComment[]) =>
+      evaluateGates(
+        validL01Pr({
+          comments: [review, makeReviewComment({ id: 2, kind: 'attaque' }), ...comments],
+        })
+      ).gates[3]
+    assert.include(
+      run({ ...dismissal, body: dismissal.body + '\n' + agreement.body }).message,
+      'commentaires distincts'
+    )
+    assert.include(
+      run({ ...dismissal, updatedAt: '2026-12-19T13:01:00Z' }, agreement).message,
+      'modifié après'
+    )
+    assert.isTrue(run(dismissal, agreement).ok)
+  })
+
+  test('R26/A46: refuses disguised or unknown finding severities', ({ assert }) => {
+    const run = (bodyExtra: string) =>
+      evaluateGates(
+        validL01Pr({
+          comments: [
+            makeReviewComment({ bodyExtra }),
+            makeReviewComment({ id: 2, kind: 'attaque' }),
+          ],
+        })
+      ).gates[3]
+    for (const severity of [
+      '_bloquant_',
+      '__bloquant__',
+      '**suggestion**',
+      'critique',
+      'fermé en partie',
+    ]) {
+      const result = run(`- R1 — ${severity} — a.ts:1 — Scenario`)
+      assert.isFalse(result.ok, severity)
+      assert.include(result.message, 'illisible')
+    }
+    assert.isTrue(run('- R1 — fermé. Ancien bloquant.\n- R2 — suggestion — a.ts:1 — Scenario').ok)
+  })
+
+  test('A45/R30: validates registration scopes and reports changes to loops and hooks', ({
+    assert,
+  }) => {
+    const declaration = "test('a case', ({ assert }) => assert.isTrue(true))"
+    const loop = `for (const value of values) { ${declaration} }`
+    const base = 'const values = [1, 2]\n' + loop
+    const gate = (headContent: string, baseContent = base) =>
+      evaluateGates(
+        validL01Pr({
+          files: [
+            { filename: 'tests/unit/cases.spec.ts', status: 'modified', baseContent, headContent },
+          ],
+        })
+      ).gates[4]
+    const hook =
+      "test.group('cases', (group) => { group.each.setup(() => setup()); " + declaration + ' })'
+    assert.isTrue(gate(base).ok)
+    assert.isTrue(
+      gate(
+        `import { test } from '@japa/runner'\nfunction helper() { if (flag) return }\n${hook}`,
+        hook
+      ).ok
+    )
+    for (const source of [
+      'if (flag) setup()\n' + base,
+      loop.replace(declaration, 'if (value) continue; ' + declaration),
+      loop.replace(declaration, 'break; ' + declaration),
+      loop.replace(
+        declaration,
+        'for (const row of value) { if (row) continue; ' + declaration + ' }'
+      ),
+      loop.replace(declaration, 'if (value) { ' + declaration + ' }'),
+    ]) {
+      assert.isFalse(gate(source).ok, source)
+    }
+    for (const result of [
+      gate(base.replace('of values', 'of values.slice(0, 1)')),
+      gate(base.replace('[1, 2]', '[1]')),
+      gate(hook.replace('setup()', 'setupOther()'), hook),
+    ]) {
+      assert.isTrue(result.ok, result.message)
+      assert.include(result.message, 'Tests existants modifiés')
+    }
   })
 })

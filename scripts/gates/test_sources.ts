@@ -4,6 +4,7 @@ interface SourceTest {
   title: string
   templateParts?: string[]
   body: string
+  loops: string[]
   file: string
   suite: string
   valid: boolean
@@ -91,6 +92,9 @@ export function analyzeTestSource(source: string, file: string, suite: string | 
   const recognized = new Set<ts.Node>()
   const registrationNames = new Set(['test', 'describe', 'it'])
   const printer = ts.createPrinter({ removeComments: true })
+  const print = (node: ts.Node) => printer.printNode(ts.EmitHint.Unspecified, node, tree)
+  const loops: string[] = []
+  const hooks: string[] = []
 
   function explain(node: ts.Node, expected: string) {
     const { line } = tree.getLineAndCharacterOfPosition(node.getStart(tree))
@@ -171,7 +175,8 @@ export function analyzeTestSource(source: string, file: string, suite: string | 
         templateParts: ts.isTemplateExpression(title)
           ? [title.head.text, ...title.templateSpans.map((span) => span.literal.text)]
           : undefined,
-        body: printer.printNode(ts.EmitHint.Unspecified, call, tree),
+        body: print(call),
+        loops: [...loops],
         file,
         suite,
         valid,
@@ -180,9 +185,43 @@ export function analyzeTestSource(source: string, file: string, suite: string | 
     return true
   }
 
+  function usesRegistration(node: ts.Node): boolean {
+    return contains(
+      node,
+      (child) =>
+        ts.isIdentifier(child) &&
+        registrationNames.has(child.text) &&
+        !(ts.isPropertyAccessExpression(child.parent) && child.parent.name === child)
+    )
+  }
+
+  function loopSignature(loop: ts.ForOfStatement): string {
+    const expression = loop.expression
+    const parts = [print(loop.initializer), print(expression)]
+    if (ts.isIdentifier(expression)) {
+      for (let scope: ts.Node | undefined = loop.parent; scope; scope = scope.parent) {
+        if (!ts.isBlock(scope) && !ts.isSourceFile(scope)) continue
+        const declaration = scope.statements
+          .filter(ts.isVariableStatement)
+          .flatMap((statement) => [...statement.declarationList.declarations])
+          .find(({ name }) => ts.isIdentifier(name) && name.text === expression.text)
+        if (declaration) {
+          parts.push(print(declaration))
+          break
+        }
+      }
+    }
+    return JSON.stringify(parts)
+  }
+
   function visitDeclaration(statement: ts.Statement, group?: { hookReceiver?: string }): void {
     if (ts.isForOfStatement(statement) && ts.isBlock(statement.statement)) {
-      for (const child of statement.statement.statements) visitDeclaration(child, group)
+      const registers = usesRegistration(statement.statement)
+      if (registers) loops.push(loopSignature(statement))
+      if (registers || group || loops.length) {
+        for (const child of statement.statement.statements) visitDeclaration(child, group)
+      }
+      if (registers) loops.pop()
       return
     }
 
@@ -204,8 +243,10 @@ export function analyzeTestSource(source: string, file: string, suite: string | 
           !ts.isOptionalChain(call) &&
           call.arguments.length === 1 &&
           inlineCallback(call.arguments[0])
-        )
+        ) {
+          hooks.push(print(call))
           return
+        }
       }
       if (
         ts.isPropertyAccessExpression(callee) &&
@@ -245,22 +286,40 @@ export function analyzeTestSource(source: string, file: string, suite: string | 
           inlineCallback(call.arguments[0])
         ) {
           recognized.add(receiver)
+          hooks.push(print(call))
           return
         }
       }
     }
 
-    if (
-      group &&
-      !(ts.isVariableStatement(statement) && statement.declarationList.flags & ts.NodeFlags.Const)
-    ) {
-      explain(
-        statement,
-        'dans un groupe, utiliser des tests, des boucles for…of, des hooks ou des constantes'
-      )
+    if (!(
+      ts.isVariableStatement(statement) && statement.declarationList.flags & ts.NodeFlags.Const
+    )) {
+      if (group || loops.length) {
+        explain(
+          statement,
+          'dans un groupe ou une boucle, utiliser des tests, des boucles for…of, des hooks ou des constantes'
+        )
+      } else if (
+        checkTopLevel &&
+        !ts.isImportDeclaration(statement) &&
+        !ts.isExportDeclaration(statement) &&
+        !ts.isTypeAliasDeclaration(statement) &&
+        !ts.isInterfaceDeclaration(statement) &&
+        !ts.isFunctionDeclaration(statement) &&
+        !ts.isClassDeclaration(statement) &&
+        !ts.isEmptyStatement(statement)
+      ) {
+        explain(statement, 'déclarer les tests sans contrôle de flux au premier niveau du fichier')
+      }
     }
   }
 
+  const checkTopLevel =
+    /\.spec\./.test(file) ||
+    tree.statements.some(
+      (statement) => !ts.isImportDeclaration(statement) && usesRegistration(statement)
+    )
   for (const statement of tree.statements) visitDeclaration(statement)
 
   function rejectUnrecognized(node: ts.Node) {
@@ -294,5 +353,5 @@ export function analyzeTestSource(source: string, file: string, suite: string | 
   }
 
   rejectUnrecognized(tree)
-  return { tests, errors: [...new Set(errors)] }
+  return { tests, hooks, errors: [...new Set(errors)] }
 }
