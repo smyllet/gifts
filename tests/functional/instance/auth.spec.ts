@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { test } from '@japa/runner'
 import env from '#start/env'
+import Account from '#models/account'
 import db from '@adonisjs/lucid/services/db'
 import ace from '@adonisjs/core/services/ace'
 import limiter from '@adonisjs/limiter/services/main'
@@ -52,6 +53,8 @@ test.group('Authentication', (group) => {
     accepted.assertStatus(200)
     const account = await db.from('accounts').where('person_id', person.id).firstOrFail()
     assert.equal(account.is_admin, 1)
+    const model = await Account.findOrFail(account.id)
+    assert.isTrue(model.isAdmin)
     const passkeys = await db.from('passkeys').where('account_id', account.id)
     assert.lengthOf(passkeys, 1)
     const home = await client.get('/').cookies(sessionCookies(accepted))

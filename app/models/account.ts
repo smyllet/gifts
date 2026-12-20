@@ -9,7 +9,7 @@ export default class Account extends BaseModel {
   @column()
   declare personId: string
 
-  @column()
+  @column({ consume: (value: number | boolean) => Boolean(value) })
   declare isAdmin: boolean
 
   @column({ serializeAs: null })
