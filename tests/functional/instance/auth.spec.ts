@@ -90,6 +90,15 @@ test.group('Authentication', (group) => {
     assert.deepEqual(await db.from('one_time_links').count('* as total').first(), links)
   })
 
+  test('R8 validates an otherwise nonempty CLI name with a forbidden control', async ({
+    assert,
+  }) => {
+    const people = await db.from('people').count('* as total').first()
+    const result = await ace.exec('admin:invite', ['Azé\u202elune'])
+    assert.equal(result.exitCode, 1)
+    assert.deepEqual(await db.from('people').count('* as total').first(), people)
+  })
+
   test('INS-4 sends a guest to login and refuses registration without a link', async ({
     client,
   }) => {

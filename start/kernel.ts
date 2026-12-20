@@ -20,4 +20,7 @@ router.use([
   () => import('#middleware/guest_history_middleware'),
 ])
 
-export const middleware = router.named({ account: () => import('#middleware/account_middleware') })
+export const middleware = router.named({
+  account: () => import('#middleware/account_middleware'),
+  admin: () => import('#middleware/admin_middleware'),
+})

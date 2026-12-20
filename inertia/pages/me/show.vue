@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Form } from '@adonisjs/inertia/vue'
+import { Form, Link } from '@adonisjs/inertia/vue'
 import { Head, router, usePage } from '@inertiajs/vue3'
 import { House, UserRound } from 'lucide-vue-next'
 import { nextTick, ref } from 'vue'
@@ -15,7 +15,7 @@ type Device = {
   deleteUrl: string
 }
 type DeviceLink = { address: string; code: string; qr: { size: number; path: string } }
-type Action = 'add' | 'rename' | 'remove' | 'disconnect'
+type Action = 'add' | 'rename' | 'rename_person' | 'remove' | 'disconnect'
 
 const props = defineProps<{
   brand: string
@@ -27,6 +27,9 @@ const props = defineProps<{
   navigationLabel: string
   skipLabel: string
   logoutLabel: string
+  adminUrl: string | null
+  adminLabel: string
+  updateUrl: string
   addUrl: string
   sessionsUrl: string
   devices: Device[]
@@ -37,6 +40,7 @@ const dialog = ref<HTMLDialogElement>()
 const dialogTitle = ref<HTMLElement>()
 const nameInput = ref<HTMLInputElement>()
 const cancelButton = ref<HTMLButtonElement>()
+const submitButton = ref<HTMLButtonElement>()
 const linkTarget = ref<HTMLElement>()
 const addButton = ref<HTMLButtonElement>()
 const action = ref<Action>('add')
@@ -55,12 +59,12 @@ async function open(event: MouseEvent, nextAction: Action, target?: Device) {
   opening = nextOpening
   action.value = nextAction
   device.value = target
-  deviceName.value = target?.name ?? ''
+  deviceName.value = nextAction === 'rename_person' ? props.name : (target?.name ?? '')
   status.value = ''
   await nextTick()
   if (opening !== nextOpening) return
   dialog.value?.showModal()
-  if (nextAction === 'rename') nameInput.value?.focus()
+  if (nextAction === 'rename' || nextAction === 'rename_person') nameInput.value?.focus()
   else if (nextAction === 'add') {
     dialogTitle.value?.focus()
     void submit()
@@ -69,8 +73,12 @@ async function open(event: MouseEvent, nextAction: Action, target?: Device) {
 
 function restoreLostFocus(opener: HTMLButtonElement) {
   const focused = document.activeElement
-  if (dialog.value?.open || (focused?.isConnected && focused !== document.body)) return
-  if (opener.isConnected) opener.focus()
+  if (
+    dialog.value?.open ||
+    (focused?.isConnected && focused !== document.body && !focused.matches(':disabled'))
+  )
+    return
+  if (opener.isConnected && !opener.disabled) opener.focus()
   else addButton.value?.focus()
 }
 
@@ -97,6 +105,7 @@ async function submit() {
   const requests = {
     add: ['POST', props.addUrl],
     rename: ['PUT', target?.updateUrl],
+    rename_person: ['PUT', props.updateUrl],
     remove: ['DELETE', target?.deleteUrl],
     disconnect: ['DELETE', props.sessionsUrl],
   }
@@ -109,7 +118,9 @@ async function submit() {
     const response = await jsonRequest(
       method,
       url,
-      requestedAction === 'rename' ? { name: deviceName.value } : {}
+      requestedAction === 'rename' || requestedAction === 'rename_person'
+        ? { name: deviceName.value }
+        : {}
     )
     if (response.redirected) {
       if (isCurrent()) window.location.assign(response.url)
@@ -132,16 +143,25 @@ async function submit() {
       status.value = data.message
       if (wasCurrent) close()
       router.reload({
-        only: ['devices'],
-        onFinish: () => {
-          if (wasCurrent && !opener.isConnected) restoreLostFocus(opener)
+        only: requestedAction === 'rename_person' ? ['name'] : ['devices'],
+        onFinish: async () => {
+          await nextTick()
+          if (requestedAction === 'remove') restoreLostFocus(opener)
         },
       })
     }
   } catch {
     if (isCurrent()) error.value = props.labels.failure!
   } finally {
-    if (isCurrent()) busy.value = false
+    if (isCurrent()) {
+      busy.value = false
+      if (error.value) {
+        await nextTick()
+        if (isCurrent() && !dialog.value?.contains(document.activeElement)) {
+          ;(submitButton.value ?? cancelButton.value)?.focus()
+        }
+      }
+    }
   }
 }
 </script>
@@ -196,6 +216,10 @@ async function submit() {
       <button class="device-secondary" type="button" @click="open($event, 'disconnect')">
         {{ labels.disconnect }}
       </button>
+      <button class="device-secondary" type="button" @click="open($event, 'rename_person')">
+        {{ labels.rename_person }}
+      </button>
+      <Link v-if="adminUrl" class="device-secondary" :href="adminUrl">{{ adminLabel }}</Link>
       <Form v-slot="{ processing }" route="sessions.destroy">
         <button
           class="device-secondary"
@@ -209,6 +233,7 @@ async function submit() {
     </div>
 
     <dialog
+      id="device-dialog"
       ref="dialog"
       class="device-dialog"
       aria-labelledby="device-dialog-title"
@@ -237,8 +262,10 @@ async function submit() {
           </p>
           <p>{{ labels.expires }}</p>
         </template>
-        <template v-else-if="action === 'rename'">
-          <label for="device-name">{{ labels.device_name }}</label>
+        <template v-else-if="action === 'rename' || action === 'rename_person'">
+          <label for="device-name">{{
+            action === 'rename_person' ? labels.name : labels.device_name
+          }}</label>
           <input id="device-name" ref="nameInput" v-model="deviceName" required :readonly="busy" />
         </template>
         <template v-else-if="action === 'remove'">
@@ -260,12 +287,13 @@ async function submit() {
           </button>
           <button
             v-if="!link && (action !== 'add' || error)"
+            ref="submitButton"
             class="button"
             type="submit"
             :disabled="busy"
             :aria-busy="busy"
           >
-            {{ busy ? labels.busy : labels[action] }}
+            {{ busy ? labels.busy : action === 'rename_person' ? labels.save : labels[action] }}
           </button>
         </div>
       </form>

@@ -23,5 +23,9 @@
   "scan": "Scanne ce QR code sur l’autre appareil, ou ouvre l’adresse et saisis le code.",
   "address": "Adresse :",
   "code": "Code :",
-  "expires": "Le code est valable 10 minutes."
+  "expires": "Le code est valable 10 minutes.",
+  "name": "Nom",
+  "rename_person": "Renommer ma Personne",
+  "save": "Enregistrer",
+  "done": "Nom enregistré."
 }

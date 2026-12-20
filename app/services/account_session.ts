@@ -19,6 +19,8 @@ export async function accountSessionIsActive(
   trx: TransactionClientContract,
   { accountId, sessionId }: AccountSession
 ) {
+  // Acquire the SQLite write lock before a read can establish a stale snapshot.
+  await trx.rawQuery('UPDATE accounts SET id = id WHERE 0')
   return Boolean(
     await trx
       .from('sessions')

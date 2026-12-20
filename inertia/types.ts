@@ -12,3 +12,18 @@ declare module '@inertiajs/core' {
     flashDataType: Data.FlashMessages
   }
 }
+
+export type AdminPage = {
+  brand: string
+  title: string
+  homeUrl: string
+  homeLabel: string
+  meUrl: string
+  meLabel: string
+  navigationLabel: string
+  skipLabel: string
+  adminLabel: string
+  peopleUrl: string
+  groupsUrl: string
+  labels: Record<string, string>
+}

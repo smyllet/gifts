@@ -2,6 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import router from '@adonisjs/core/services/router'
 import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
+import { renameValidator } from '#validators/administration'
 import { accountSessionIsActive } from '#services/account_session'
 import { instanceBrand } from '#services/instance_brand'
 import { revokeOtherSessions } from '#services/revoke_sessions'
@@ -27,6 +28,10 @@ export default class MeController {
       timeZone: env.get('APP_TIMEZONE'),
     })
     const labels = [
+      'name',
+      'rename_person',
+      'save',
+      'done',
       'devices',
       'empty',
       'add',
@@ -60,6 +65,9 @@ export default class MeController {
       navigationLabel: i18n.t('auth.navigation'),
       skipLabel: i18n.t('auth.skip'),
       logoutLabel: i18n.t('auth.sign_out'),
+      adminUrl: account.isAdmin ? url.urlFor('admin/people.index') : null,
+      adminLabel: i18n.t('admin.title'),
+      updateUrl: url.urlFor('me.update'),
       addUrl: url.urlFor('me.devices.store'),
       sessionsUrl: url.urlFor('me.sessions.destroy'),
       labels: Object.fromEntries(labels.map((label) => [label, i18n.t(`me.${label}`)])) as Record<
@@ -79,6 +87,29 @@ export default class MeController {
         deleteUrl: url.urlFor('me.devices.destroy', { id: key.id }),
       })),
     })
+  }
+
+  async update(ctx: HttpContext) {
+    const { name } = await renameValidator.validate(ctx.request.body(), {
+      messagesProvider: ctx.i18n.createMessagesProvider('admin_validation'),
+    })
+    const account = ctx.auth.user!
+    const updated = await db.transaction(async (trx) => {
+      if (
+        !(await accountSessionIsActive(trx, {
+          accountId: account.id,
+          sessionId: ctx.session.sessionId,
+        }))
+      )
+        return false
+      await trx
+        .from('people')
+        .where('id', account.personId)
+        .update({ name, updated_at: new Date().toISOString() })
+      return true
+    })
+    if (!updated) return ctx.response.unauthorized({ message: ctx.i18n.t('auth.sign_in_failed') })
+    return { message: ctx.i18n.t('admin.done') }
   }
 
   async destroyOtherSessions({ auth, session, i18n, response }: HttpContext) {

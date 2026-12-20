@@ -405,3 +405,32 @@ body {
     border-radius: 1rem 1rem 0 0;
   }
 }
+
+.admin-page {
+  overflow-wrap: anywhere;
+}
+
+.admin-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.admin-links a,
+.admin-page .device-card a,
+.admin-page dialog a,
+.admin-choice {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+}
+
+.admin-choice {
+  gap: 0.5rem;
+}
+
+.device-fields select {
+  max-width: 100%;
+  min-height: 48px;
+  font: inherit;
+}

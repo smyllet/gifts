@@ -164,6 +164,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/me_controller').default['show']>>>
     }
   }
+  'me.update': {
+    methods: ["PUT"]
+    pattern: '/me'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/administration').renameValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/administration').renameValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/me_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/me_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/me_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'me.devices.store': {
     methods: ["POST"]
     pattern: '/me/devices'
@@ -240,6 +253,201 @@ export interface Registry {
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/dev_login_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/dev_login_controller').default['show']>>>
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/dev_login_controller').default['show']>>>
+    }
+  }
+  'admin/people.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/admin/people'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/people_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/people_controller').default['index']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/people_controller').default['index']>>>
+    }
+  }
+  'admin/people.store': {
+    methods: ["POST"]
+    pattern: '/admin/people'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/administration').createPersonValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/administration').createPersonValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/people_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/people_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/people_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'admin/people.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/admin/people/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/people_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/people_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/people_controller').default['show']>>>
+    }
+  }
+  'admin/people.update': {
+    methods: ["PUT"]
+    pattern: '/admin/people/:id'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/administration').renameValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/administration').renameValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/people_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/people_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/people_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'admin/people.destroy': {
+    methods: ["DELETE"]
+    pattern: '/admin/people/:id'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/administration').deletePersonValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/administration').deletePersonValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/people_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/people_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/people_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'admin/links.store': {
+    methods: ["POST"]
+    pattern: '/admin/people/:id/link'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/administration').issueLinkValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/administration').issueLinkValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/links_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/links_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/links_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'admin/links.destroy': {
+    methods: ["DELETE"]
+    pattern: '/admin/people/:id/link'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/links_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/links_controller').default['destroy']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/links_controller').default['destroy']>>>
+    }
+  }
+  'admin/admins.update': {
+    methods: ["PUT"]
+    pattern: '/admin/people/:id/admin'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/administration').adminRightsValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/administration').adminRightsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/admins_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/admins_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/admins_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'admin/groups.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/admin/groups'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/groups_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/groups_controller').default['index']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/groups_controller').default['index']>>>
+    }
+  }
+  'admin/groups.store': {
+    methods: ["POST"]
+    pattern: '/admin/groups'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/administration').renameValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/administration').renameValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/groups_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/groups_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/groups_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'admin/groups.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/admin/groups/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/groups_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/groups_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/groups_controller').default['show']>>>
+    }
+  }
+  'admin/groups.update': {
+    methods: ["PUT"]
+    pattern: '/admin/groups/:id'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/administration').renameValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/administration').renameValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/groups_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/groups_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/groups_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'admin/groups.destroy': {
+    methods: ["DELETE"]
+    pattern: '/admin/groups/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/groups_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/groups_controller').default['destroy']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/groups_controller').default['destroy']>>>
+    }
+  }
+  'admin/group_people.store': {
+    methods: ["POST"]
+    pattern: '/admin/groups/:id/people'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/administration').membershipValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/administration').membershipValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/group_people_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/group_people_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/group_people_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'admin/group_people.destroy': {
+    methods: ["DELETE"]
+    pattern: '/admin/groups/:id/people/:personId'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { id: ParamValue; personId: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/group_people_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/group_people_controller').default['destroy']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/group_people_controller').default['destroy']>>>
     }
   }
 }

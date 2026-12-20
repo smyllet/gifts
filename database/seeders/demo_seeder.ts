@@ -58,6 +58,39 @@ export default class DemoSeeder extends BaseSeeder {
         'INSERT INTO people (id, name, color) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING RETURNING id',
         [demoInvitee.id, demoInvitee.name, demoInvitee.color]
       )
+      const unclaimed = {
+        id: '019b3f42-8500-7010-8000-000000000004',
+        name: 'Saugebrume',
+        color: 'blue',
+      }
+      await trx.table('people').insert(unclaimed).onConflict('id').ignore()
+      const groups = [
+        {
+          id: '019b3f42-8500-7010-8000-000000000020',
+          name: 'Rives de Brume',
+          name_key: 'rives de brume',
+        },
+        {
+          id: '019b3f42-8500-7010-8000-000000000021',
+          name: 'Sentier des Saules',
+          name_key: 'sentier des saules',
+        },
+      ]
+      for (const group of groups) {
+        const existing = await trx
+          .from('groups')
+          .where('id', group.id)
+          .orWhere('name_key', group.name_key)
+          .select('id')
+          .first()
+        if (existing) continue
+        await trx.table('groups').insert(group)
+        await trx
+          .table('group_people')
+          .multiInsert(
+            [demoPeople[0], unclaimed].map(({ id }) => ({ group_id: group.id, person_id: id }))
+          )
+      }
       return person ? createInvitation(trx, person.id, false) : null
     })
     if (token) {

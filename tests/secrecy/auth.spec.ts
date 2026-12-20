@@ -16,17 +16,39 @@ import { observeTwoWorlds } from './two_worlds.js'
 test('SEC-9 protects the signed-in home for an Admin and another Account')
   .with([demoPeople[0], demoPeople[1]])
   .run(async ({ assert, client }, person) => {
+    const groupId = '019b3f42-8500-7010-8000-000000000022'
     const worlds = await observeTwoWorlds(
-      async () => async () => {},
+      async () => {
+        await db.table('groups').insert({ id: groupId, name: 'Rives', name_key: 'rives' })
+        return async () => {
+          await db.from('groups').where('id', groupId).delete()
+        }
+      },
       async () => {
         const session = await demoSession(client, person)
         session.assertStatus(302)
-        const response = await client.get('/').cookies(sessionCookies(session)).accept('html')
-        response.assertStatus(200)
-        response.assertHeader('cache-control', 'private, no-store')
-        response.assertTextIncludes(`Bonjour ${person.name}`)
-        assert.notInclude(response.text(), 'CANARY-')
-        return [{ status: response.status(), headers: response.headers(), body: response.text() }]
+        const paths = ['/', '/me']
+        if (person === demoPeople[0])
+          paths.push(
+            '/admin/people',
+            '/admin/groups',
+            `/admin/people/${person.id}`,
+            `/admin/groups/${groupId}`
+          )
+        const observations = []
+        for (const path of paths) {
+          const response = await client.get(path).cookies(sessionCookies(session)).accept('html')
+          response.assertStatus(200)
+          response.assertHeader('cache-control', 'private, no-store')
+          if (path === '/') response.assertTextIncludes(`Bonjour ${person.name}`)
+          assert.notInclude(response.text(), 'CANARY-')
+          observations.push({
+            status: response.status(),
+            headers: response.headers(),
+            body: response.text(),
+          })
+        }
+        return observations
       }
     )
     assert.deepEqual(worlds.withoutSecrets, worlds.withSecrets)
@@ -164,6 +186,13 @@ test('Moi only exposes and changes the active Account’s devices and sessions',
   const invalid = await request('put', target, member).json({ name: ' ' })
   invalid.assertStatus(422)
   invalid.assertTextIncludes('Indique un nom pour cet appareil.')
+  const renamedPerson = await request('put', '/me', member).json({ name: 'Orcelin Sureau' })
+  renamedPerson.assertStatus(200)
+  const renamedPersonPage = await client.get('/me').cookies(member).accept('html')
+  renamedPersonPage.assertTextIncludes('Orcelin Sureau')
+  const adminPerson = await db.from('people').where('id', demoPeople[0].id).firstOrFail()
+  assert.equal(adminPerson.name, demoPeople[0].name)
+  await db.from('people').where('id', demoPeople[1].id).update({ name: demoPeople[1].name })
   const renamed = await request('put', target, member).json({ name: 'Tablette de démo' })
   renamed.assertStatus(200)
   const renamedPage = await client.get('/me').cookies(member).accept('html')
@@ -238,5 +267,59 @@ test('Device and recovery links refuse a different Account and conceal invalid l
       reused.text().replace(/nonce="[^"]+"/g, 'nonce=""'),
       invalid.text().replace(/nonce="[^"]+"/g, 'nonce=""')
     )
+  }
+})
+
+test('Administration actions return only their public result and reload protected pages', async ({
+  assert,
+  client,
+}) => {
+  const admin = await signedInCookies(client)
+  await signedInCookies(client, demoPeople[1])
+  const write = async (
+    method: 'post' | 'put' | 'delete',
+    path: string,
+    status: number,
+    body = {}
+  ) => {
+    const response = await withSessionCookies(client[method](path), admin)
+      .header('X-CSRF-TOKEN', admin['XSRF-TOKEN'])
+      .accept('json')
+      .redirects(0)
+      .json(body)
+    response.assertStatus(status)
+    response.assertHeader('cache-control', 'private, no-store')
+    assert.notInclude(response.text(), 'CANARY-')
+    return response.body()
+  }
+  const createdGroup = await write('post', '/admin/groups', 201, { name: 'Pervenche' })
+  const created = await write('post', '/admin/people', 201, { name: 'Nébuline', groupIds: [] })
+  const person = created.href as string
+  const group = createdGroup.href as string
+  await write('put', person, 200, { name: 'Nébuline Sureau' })
+  await write('put', group, 200, { name: 'Pervenche du soir' })
+  await write('post', group + '/people', 200, { personId: person.split('/').at(-1) })
+  const result = await write('post', person + '/link', 201, { kind: 'invitation' })
+  const token = new URL(result.link).pathname.split('/').at(-1)!
+  for (const path of [person, group, '/admin/people', '/admin/groups', '/', '/me']) {
+    const page = await client.get(path).cookies(admin).accept('html')
+    page.assertStatus(200)
+    page.assertHeader('cache-control', 'private, no-store')
+    assert.notInclude(page.text(), token)
+    assert.notInclude(page.text(), 'CANARY-')
+  }
+  await write('delete', person + '/link', 200)
+  const target = '/admin/people/' + demoPeople[1].id + '/admin'
+  await write('put', target, 200, { isAdmin: true })
+  await write('put', target, 200, { isAdmin: false })
+  await write('delete', group + '/people/' + person.split('/').at(-1), 200)
+  await write('delete', person, 200, { name: 'Nébuline Sureau' })
+  await write('delete', group, 200)
+  for (const path of ['/admin/people', '/admin/groups']) {
+    const page = await client.get(path).cookies(admin).accept('html')
+    page.assertStatus(200)
+    assert.notInclude(page.text(), 'CANARY-')
+    assert.notInclude(page.text(), 'Nébuline Sureau')
+    assert.notInclude(page.text(), 'Pervenche du soir')
   }
 })

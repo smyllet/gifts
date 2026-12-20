@@ -3,7 +3,7 @@ import vine from '@vinejs/vine'
 // Keep joiners, variation selectors and emoji tag sequences used in visible names.
 const forbidden =
   /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]|[\p{Default_Ignorable_Code_Point}--[\p{Join_Control}\p{Variation_Selector}\u{E0020}-\u{E007F}]]/v
-const visible = /[[\p{L}\p{N}\p{P}\p{S}]--\p{Default_Ignorable_Code_Point}]/v
+const visible = /[[\p{L}\p{N}\p{P}\p{S}]--[\p{Default_Ignorable_Code_Point}\u2800]]/v
 
 export function normalizeName(value: string) {
   return value.trim().normalize('NFC')

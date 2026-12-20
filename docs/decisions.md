@@ -105,3 +105,9 @@ Les plus récentes en haut. Une décision annulée reste, avec un renvoi vers ce
 - A44, R26, A46 — La porte 4 indique le défaut d’ordre ou d’accord d’un écartement. Elle refuse les lignes de constat dont la gravité ou la clôture est mal formée.
 - A45, R30 — L’analyse des déclarations vérifie aussi le premier niveau et les boucles qui enregistrent des tests. La porte 5 signale les changements de boucle et de hooks à la relecture.
 - R27, R31, R34, A50 — Le protocole précise l’usage de Japa dans le navigateur, l’ajout des rapports de L02 dans les jobs existants, les avis dus pour une PR sans lot et la portée des assouplissements.
+
+## L05 — Administration
+
+- Depuis Moi, deux entrées, Personnes et Groupes, restent accessibles sur chacune des quatre pages d’administration. Les formulaires courts et les confirmations utilisent le même panneau natif que Moi.
+- La recherche de noms proches ignore les accents, la casse et les espaces. Elle montre les correspondances liées à leurs fiches et les noms de leurs Groupes au moment de la création.
+- La fiche affiche l’échéance dans le fuseau de l’instance. L’adresse émise reste dans le panneau jusqu’à sa fermeture. La fiche est relue après l’émission pour afficher l’état en attente.

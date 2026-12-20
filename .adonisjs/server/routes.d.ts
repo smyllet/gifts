@@ -16,12 +16,28 @@ export type ScannedRoutes = {
     'one_time_links.accept': { paramsTuple: [ParamValue,ParamValue]; params: {'kind': ParamValue,'token': ParamValue} }
     'home': { paramsTuple?: []; params?: {} }
     'me.show': { paramsTuple?: []; params?: {} }
+    'me.update': { paramsTuple?: []; params?: {} }
     'me.devices.store': { paramsTuple?: []; params?: {} }
     'me.devices.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'me.devices.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'me.sessions.destroy': { paramsTuple?: []; params?: {} }
     'sessions.destroy': { paramsTuple?: []; params?: {} }
     'dev_login.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'admin/people.index': { paramsTuple?: []; params?: {} }
+    'admin/people.store': { paramsTuple?: []; params?: {} }
+    'admin/people.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/people.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/people.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/links.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/links.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/admins.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/groups.index': { paramsTuple?: []; params?: {} }
+    'admin/groups.store': { paramsTuple?: []; params?: {} }
+    'admin/groups.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/groups.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/groups.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/group_people.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/group_people.destroy': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'personId': ParamValue} }
   }
   GET: {
     'health_checks.live': { paramsTuple?: []; params?: {} }
@@ -33,6 +49,10 @@ export type ScannedRoutes = {
     'home': { paramsTuple?: []; params?: {} }
     'me.show': { paramsTuple?: []; params?: {} }
     'dev_login.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'admin/people.index': { paramsTuple?: []; params?: {} }
+    'admin/people.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/groups.index': { paramsTuple?: []; params?: {} }
+    'admin/groups.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
   HEAD: {
     'health_checks.live': { paramsTuple?: []; params?: {} }
@@ -44,6 +64,10 @@ export type ScannedRoutes = {
     'home': { paramsTuple?: []; params?: {} }
     'me.show': { paramsTuple?: []; params?: {} }
     'dev_login.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'admin/people.index': { paramsTuple?: []; params?: {} }
+    'admin/people.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/groups.index': { paramsTuple?: []; params?: {} }
+    'admin/groups.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
   POST: {
     'sessions.options': { paramsTuple?: []; params?: {} }
@@ -52,13 +76,25 @@ export type ScannedRoutes = {
     'one_time_links.accept': { paramsTuple: [ParamValue,ParamValue]; params: {'kind': ParamValue,'token': ParamValue} }
     'me.devices.store': { paramsTuple?: []; params?: {} }
     'sessions.destroy': { paramsTuple?: []; params?: {} }
+    'admin/people.store': { paramsTuple?: []; params?: {} }
+    'admin/links.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/groups.store': { paramsTuple?: []; params?: {} }
+    'admin/group_people.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
   PUT: {
+    'me.update': { paramsTuple?: []; params?: {} }
     'me.devices.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/people.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/admins.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/groups.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
   DELETE: {
     'me.devices.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'me.sessions.destroy': { paramsTuple?: []; params?: {} }
+    'admin/people.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/links.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/groups.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/group_people.destroy': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'personId': ParamValue} }
   }
 }
 declare module '@adonisjs/core/types/http' {

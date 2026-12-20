@@ -287,7 +287,7 @@ test('Device names reject invisible and control text and preserve visible Unicod
       .header('X-CSRF-TOKEN', cookies['XSRF-TOKEN'])
       .accept('json')
       .json({ name })
-  for (const name of ['\u200b', '\u0000', 'A\u202eB', 'A\nB', '\u200d\ufe0f']) {
+  for (const name of ['\u2800', '\u200b', '\u0000', 'A\u202eB', 'A\nB', '\u200d\ufe0f']) {
     const invalid = await rename(name)
     invalid.assertStatus(422)
   }
@@ -353,4 +353,12 @@ test('Admin recovery escapes terminal controls in legacy names without rewriting
   assert.equal(label, `Églantelle�[31m�� (${demoPeople[0].id})`)
   const person = await db.from('people').where('id', demoPeople[0].id).firstOrFail()
   assert.equal(person.name, name)
+})
+
+test('A93 sends a revoked device session back to sign-in on a write', async ({ client }) => {
+  const cookies = await deviceSession(client)
+  await db.from('sessions').where('id', cookies['gifts-session']).delete()
+  const expired = await postWithSession(client, '/me/devices', cookies)
+  expired.assertStatus(302)
+  expired.assertHeader('location', '/login')
 })

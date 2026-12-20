@@ -128,8 +128,6 @@ for (const viewport of [
       document.documentElement.style.fontSize = '200%'
     })
     const trigger = page.getByRole('button', { name: 'Ajouter un appareil' })
-    // Vue replaces the server-rendered controls when the page chunk mounts.
-    await page.locator('[data-v-app]').waitFor({ state: 'attached' })
     await page.keyboard.press('Tab')
     await page.assertVisible(page.locator('.skip-link:focus'))
     await page.keyboard.press('Tab')
@@ -247,7 +245,6 @@ for (const viewport of [
       document.documentElement.style.fontSize = '200%'
     })
     const enter = page.getByRole('button', { name: 'Entrer' })
-    await page.locator('[data-v-app]').waitFor({ state: 'attached' })
     await page.keyboard.press('Tab')
     await page.assertVisible(enter.and(page.locator(':focus:focus-visible')))
     assert.isAtLeast((await enter.boundingBox())!.height, 48)
@@ -395,7 +392,10 @@ test('An expired CSRF cookie produces a visible message and allows a second logo
   await alert.waitFor()
   assert.equal(await alert.textContent(), 'Le formulaire a expiré. Réessaie.')
   const message = await alert.boundingBox()
-  const form = await page.locator('form').boundingBox()
+  const form = await page
+    .getByRole('button', { name: 'Se déconnecter', exact: true })
+    .locator('..')
+    .boundingBox()
   const rem = await page.evaluate(() =>
     Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
   )
@@ -533,7 +533,7 @@ test('Moi dialogs focus the active control and restore the trigger', async ({
     },
     (await nextControl.elementHandle())!
   )
-  const dialog = page.locator('dialog')
+  const dialog = page.locator('#device-dialog')
   await dialog.evaluate((element) => {
     element.addEventListener('close', () => (element.dataset.closeDispatched = 'true'), {
       once: true,
@@ -576,7 +576,7 @@ async function observeDialogResponse(page: Page) {
 }
 
 async function forceBusyDialogClosed(page: Page) {
-  const dialog = page.locator('dialog')
+  const dialog = page.locator('#device-dialog')
   await page.keyboard.press('Escape')
   await page.assertVisible(dialog)
   await page.keyboard.press('Escape')
@@ -590,7 +590,7 @@ test('Moi dialogs clear the device link on native close', async ({ assert, brows
   await page.goto(`${production.httpsUrl}/me`)
   const add = page.getByRole('button', { name: 'Ajouter un appareil' })
   await add.click()
-  const dialog = page.locator('dialog')
+  const dialog = page.locator('#device-dialog')
   await dialog.locator('code').waitFor()
   await dialog.evaluate((element: HTMLDialogElement) => {
     element.addEventListener('close', () => (element.dataset.closed = 'true'), { once: true })
@@ -663,7 +663,7 @@ test('Moi dialogs isolate late removal results from later interactions')
         state: 'detached',
       })
     }
-    assert.notInclude(await page.locator('dialog').textContent(), 'Échec de test.')
+    assert.notInclude(await page.locator('#device-dialog').textContent(), 'Échec de test.')
     if (reopen) {
       await page.assertVisible(
         modal.getByRole('heading', { name: 'Déconnecter mes autres appareils' })
@@ -719,7 +719,7 @@ test('Moi dialogs announce an error in the original alert region', async ({
   addSecondDevice(name)
   await page.goto(`${production.httpsUrl}/me`)
   const pending = await holdMoiRequest(page, '**/me/devices/*', 'PUT', true)
-  const dialog = page.locator('dialog')
+  const dialog = page.locator('#device-dialog')
   const alert = dialog.locator('[role=alert]')
   const initial = await alert.elementHandles()
   await page.getByRole('button', { name: 'Renommer Tablette de démo' }).click()
@@ -761,7 +761,7 @@ test('Moi keeps its live regions mounted before writing status messages', async 
   const page = await enrollForDeviceTest(assert, browserContext, 'Orée-de-Lune')
   await page.goto(`${production.httpsUrl}/me`)
   const status = await page.locator('.me-page [role=status]').elementHandles()
-  const progress = await page.locator('dialog [role=status]').elementHandles()
+  const progress = await page.locator('#device-dialog [role=status]').elementHandles()
   assert.lengthOf(status, 1)
   assert.lengthOf(progress, 1)
   await page.getByRole('button', { name: 'Déconnecter mes autres appareils' }).click()
@@ -824,3 +824,195 @@ test('Moi and recovery describe authentication in plain French', async ({
   await page.goto(stdout.trim().split('\n').at(-1)!)
   assert.notInclude(await page.locator('main').innerText(), 'passkey')
 })
+
+test('ADM-14 creates a Group and a Person and opens the displayed Invitation', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enroll(assert, browserContext, 'Florétoile')
+  await page.goto(`${production.httpsUrl}/me`)
+  await page.getByRole('link', { name: 'Administration' }).click()
+  await page.getByRole('link', { name: 'Groupes' }).click()
+  await page.getByRole('button', { name: 'Créer un Groupe' }).click()
+  await page.getByRole('dialog').getByLabel('Nom').fill('Rives bleues')
+  await page.getByRole('dialog').getByRole('button', { name: 'Créer' }).click()
+  await page.getByRole('heading', { name: 'Rives bleues' }).waitFor()
+  await page.getByRole('link', { name: 'Personnes' }).click()
+  await page.getByRole('button', { name: 'Créer une Personne' }).click()
+  await page.getByRole('dialog').getByLabel('Nom').fill('Lunéclat')
+  await page.getByRole('dialog').getByLabel('Rives bleues').check()
+  await page.getByRole('dialog').getByRole('button', { name: 'Créer' }).click()
+  await page.getByRole('heading', { name: 'Lunéclat' }).waitFor()
+  await page.getByRole('button', { name: 'Inviter', exact: true }).click()
+  const link = page.getByRole('dialog').getByRole('textbox', { name: 'Invitation' })
+  await link.waitFor()
+  const address = await link.inputValue()
+  await page.reload()
+  await page.getByText('Invitation en attente').waitFor()
+  assert.equal(await link.count(), 0)
+  await page.goBack()
+  await page.getByRole('heading', { name: 'Personnes' }).waitFor()
+  await page.goForward()
+  await page.getByRole('heading', { name: 'Lunéclat' }).waitFor()
+  assert.equal(await link.count(), 0)
+  const guest = await browserContext.browser()!.newContext({ ignoreHTTPSErrors: true })
+  try {
+    const invited = await preparePasskey(guest)
+    await invited.goto(address)
+    await invited.getByRole('heading', { name: 'Bonjour Lunéclat' }).waitFor()
+    await invited.getByRole('button', { name: 'Entrer' }).click()
+    await invited.waitForURL(`${production.httpsUrl}/`)
+    await invited.getByRole('heading', { name: 'Bonjour Lunéclat' }).waitFor()
+  } finally {
+    await guest.close()
+  }
+})
+
+test('R15 preserves focus on the server-rendered skip link during hydration', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enroll(assert, browserContext, 'Nébulivre')
+  let release!: () => void
+  const pause = new Promise<void>((resolve) => (release = resolve))
+  await page.route(/\/assets\/.*\.js$/, async (route) => {
+    await pause
+    await route.continue()
+  })
+  try {
+    await page.goto(`${production.httpsUrl}/me`, { waitUntil: 'commit' })
+    const skip = page.locator('.skip-link')
+    await skip.focus()
+    await page.assertVisible(skip.and(page.locator(':focus')))
+  } finally {
+    release()
+  }
+  await page.waitForFunction(() =>
+    Boolean(Reflect.get(document.querySelector('#app')!, '__vue_app__'))
+  )
+  await page.assertVisible(page.locator('.skip-link:focus'))
+  await page.getByRole('button', { name: 'Ajouter un appareil' }).click()
+  await page.getByRole('dialog').getByRole('img', { name: 'QR code du lien d’appareil' }).waitFor()
+})
+
+test('R12 and R14 preserve focus when a removal erases or disables the focused control')
+  .with(['forced close', 'last device'])
+  .run(async ({ assert, browserContext }, mode) => {
+    const page = await enrollForDeviceTest(assert, browserContext, `Ondéflore ${mode}`)
+    addSecondDevice(`Ondéflore ${mode}`)
+    await page.goto(`${production.httpsUrl}/me`)
+    const trigger = page.getByRole('button', { name: 'Retirer Tablette de démo' })
+    const pending =
+      mode === 'forced close'
+        ? await holdMoiRequest(page, '**/me/devices/*', 'DELETE')
+        : await holdMoiRequest(page, '**/me', 'GET')
+    await trigger.click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Retirer', exact: true }).click()
+    try {
+      await pending.started
+      if (mode === 'forced close') {
+        await forceBusyDialogClosed(page)
+        await page.assertVisible(trigger.and(page.locator(':focus')))
+      } else {
+        const other = page
+          .getByRole('button', { name: /^Retirer / })
+          .filter({ hasNotText: 'Tablette de démo' })
+        await other.focus()
+        await page.assertVisible(other.and(page.locator(':focus')))
+      }
+    } finally {
+      pending.release()
+    }
+    await trigger.waitFor({ state: 'detached' })
+    await page.assertVisible(
+      page.getByRole('button', { name: 'Ajouter un appareil' }).and(page.locator(':focus'))
+    )
+  })
+
+test('R13 restores focus inside the dialog after its focused submit fails')
+  .with([
+    'Renommer Tablette de démo',
+    'Retirer Tablette de démo',
+    'Déconnecter mes autres appareils',
+  ])
+  .run(async ({ assert, browserContext }, label) => {
+    const name = `Nacrélin ${label.split(' ')[0]}`
+    const page = await enrollForDeviceTest(assert, browserContext, name)
+    addSecondDevice(name)
+    await page.goto(`${production.httpsUrl}/me`)
+    const pending = label.startsWith('Déconnecter')
+      ? await holdMoiRequest(page, '**/me/sessions', 'DELETE', true)
+      : await holdMoiRequest(
+          page,
+          '**/me/devices/*',
+          label.startsWith('Retirer') ? 'DELETE' : 'PUT',
+          true
+        )
+    await page.getByRole('button', { name: label }).click()
+    const dialog = page.getByRole('dialog')
+    try {
+      await dialog.locator('button[type=submit]').press('Enter')
+      await pending.started
+    } finally {
+      pending.release()
+    }
+    await page.assertVisible(dialog.getByRole('alert').filter({ hasText: 'Échec de test.' }))
+    await page.assertVisible(dialog.locator(':focus'))
+  })
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 360, height: 640 },
+  { width: 1280, height: 800 },
+]) {
+  test(`Administration supports the keyboard and 200% text at ${viewport.width}px`, async ({
+    assert,
+    browserContext,
+  }) => {
+    const errors: string[] = []
+    const page = await enroll(assert, browserContext, 'Florépin')
+    page.on('pageerror', (error) => errors.push(error.message))
+    page.on('console', (entry) => {
+      if (entry.type() === 'error' || entry.text().includes('Hydration')) errors.push(entry.text())
+    })
+    await page.setViewportSize(viewport)
+    await page.goto(`${production.httpsUrl}/admin/groups`)
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+    const trigger = page.getByRole('button', { name: 'Créer un Groupe' })
+    await page.keyboard.press('Tab')
+    await page.assertVisible(page.locator('.skip-link:focus-visible'))
+    await page.keyboard.press('Tab')
+    await page.assertVisible(
+      page.getByRole('link', { name: 'Personnes' }).and(page.locator(':focus-visible'))
+    )
+    await page.keyboard.press('Tab')
+    await page.assertVisible(
+      page.getByRole('link', { name: 'Groupes' }).and(page.locator(':focus-visible'))
+    )
+    await page.keyboard.press('Tab')
+    await page.assertVisible(trigger.and(page.locator(':focus-visible')))
+    assert.isAtLeast((await trigger.boundingBox())!.height, 48)
+    await page.keyboard.press('Enter')
+    const modal = page.getByRole('dialog')
+    const input = modal.getByLabel('Nom')
+    await page.assertVisible(input.and(page.locator(':focus-visible')))
+    const longName = 'Riveséglantine'.repeat(4) + viewport.width
+    await page.keyboard.insertText(longName)
+    assert.isTrue(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+      .analyze()
+    assert.deepEqual(violations, [])
+    await page.keyboard.press('Escape')
+    await page.assertVisible(trigger.and(page.locator(':focus-visible')))
+    await page.keyboard.press('Enter')
+    await page.assertVisible(input.and(page.locator(':focus-visible')))
+    await page.keyboard.insertText(longName)
+    await page.keyboard.press('Enter')
+    await page.getByRole('heading', { name: longName }).waitFor()
+    await page.assertVisible(page.locator('#main-content:focus'))
+    await page.getByText('Aucune Personne ici pour le moment.').waitFor()
+    assert.isTrue(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    assert.deepEqual(errors, [])
+  })
+}

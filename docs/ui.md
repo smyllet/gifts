@@ -63,3 +63,5 @@ Un Souhait pris reste à sa place dans la Liste, atténué mais lisible.
 
 ## Composants
 shadcn-vue d'abord (`Button`, `Dialog`, `Drawer`, `DropdownMenu`, `AlertDialog`, `Field`, `Empty`, `Sonner`…), ajoutés avec `pnpm shadcn-vue add`. Un composant écrit à la main doit avoir une raison.
+
+Les Admins accèdent à Personnes et Groupes depuis Moi. Chaque fiche permet de revenir à ces deux pages. Les formulaires et confirmations utilisent les panneaux de Moi. Après l’émission d’un lien, la fiche affiche son échéance et le panneau propose de le copier ou de le partager. Fermer le panneau efface l’adresse affichée.
