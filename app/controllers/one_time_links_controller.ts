@@ -11,8 +11,7 @@ export default class OneTimeLinksController {
     if (await ctx.auth.check()) {
       return ctx.response.status(403).send({ message: ctx.i18n.t('auth.sign_out_first') })
     }
-    const options = await registrationOptions(ctx.session.sessionId, invitation.id, invitation.name)
-    return options ?? ctx.response.status(503).send({ message: ctx.i18n.t('auth.try_again_later') })
+    return registrationOptions(ctx.session, invitation.id, invitation.name)
   }
 
   async accept(ctx: HttpContext) {
@@ -23,11 +22,7 @@ export default class OneTimeLinksController {
       return ctx.response.status(403).send({ message: ctx.i18n.t('auth.sign_out_first') })
     }
 
-    const verification = await verifyRegistration(
-      ctx.session.sessionId,
-      invitation.id,
-      ctx.request.body()
-    )
+    const verification = await verifyRegistration(ctx.session, invitation.id, ctx.request.body())
     if (!verification) {
       return ctx.response.status(400).send({ message: ctx.i18n.t('auth.registration_failed') })
     }

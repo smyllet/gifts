@@ -59,13 +59,9 @@ export default class extends BaseSchema {
       table.bigint('expire').unsigned()
     })
 
-    this.schema.createTable('login_challenges', (table) => {
-      table.string('session_id').notNullable()
-      table.string('purpose').notNullable()
-      table.string('value').notNullable()
-      table.string('user_handle')
+    this.schema.createTable('used_challenges', (table) => {
+      table.string('value').primary()
       table.bigInteger('expires_at').notNullable().index()
-      table.primary(['session_id', 'purpose'])
     })
 
     this.schema.createTable('dev_login_links', (table) => {
@@ -78,7 +74,7 @@ export default class extends BaseSchema {
   async down() {
     for (const table of [
       'dev_login_links',
-      'login_challenges',
+      'used_challenges',
       'rate_limits',
       'sessions',
       'one_time_links',

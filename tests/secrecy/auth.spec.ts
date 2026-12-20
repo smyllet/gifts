@@ -6,6 +6,7 @@ import {
   makeInvitation,
   postWithSession,
   registration,
+  requestOptions,
   sessionCookies,
 } from '../helpers/auth.js'
 import { observeTwoWorlds } from './two_worlds.js'
@@ -39,7 +40,7 @@ test('Login routes reveal no Person or Account to a guest and require a verified
   assert.notInclude(page.text(), demoPeople[0].name)
   assert.notInclude(page.text(), demoPeople[1].name)
   const cookies = sessionCookies(page)
-  const options = await postWithSession(client, '/login/options', cookies)
+  const options = await requestOptions(client, '/login', cookies)
   options.assertStatus(200)
   assert.equal(options.body().userVerification, 'required')
   assert.deepEqual(options.body().allowCredentials ?? [], [])
@@ -66,7 +67,7 @@ test('Invitation routes show only the named Person and accept only a verified re
   const noCsrf = await client.post(`${acceptPath}/options`).accept('json').redirects(0)
   noCsrf.assertStatus(403)
   assert.notInclude(noCsrf.text(), token)
-  const options = await postWithSession(client, `${acceptPath}/options`, cookies)
+  const options = await requestOptions(client, acceptPath, cookies)
   options.assertStatus(200)
   const accepted = await postWithSession(
     client,

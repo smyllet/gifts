@@ -67,7 +67,8 @@
 Unique (`kind`, `person_id`) : un nouveau lien remplace le précédent. Un lien utilisé est supprimé.
 
 ### Défis et liens de démo
-- `login_challenges` associe l’identifiant de session et le contexte (connexion ou identifiant d’Invitation) au défi, à l’identifiant WebAuthn temporaire pour l’inscription et à la date d’expiration en millisecondes. Une suppression SQL renvoie le défi à vérifier et réserve sa consommation à une seule requête.
+- Le défi en attente n’a pas de ligne : la session garde sa valeur, son contexte (connexion ou identifiant d’Invitation), l’identifiant WebAuthn temporaire pour l’inscription et sa date d’expiration.
+- `used_challenges` conserve la valeur (clé primaire) d’un défi utilisé et sa date d’expiration en millisecondes. L’insertion précède la vérification et ne réussit que pour une seule requête.
 - `dev_login_links` conserve le hachage du jeton, l’identifiant du Compte (cascade) et la date d’expiration en millisecondes. Seuls les environnements de développement et de test utilisent ces lignes.
 
 ### `groups`, `group_people`

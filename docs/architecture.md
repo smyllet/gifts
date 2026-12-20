@@ -85,7 +85,7 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 - Le fichier est sur un disque local, jamais sur un partage réseau.
 
 ## Sessions et sécurité
-- Cookie `HttpOnly`, `Secure` en production, `SameSite=Lax`. Session connectée de **180 jours**, prolongée à chaque usage. La session avant connexion est conservée 30 minutes dans un cookie chiffré et expirant côté serveur. Les options de passkey ne comptent pas comme des essais et ne créent aucune session SQLite. SQLite conserve au maximum 10 000 défis en attente, chacun pour cinq minutes. Les options reprennent un défi existant pour la même session et le même usage en le remplaçant.
+- Cookie `HttpOnly`, `Secure` en production, `SameSite=Lax`. Session connectée de **180 jours**, prolongée à chaque usage. La session avant connexion est conservée 30 minutes dans un cookie chiffré et expirant côté serveur. Les options de passkey ne comptent pas comme des essais et ne créent aucune session SQLite. Le défi en attente vit dans la session, un seul à la fois : en demander un autre le remplace. SQLite ne retient que les défis déjà utilisés, jusqu’à leur échéance de cinq minutes, pour refuser un ancien cookie. Seule une soumission acceptée par la limite de débit y écrit, et chaque écriture retire les lignes expirées. Aucun plafond n’est partagé entre visiteurs.
 - Toute réponse d'une page non publique : `Cache-Control: private, no-store`.
 - `robots.txt` interdit tout, et chaque page porte `X-Robots-Tag: noindex, nofollow`.
 - Liens externes : `rel="noopener noreferrer"`, et `Referrer-Policy: same-origin`.

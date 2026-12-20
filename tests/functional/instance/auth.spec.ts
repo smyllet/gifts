@@ -11,9 +11,11 @@ import { createInvitation } from '#services/one_time_link_service'
 import {
   authentication,
   demoSession,
+  expireChallenge,
   makeInvitation,
   postWithSession,
   registration,
+  requestOptions,
   sessionCookies,
   withSessionCookies,
 } from '../../helpers/auth.js'
@@ -22,6 +24,16 @@ function adminInvite(...args: string[]) {
   return execFileSync(process.execPath, ['ace', 'admin:invite', ...args], {
     encoding: 'utf8',
   }).trim()
+}
+
+async function storedRows() {
+  const tables = await db.from('sqlite_master').where('type', 'table').orderBy('name')
+  return Promise.all(
+    tables.map(async ({ name }) => {
+      const count = await db.from(name).count('* as total').first()
+      return [name, count?.total]
+    })
+  )
 }
 
 test.group('Authentication', (group) => {
@@ -40,7 +52,7 @@ test.group('Authentication', (group) => {
     const page = await client.get(pathname)
     page.assertTextIncludes('Bonjour Nivéline')
     const cookies = sessionCookies(page)
-    const options = await postWithSession(client, `/link/invitation/${token}/options`, cookies)
+    const options = await requestOptions(client, `/link/invitation/${token}`, cookies)
     options.assertStatus(200)
     assert.equal(options.body().authenticatorSelection.residentKey, 'required')
     assert.equal(options.body().authenticatorSelection.userVerification, 'required')
@@ -107,14 +119,10 @@ test.group('Authentication', (group) => {
     const other = sessionCookies(await client.get('/login'))
 
     for (const problem of ['wrong-session', 'expired', 'origin', 'rp-id', 'wrong-challenge']) {
-      const options = await postWithSession(client, `${path}/options`, cookies)
+      const options = await requestOptions(client, path, cookies)
       options.assertStatus(200)
       const challenge = options.body().challenge
-      if (problem === 'expired')
-        await db
-          .from('login_challenges')
-          .where('value', challenge)
-          .update({ expires_at: Date.now() - 1 })
+      if (problem === 'expired') expireChallenge(cookies)
       const response = registration(problem === 'wrong-challenge' ? 'wrong-challenge' : challenge, {
         origin: problem === 'origin' ? 'https://other.example' : undefined,
         rpID: problem === 'rp-id' ? 'other.example' : undefined,
@@ -134,7 +142,7 @@ test.group('Authentication', (group) => {
       }
     }
 
-    const options = await postWithSession(client, `${path}/options`, cookies)
+    const options = await requestOptions(client, path, cookies)
     const accepted = await postWithSession(
       client,
       path,
@@ -150,7 +158,7 @@ test.group('Authentication', (group) => {
       const { token } = await makeInvitation()
       const path = `/link/invitation/${token}`
       const enrollment = sessionCookies(await client.get('/login'))
-      const registrationOptions = await postWithSession(client, `${path}/options`, enrollment)
+      const registrationOptions = await requestOptions(client, path, enrollment)
       registrationOptions.assertStatus(200)
       const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
       const key = registration(registrationOptions.body().challenge, { publicKey })
@@ -158,17 +166,12 @@ test.group('Authentication', (group) => {
       registered.assertStatus(200)
 
       const guest = sessionCookies(await client.get('/login'))
-      const options = await postWithSession(client, '/login/options', guest)
+      const options = await requestOptions(client, '/login', guest)
       options.assertStatus(200)
       const challenge = options.body().challenge
       const credential = { id: key.id, privateKey, userHandle: registrationOptions.body().user.id }
       const valid = authentication(challenge, credential)
-      if (problem === 'expired') {
-        await db
-          .from('login_challenges')
-          .where('value', challenge)
-          .update({ expires_at: Date.now() - 1 })
-      }
+      if (problem === 'expired') expireChallenge(guest)
       if (problem === 'used') {
         const failed = await postWithSession(client, '/login', guest, { id: 'unknown' })
         failed.assertStatus(401)
@@ -197,7 +200,7 @@ test.group('Authentication', (group) => {
       } else {
         const replay = await postWithSession(client, '/login', guest, valid)
         replay.assertStatus(401)
-        const fresh = await postWithSession(client, '/login/options', guest)
+        const fresh = await requestOptions(client, '/login', guest)
         fresh.assertStatus(200)
         const accepted = await postWithSession(
           client,
@@ -223,7 +226,7 @@ test.group('Authentication', (group) => {
     const attempts = await Promise.all(
       pages.map(async (page) => {
         const cookies = sessionCookies(page)
-        const options = await postWithSession(client, `${path}/options`, cookies)
+        const options = await requestOptions(client, path, cookies)
         options.assertStatus(200)
         return { cookies, result: registration(options.body().challenge) }
       })
@@ -254,7 +257,7 @@ test.group('Authentication', (group) => {
     const used = await makeInvitation()
     const cookies = sessionCookies(await client.get('/login'))
     const path = `/link/invitation/${used.token}`
-    const options = await postWithSession(client, `${path}/options`, cookies)
+    const options = await requestOptions(client, path, cookies)
     const accepted = await postWithSession(
       client,
       path,
@@ -283,7 +286,7 @@ test.group('Authentication', (group) => {
     const { token, id } = await makeInvitation()
     const cookies = sessionCookies(await client.get('/login'))
     const path = `/link/invitation/${token}`
-    const options = await postWithSession(client, `${path}/options`, cookies)
+    const options = await requestOptions(client, path, cookies)
     options.assertStatus(200)
     const result = registration(options.body().challenge, { userVerified: false })
     const rejected = await postWithSession(client, path, cookies, result)
@@ -325,7 +328,7 @@ test.group('Authentication', (group) => {
     page.assertTextIncludes('Déconnecte-toi')
     const path = `/link/invitation/${token}`
     const csrf = sessionCookies(page)
-    const options = await postWithSession(client, `${path}/options`, csrf)
+    const options = await requestOptions(client, path, csrf)
     options.assertStatus(403)
     const accepted = await postWithSession(client, path, csrf)
     accepted.assertStatus(403)
@@ -373,7 +376,7 @@ test.group('Authentication', (group) => {
         .get('/invitation/unknown')
         .header('X-Forwarded-For', `192.0.2.${attempt + 1}`)
       forwarded.assertStatus(404)
-      const options = await postWithSession(client, '/login/options', guest)
+      const options = await requestOptions(client, '/login', guest)
       options.assertStatus(200)
       const login = await postWithSession(client, '/login', guest)
       login.assertStatus(401)
@@ -408,37 +411,161 @@ test.group('Authentication', (group) => {
     assert,
     client,
   }) => {
+    const before = await storedRows()
     const guest = sessionCookies(await client.get('/login'))
-    const initial = await postWithSession(client, '/login/options', guest)
+    const initial = await requestOptions(client, '/login', guest)
     initial.assertStatus(200)
+    const renewed = await requestOptions(client, '/login', guest)
+    renewed.assertStatus(200)
+    assert.notEqual(renewed.body().challenge, initial.body().challenge)
+    assert.deepEqual(await storedRows(), before)
+
+    const refused = await postWithSession(client, '/login', guest, { id: 'unknown' })
+    refused.assertStatus(401)
+    const used = () => db.from('used_challenges').where('value', renewed.body().challenge).first()
+    const row = await used()
+    assert.closeTo(Number(row.expires_at), Date.now() + 5 * 60 * 1000, 5000)
+    await db.from('used_challenges').update({ expires_at: Date.now() - 1 })
+
+    const other = sessionCookies(await client.get('/login'))
+    await requestOptions(client, '/login', other)
+    await postWithSession(client, '/login', other, { id: 'unknown' })
+    assert.isNull(await used())
+    assert.lengthOf(await db.from('used_challenges'), 1)
+  })
+
+  test('Outstanding and used challenges of some visitors never block another one', async ({
+    assert,
+    client,
+  }) => {
+    const { token } = await makeInvitation()
+    const path = `/link/invitation/${token}`
+    const before = await storedRows()
+    const visitor = sessionCookies(await client.get('/login'))
+    for (let batch = 0; batch < 3; batch++) {
+      const responses = await Promise.all(
+        Array.from({ length: 50 }, async () => {
+          const cookies = sessionCookies(await client.get('/login'))
+          return [
+            await requestOptions(client, '/login', cookies),
+            await requestOptions(client, path, cookies),
+          ]
+        })
+      )
+      for (const response of responses.flat()) response.assertStatus(200)
+    }
+    const options = await requestOptions(client, path, visitor)
+    options.assertStatus(200)
+    assert.deepEqual(await storedRows(), before)
+
     await db.rawQuery(
-      `WITH RECURSIVE numbers(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM numbers WHERE i<9999)
-       INSERT INTO login_challenges (session_id, purpose, value, expires_at)
-       SELECT 'fixture-' || i, 'login', 'fixture-' || i, ? FROM numbers`,
+      `WITH RECURSIVE numbers(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM numbers WHERE i<20000)
+       INSERT INTO used_challenges (value, expires_at) SELECT 'fixture-' || i, ? FROM numbers`,
       [Date.now() + 60_000]
     )
     try {
-      const other = sessionCookies(await client.get('/login'))
-      const full = await postWithSession(client, '/login/options', other)
-      assert.equal(full.status(), 503)
-      const renewed = await postWithSession(client, '/login/options', guest)
-      renewed.assertStatus(200)
-      assert.notEqual(renewed.body().challenge, initial.body().challenge)
-      await db.from('login_challenges').where('session_id', 'fixture-1').update({ expires_at: 0 })
-      const freed = await postWithSession(client, '/login/options', other)
-      freed.assertStatus(200)
-      const count = await db.from('login_challenges').count('* as total').first()
-      assert.equal(count?.total, 10_000)
+      const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+      const key = registration(options.body().challenge, { publicKey })
+      const accepted = await postWithSession(client, path, visitor, key)
+      accepted.assertStatus(200)
+
+      const guest = sessionCookies(await client.get('/login'))
+      const login = await requestOptions(client, '/login', guest)
+      login.assertStatus(200)
+      const credential = { id: key.id, privateKey, userHandle: options.body().user.id }
+      const signedIn = await postWithSession(
+        client,
+        '/login',
+        guest,
+        authentication(login.body().challenge, credential)
+      )
+      signedIn.assertStatus(200)
     } finally {
-      await db.from('login_challenges').whereLike('session_id', 'fixture-%').delete()
+      await db.from('used_challenges').whereLike('value', 'fixture-%').delete()
     }
+  })
+
+  test('AUTH-3 ties a challenge to its Invitation', async ({ client }) => {
+    const [first, second] = [await makeInvitation(), await makeInvitation()].map(
+      ({ token }) => `/link/invitation/${token}`
+    )
+    const guest = sessionCookies(await client.get('/login'))
+    const options = await requestOptions(client, first, guest)
+    const key = registration(options.body().challenge)
+    const elsewhere = await postWithSession(client, second, guest, key)
+    elsewhere.assertStatus(400)
+    const accepted = await postWithSession(client, first, guest, key)
+    accepted.assertStatus(200)
+  })
+
+  test('The longest return path and a challenge fit in the session cookie', async ({
+    assert,
+    client,
+  }) => {
+    const target = `/?q=${'é'.repeat(340)}`
+    const url = new URL(target, env.get('APP_URL'))
+    const path = `${url.pathname}${url.search}`.padEnd(2048, 'a')
+    const guest = sessionCookies(await client.get(path).redirects(0))
+    const { token } = await makeInvitation()
+    const options = await requestOptions(client, `/link/invitation/${token}`, guest)
+    options.assertStatus(200)
+    const written = [options.headers()['set-cookie']].flat()
+    const data = written.find((cookie) => cookie?.startsWith(guest['gifts-session']))
+    assert.isDefined(data)
+    // Browsers drop a cookie whose name and value exceed 4096 bytes.
+    assert.isAtMost(data!.split(';')[0].length, 4096)
+    const accepted = await postWithSession(
+      client,
+      `/link/invitation/${token}`,
+      guest,
+      registration(options.body().challenge)
+    )
+    accepted.assertStatus(200)
+    assert.equal(accepted.body().redirect, path)
+  })
+
+  test('AUTH-3 consumes a challenge once under concurrency and not when throttled', async ({
+    assert,
+    client,
+  }) => {
+    const { token } = await makeInvitation()
+    const path = `/link/invitation/${token}`
+    const enrollment = sessionCookies(await client.get('/login'))
+    const options = await requestOptions(client, path, enrollment)
+    const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    const key = registration(options.body().challenge, { publicKey })
+    const enrolled = await postWithSession(client, path, enrollment, key)
+    enrolled.assertStatus(200)
+    const credential = { id: key.id, privateKey, userHandle: options.body().user.id }
+
+    const guest = sessionCookies(await client.get('/login'))
+    const login = await requestOptions(client, '/login', guest)
+    const valid = authentication(login.body().challenge, credential)
+    const other = sessionCookies(await client.get('/login'))
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const failed = await postWithSession(client, '/login', other)
+      failed.assertStatus(401)
+    }
+    const before = await storedRows()
+    const throttled = await postWithSession(client, '/login', guest, valid)
+    throttled.assertStatus(429)
+    assert.deepEqual(await storedRows(), before)
+
+    await limiter.clear(['memory'])
+    const responses = await Promise.all([
+      postWithSession(client, '/login', guest, valid),
+      postWithSession(client, '/login', guest, valid),
+    ])
+    assert.deepEqual(responses.map((response) => response.status()).sort(), [200, 401])
+    const replay = await postWithSession(client, '/login', guest, valid)
+    replay.assertStatus(401)
   })
 
   test('Duplicate credentials leave the Invitation usable', async ({ assert, client }) => {
     const guest = sessionCookies(await client.get('/login'))
     const { id, token } = await makeInvitation()
     const path = `/link/invitation/${token}`
-    const options = await postWithSession(client, `${path}/options`, guest)
+    const options = await requestOptions(client, path, guest)
     const result = registration(options.body().challenge)
     const login = await demoSession(client)
     login.assertStatus(302)
@@ -456,7 +583,7 @@ test.group('Authentication', (group) => {
     rejected.assertStatus(400)
     assert.isNull(await db.from('accounts').where('person_id', id).first())
     assert.isDefined(await db.from('one_time_links').where('person_id', id).first())
-    const retry = await postWithSession(client, `${path}/options`, guest)
+    const retry = await requestOptions(client, path, guest)
     const accepted = await postWithSession(
       client,
       path,
@@ -476,7 +603,7 @@ test.group('Authentication', (group) => {
     const cookies = sessionCookies(guest)
     const { token } = await makeInvitation()
     const path = `/link/invitation/${token}`
-    const options = await postWithSession(client, `${path}/options`, cookies)
+    const options = await requestOptions(client, path, cookies)
     options.assertStatus(200)
     const enrolled = await postWithSession(
       client,

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import type { HttpContext } from '@adonisjs/core/http'
 import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
 import {
@@ -14,57 +15,34 @@ const origin = env.get('APP_URL')
 const rpID = new URL(origin).hostname
 const lifetime = 5 * 60 * 1000
 
-async function saveChallenge(
-  sessionId: string,
-  purpose: string,
-  value: string,
-  userHandle?: string
-) {
-  const challenge = {
-    session_id: sessionId,
-    purpose,
-    value,
-    user_handle: userHandle ?? null,
-    expires_at: Date.now() + lifetime,
-  }
-  // Limit outstanding options independently of the attempt counters.
-  const stored = await db.transaction(async (trx) => {
-    await trx.from('login_challenges').where('expires_at', '<=', Date.now()).delete()
-    return trx.rawQuery<{ value: string }[]>(
-      `INSERT INTO login_challenges (session_id, purpose, value, user_handle, expires_at)
-       SELECT ?, ?, ?, NULLIF(?, ''), ?
-       WHERE EXISTS (
-         SELECT 1 FROM login_challenges WHERE session_id = ? AND purpose = ?
-       ) OR (SELECT COUNT(*) FROM login_challenges) < 10000
-       ON CONFLICT (session_id, purpose) DO UPDATE SET
-         value = excluded.value, user_handle = excluded.user_handle, expires_at = excluded.expires_at
-       RETURNING value`,
-      [
-        sessionId,
-        purpose,
-        value,
-        challenge.user_handle ?? '',
-        challenge.expires_at,
-        sessionId,
-        purpose,
-      ]
-    )
-  })
-  return stored.length > 0
+type Session = HttpContext['session']
+type Challenge = { purpose: string; value: string; userHandle?: string; expiresAt: number }
+
+const sessionKey = 'auth.challenge'
+
+// Anonymous sessions live in an encrypted cookie: asking for options stores nothing in SQLite.
+function saveChallenge(session: Session, purpose: string, value: string, userHandle?: string) {
+  const challenge: Challenge = { purpose, value, userHandle, expiresAt: Date.now() + lifetime }
+  session.put(sessionKey, challenge)
 }
 
-async function consumeChallenge(sessionId: string, purpose: string) {
-  const [challenge] = await db.rawQuery<
-    { value: string; user_handle: string | null; expires_at: number }[]
-  >(
-    'DELETE FROM login_challenges WHERE session_id = ? AND purpose = ? RETURNING value, user_handle, expires_at',
-    [sessionId, purpose]
+async function consumeChallenge(session: Session, purpose: string) {
+  const challenge: Challenge | undefined = session.get(sessionKey)
+  if (challenge?.purpose !== purpose) return null
+  session.forget(sessionKey)
+
+  // A browser can send an old cookie again, so SQLite remembers used challenges until they expire.
+  await db.from('used_challenges').where('expires_at', '<=', Date.now()).delete()
+  const claimed = await db.rawQuery<{ value: string }[]>(
+    'INSERT INTO used_challenges (value, expires_at) VALUES (?, ?) ON CONFLICT DO NOTHING RETURNING value',
+    [challenge.value, challenge.expiresAt]
   )
-  return challenge && challenge.expires_at > Date.now() ? challenge : null
+  // Check the deadline last: a cleanup may have just forgotten this challenge.
+  return claimed.length > 0 && challenge.expiresAt > Date.now() ? challenge : null
 }
 
 export async function registrationOptions(
-  sessionId: string,
+  session: Session,
   invitationId: string,
   personName: string
 ) {
@@ -78,18 +56,13 @@ export async function registrationOptions(
     authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
     timeout: lifetime,
   })
-  const saved = await saveChallenge(
-    sessionId,
-    invitationId,
-    options.challenge,
-    userID.toString('base64url')
-  )
-  return saved ? options : null
+  saveChallenge(session, invitationId, options.challenge, userID.toString('base64url'))
+  return options
 }
 
-export async function verifyRegistration(sessionId: string, invitationId: string, input: unknown) {
-  const challenge = await consumeChallenge(sessionId, invitationId)
-  if (!challenge?.user_handle) return null
+export async function verifyRegistration(session: Session, invitationId: string, input: unknown) {
+  const challenge = await consumeChallenge(session, invitationId)
+  if (!challenge?.userHandle) return null
   const response = input as RegistrationResponseJSON
   try {
     const { verified, registrationInfo } = await verifyRegistrationResponse({
@@ -100,24 +73,24 @@ export async function verifyRegistration(sessionId: string, invitationId: string
       requireUserVerification: true,
     })
     if (!verified || !registrationInfo) return null
-    return { credential: registrationInfo.credential, userHandle: challenge.user_handle }
+    return { credential: registrationInfo.credential, userHandle: challenge.userHandle }
   } catch {
     return null
   }
 }
 
-export async function authenticationOptions(sessionId: string) {
+export async function authenticationOptions(session: Session) {
   const options = await generateAuthenticationOptions({
     rpID,
     userVerification: 'required',
     timeout: lifetime,
   })
-  const saved = await saveChallenge(sessionId, 'login', options.challenge)
-  return saved ? options : null
+  saveChallenge(session, 'login', options.challenge)
+  return options
 }
 
-export async function verifyAuthentication(sessionId: string, input: unknown) {
-  const challenge = await consumeChallenge(sessionId, 'login')
+export async function verifyAuthentication(session: Session, input: unknown) {
+  const challenge = await consumeChallenge(session, 'login')
   const response = input as AuthenticationResponseJSON
   if (!challenge || typeof response?.id !== 'string') return null
 

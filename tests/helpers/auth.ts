@@ -50,6 +50,25 @@ export function postWithSession(
     .json(body)
 }
 
+/** Requests ceremony options and keeps the session cookies they return, like a browser. */
+export async function requestOptions(
+  client: ApiClient,
+  path: string,
+  cookies: Record<string, string>
+) {
+  const response = await postWithSession(client, `${path}/options`, cookies)
+  Object.assign(cookies, sessionCookies(response))
+  return response
+}
+
+/** Ages the challenge held in the session cookie past its server-side deadline. */
+export function expireChallenge(cookies: Record<string, string>) {
+  const session = cookies[cookies['gifts-session']] as unknown as {
+    auth: { challenge: { expiresAt: number } }
+  }
+  session.auth.challenge.expiresAt = Date.now() - 1
+}
+
 export function registration(
   challenge: string,
   {
