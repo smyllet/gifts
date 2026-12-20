@@ -53,7 +53,7 @@ export default class InvitationsController {
       title: i18n.t(`auth.${kind}_title`),
       busyLabel: i18n.t('auth.confirming'),
       greeting: i18n.t('auth.greeting', { name: invitation.name }),
-      initial: [...invitation.name][0].toLocaleUpperCase('fr'),
+      person: { name: invitation.name, color: invitation.color, shape: invitation.shape },
       intro: i18n.t(`auth.${kind}_intro`),
       noteTitle: i18n.t('auth.invitation_note_title'),
       note: i18n.t('auth.invitation_note'),

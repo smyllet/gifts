@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
-import { Copy, Share2 } from 'lucide-vue-next'
+import { Copy, Share2, UsersRound } from 'lucide-vue-next'
 import { Link } from '@adonisjs/inertia/vue'
 import { router } from '@inertiajs/vue3'
 import { nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { Button } from '~/components/ui/button'
 import DialogContent from '~/components/ui/dialog/dialog_content.vue'
 import DialogTitle from '~/components/ui/dialog/dialog_title.vue'
+import AvatarChoices from '~/components/avatar_choices.vue'
+import PersonAvatar from '~/components/person_avatar.vue'
+import { avatarColors, avatarShapes } from '~/avatar_palette'
+import type { AvatarLabels, PersonAppearance } from '~/types'
 import Input from '~/components/ui/input.vue'
 import Status from '~/components/ui/status.vue'
 import { jsonRequest } from '~/composables/json_request'
@@ -16,9 +20,13 @@ const props = defineProps<{
   labels: Record<string, string>
   method: 'POST' | 'PUT' | 'DELETE'
   url: string
-  field?: 'name' | 'exact' | 'select'
+  field?: 'name' | 'exact' | 'profile'
+  choiceField?: 'personIds' | 'groupIds'
+  avatar?: PersonAppearance
+  avatarLabels?: AvatarLabels
+  iconOnly?: boolean
   initial?: string
-  choices?: Array<{ id: string; name: string; help?: string }>
+  choices?: Array<{ id: string; name: string } & Partial<PersonAppearance>>
   focusTarget?: string
   announce?: (message: string) => void
   groups?: Array<{ id: string; name: string }>
@@ -39,12 +47,16 @@ const props = defineProps<{
 const uid = useId()
 const dialog = ref<InstanceType<typeof DialogContent>>()
 let opener: HTMLElement | null = null
-const input = ref<HTMLSelectElement>()
+const choiceList = ref<HTMLFieldSetElement>()
+const firstChoice = () =>
+  choiceList.value?.querySelector<HTMLInputElement>('input[type="checkbox"]')
 const nameInput = ref<InstanceType<typeof Input>>()
 const cancel = ref<InstanceType<typeof Button>>()
 const heading = ref<InstanceType<typeof DialogTitle>>()
 const linkField = ref<InstanceType<typeof Input>>()
 const value = ref('')
+const color = ref<PersonAppearance['color']>(avatarColors[0])
+const shape = ref<PersonAppearance['shape']>(avatarShapes[0])
 const selected = ref<string[]>([])
 const matches = ref<Array<{ id: string; href: string; message: string }>>([])
 const busy = ref(false)
@@ -102,14 +114,15 @@ async function open(trigger?: HTMLElement | null) {
   clear()
   const current = opening
   opener = trigger ?? (document.activeElement as HTMLElement | null)
-  value.value = props.initial ?? ''
+  value.value = props.avatar?.name ?? props.initial ?? ''
+  if (props.avatar) ({ color: color.value, shape: shape.value } = props.avatar)
   selected.value = []
   matches.value = []
   setStatus('')
   await nextTick()
   if (current !== opening) return
   dialog.value?.show()
-  if (props.field) (input.value ?? nameInput.value?.$el)?.focus()
+  if (props.field || props.choiceField) (nameInput.value?.$el ?? firstChoice())?.focus()
   else if (props.linkKind === 'invitation') {
     heading.value?.$el.focus()
     void submit()
@@ -119,14 +132,17 @@ async function open(trigger?: HTMLElement | null) {
 defineExpose({ open })
 
 async function submit() {
-  if (busy.value || !dialog.value?.element?.open) return
+  if (busy.value || !dialog.value?.element?.open || (props.choiceField && !selected.value.length))
+    return
   const current = opening
   const stillOpen = () => current === opening && dialog.value?.element?.open
   busy.value = true
   error.value = ''
   const body: Record<string, unknown> = {}
   if (props.field === 'name' || props.field === 'exact') body.name = value.value
-  if (props.field === 'select') body.personId = value.value
+  if (props.field === 'profile')
+    Object.assign(body, { name: value.value, color: color.value, shape: shape.value })
+  if (props.choiceField) body[props.choiceField] = selected.value
   if (props.groups)
     Object.assign(body, { groupIds: selected.value, confirmed: matches.value.length > 0 })
   if (props.adminRight !== undefined) body.isAdmin = props.adminRight
@@ -182,7 +198,7 @@ async function submit() {
       await nextTick()
       if (stillOpen() && link.value) linkField.value?.$el.focus()
       else if (stillOpen() && !dialog.value?.element?.contains(document.activeElement)) {
-        ;(input.value ?? nameInput.value?.$el ?? cancel.value?.$el)?.focus()
+        ;(nameInput.value?.$el ?? firstChoice() ?? cancel.value?.$el)?.focus()
       }
     }
   }
@@ -214,7 +230,8 @@ async function share() {
   <Button
     v-if="!manual"
     :variant="primary ? 'default' : quiet ? 'ghost' : 'secondary'"
-    :aria-label="ariaLabel ?? (shortLabel ? title : undefined)"
+    :aria-label="ariaLabel ?? (shortLabel || iconOnly ? title : undefined)"
+    :size="iconOnly ? 'icon' : undefined"
     type="button"
     @click="open($event.currentTarget as HTMLElement)"
   >
@@ -223,7 +240,7 @@ async function share() {
       <span class="mobile-label">{{ shortLabel }}</span>
       <span class="desktop-label">{{ buttonLabel ?? title }}</span>
     </template>
-    <template v-else>{{ buttonLabel ?? title }}</template>
+    <template v-else-if="!iconOnly">{{ buttonLabel ?? title }}</template>
   </Button>
   <Status v-if="!props.announce" v-model="status" />
 
@@ -249,29 +266,48 @@ async function share() {
         </div>
       </template>
       <template v-else>
-        <p v-if="help">{{ help }}</p>
-        <div v-if="field === 'name' || field === 'exact'" class="panel-field">
+        <div v-if="field === 'profile'" class="avatar-preview">
+          <PersonAvatar :name="value" :color="color" :shape="shape" />
+        </div>
+        <p v-if="help && !choiceField">{{ help }}</p>
+        <div
+          v-if="field === 'name' || field === 'exact' || field === 'profile'"
+          class="panel-field"
+        >
           <label :for="`${uid}-name`">{{
             field === 'exact' ? labels.exact_name : labels.name
           }}</label>
           <Input :id="`${uid}-name`" ref="nameInput" v-model="value" :readonly="busy" required />
         </div>
-        <div v-if="field === 'select'" class="panel-field">
-          <label :for="`${uid}-person`">{{ labels.select_person }}</label>
-          <select :id="`${uid}-person`" ref="input" v-model="value" :disabled="busy" required>
-            <option value="">{{ labels.select_person }}</option>
-            <option v-for="person in choices" :key="person.id" :value="person.id">
-              {{ person.name }}
-            </option>
-          </select>
-        </div>
-        <p v-if="field === 'select' && choices?.some((person) => person.help)" aria-live="polite">
-          {{ choices.find((person) => person.id === value)?.help }}
-        </p>
+        <AvatarChoices
+          v-if="field === 'profile' && avatarLabels"
+          v-model:color="color"
+          v-model:shape="shape"
+          :labels="avatarLabels"
+          :disabled="busy"
+        />
+        <fieldset v-if="choiceField" ref="choiceList" :disabled="busy" class="choice-list">
+          <legend class="sr-only">
+            {{ labels[choiceField === 'groupIds' ? 'groups' : 'people'] ?? title }}
+          </legend>
+          <label v-for="choice in choices" :key="choice.id" class="admin-choice">
+            <input v-model="selected" type="checkbox" :value="choice.id" />
+            <PersonAvatar
+              v-if="choice.color && choice.shape"
+              :name="choice.name"
+              :color="choice.color"
+              :shape="choice.shape"
+            />
+            <UsersRound v-else aria-hidden="true" class="row-icon" />
+            <bdi>{{ choice.name }}</bdi>
+          </label>
+        </fieldset>
+        <p v-if="help && choiceField" class="section-help">{{ help }}</p>
         <fieldset v-if="groups?.length" :disabled="busy">
           <legend>{{ labels.groups }}</legend>
           <label v-for="group in groups" :key="group.id" class="admin-choice">
             <input v-model="selected" type="checkbox" :value="group.id" />
+            <UsersRound aria-hidden="true" class="row-icon" />
             <bdi>{{ group.name }}</bdi>
           </label>
         </fieldset>
@@ -293,16 +329,20 @@ async function share() {
           type="submit"
           :aria-busy="busy"
           :aria-label="
-            shortSubmitLabel && !busy && !matches.length ? (submitLabel ?? title) : undefined
+            !choiceField && shortSubmitLabel && !busy && !matches.length
+              ? (submitLabel ?? title)
+              : undefined
           "
-          :disabled="busy"
+          :disabled="busy || Boolean(choiceField && !selected.length)"
         >
           {{
             busy
               ? labels.busy
               : matches.length
                 ? labels.create_anyway
-                : (shortSubmitLabel ?? submitLabel ?? title)
+                : choiceField
+                  ? labels.add_count?.replace('{count}', String(selected.length))
+                  : (shortSubmitLabel ?? submitLabel ?? title)
           }}
         </Button>
       </div>

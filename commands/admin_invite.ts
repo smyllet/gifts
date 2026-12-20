@@ -20,13 +20,15 @@ export default class AdminInvite extends BaseCommand {
 
     const name = normalizeName(this.name)
     const { default: db } = await import('@adonisjs/lucid/services/db')
+    const { assignAvatar } = await import('#services/person_appearance')
     const { createInvitation } = await import('#services/one_time_link_service')
     const { default: env } = await import('#start/env')
     const { default: router } = await import('@adonisjs/core/services/router')
     router.commit()
     const token = await db.transaction(async (trx) => {
       const id = randomUUIDv7()
-      await trx.table('people').insert({ id, name, color: 'mint' })
+      await trx.rawQuery('UPDATE people SET id = id WHERE 0')
+      await trx.table('people').insert({ id, name, ...(await assignAvatar(trx)) })
       return createInvitation(trx, id, true)
     })
     const path = router.urlBuilder.urlFor('invitations.show', { token })

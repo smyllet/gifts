@@ -59,6 +59,9 @@ export interface ApiDefinition {
     store: typeof routes['admin/managers.store']
     destroy: typeof routes['admin/managers.destroy']
   }
+  adminPersonGroups: {
+    store: typeof routes['admin/person_groups.store']
+  }
   adminLinks: {
     store: typeof routes['admin/links.store']
     destroy: typeof routes['admin/links.destroy']

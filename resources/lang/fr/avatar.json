@@ -1,0 +1,32 @@
+{
+  "color": "Couleur",
+  "shape": "Forme",
+  "colors": {
+    "rose": "Rose",
+    "apricot": "Abricot",
+    "yellow": "Jaune",
+    "lime": "Tilleul",
+    "sage": "Sauge",
+    "mint": "Vert d’eau",
+    "turquoise": "Turquoise",
+    "sky": "Bleu ciel",
+    "periwinkle": "Pervenche",
+    "lavender": "Lavande",
+    "lilac": "Lilas",
+    "mist": "Brume"
+  },
+  "shapes": {
+    "clover": "Trèfle",
+    "square": "Carré",
+    "arch": "Arche",
+    "medallion": "Médaillon",
+    "flower": "Fleur",
+    "circle": "Cercle",
+    "diamond": "Losange",
+    "hexagon": "Hexagone",
+    "pill": "Gélule verticale",
+    "pentagon": "Pentagone",
+    "capsule": "Gélule horizontale",
+    "shield": "Écusson"
+  }
+}

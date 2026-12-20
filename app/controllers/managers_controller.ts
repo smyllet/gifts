@@ -1,10 +1,10 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { accountTransaction } from '#services/account_session'
 import { adminTransaction } from '#services/admin_transaction'
-import { appointManager, removeManager } from '#services/managers'
-import { membershipValidator } from '#validators/administration'
+import { appointManagers, removeManager } from '#services/managers'
+import { peopleMembershipValidator } from '#validators/administration'
 
-function managerResult(ctx: HttpContext, result: Awaited<ReturnType<typeof appointManager>>) {
+function managerResult(ctx: HttpContext, result: Awaited<ReturnType<typeof appointManagers>>) {
   if (result === 'not_found')
     return ctx.response.notFound({ message: ctx.i18n.t('interface.not_found') })
   if (result !== 'added')
@@ -18,16 +18,16 @@ function removalResult(ctx: HttpContext, removed: boolean) {
 }
 
 function candidate(ctx: HttpContext) {
-  return membershipValidator.validate(ctx.request.body(), {
+  return peopleMembershipValidator.validate(ctx.request.body(), {
     messagesProvider: ctx.i18n.createMessagesProvider('admin_validation'),
   })
 }
 
 export default class ManagersController {
   async adminStore(ctx: HttpContext) {
-    const { personId } = await candidate(ctx)
+    const { personIds } = await candidate(ctx)
     const result = await adminTransaction(ctx, (trx) =>
-      appointManager(trx, ctx.params.id, personId, false)
+      appointManagers(trx, ctx.params.id, personIds, false)
     )
     return managerResult(ctx, result)
   }
@@ -40,9 +40,9 @@ export default class ManagersController {
   }
 
   async store(ctx: HttpContext) {
-    const { personId } = await candidate(ctx)
+    const { personIds } = await candidate(ctx)
     const result = await accountTransaction(ctx, (trx, account) =>
-      appointManager(trx, account.person_id, personId, true)
+      appointManagers(trx, account.person_id, personIds, true)
     )
     return managerResult(ctx, result)
   }

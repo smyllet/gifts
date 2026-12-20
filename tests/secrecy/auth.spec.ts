@@ -186,7 +186,11 @@ test('Moi only exposes and changes the active Account’s devices and sessions',
   const invalid = await request('put', target, member).json({ name: ' ' })
   invalid.assertStatus(422)
   invalid.assertTextIncludes('Indique un nom pour cet appareil.')
-  const renamedPerson = await request('put', '/me', member).json({ name: 'Orcelin Sureau' })
+  const renamedPerson = await request('put', '/me', member).json({
+    name: 'Orcelin Sureau',
+    color: 'lilac',
+    shape: 'shield',
+  })
   renamedPerson.assertStatus(200)
   const renamedPersonPage = await client.get('/me').cookies(member).accept('html')
   renamedPersonPage.assertTextIncludes('Orcelin Sureau')
@@ -296,9 +300,10 @@ test('Administration actions return only their public result and reload protecte
   const created = await write('post', '/admin/people', 201, { name: 'Nébuline', groupIds: [] })
   const person = created.href as string
   const group = createdGroup.href as string
-  await write('put', person, 200, { name: 'Nébuline Sureau' })
+  await write('put', person, 200, { name: 'Nébuline Sureau', color: 'lime', shape: 'circle' })
   await write('put', group, 200, { name: 'Pervenche du soir' })
-  await write('post', group + '/people', 200, { personId: person.split('/').at(-1) })
+  await write('post', person + '/groups', 200, { groupIds: [group.split('/').at(-1)] })
+  await write('post', group + '/people', 200, { personIds: [person.split('/').at(-1)] })
   const result = await write('post', person + '/link', 201, { kind: 'invitation' })
   const token = new URL(result.link).pathname.split('/').at(-1)!
   for (const path of [person, group, '/admin/people', '/admin/groups', '/', '/me']) {
@@ -313,7 +318,7 @@ test('Administration actions return only their public result and reload protecte
   await write('put', target, 200, { isAdmin: true })
   await write('put', target, 200, { isAdmin: false })
   await write('delete', group + '/people/' + person.split('/').at(-1), 200)
-  await write('delete', person, 200, { name: 'Nébuline Sureau' })
+  await write('delete', person, 200, { name: 'Nébuline Sureau', color: 'lime', shape: 'circle' })
   await write('delete', group, 200)
   for (const path of ['/admin/people', '/admin/groups']) {
     const page = await client.get(path).cookies(admin).accept('html')

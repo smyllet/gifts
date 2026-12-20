@@ -66,6 +66,35 @@ test.group('Managers', (group) => {
     }
   })
 
+  test('MGR-11 appoints all Managers or returns the highest-priority refusal without writing', async ({
+    assert,
+    client,
+  }) => {
+    const admin = managerApi(client, await managerSession(client))
+    const member = managerApi(client, await managerSession(client, memberPerson))
+    const eligible = await makeInvitation('Solébrume')
+    await createAccount(eligible.id)
+    const outside = await makeInvitation('Étolune')
+    await createAccount(outside.id)
+    const without = await makeInvitation('Ombrétoile')
+    await managerGroup(memberPerson.id, adminPerson.id, eligible.id, without.id)
+    for (const [actor, path, unknown] of [
+      [admin, `/admin/people/${memberPerson.id}/managers`, randomUUIDv7()],
+      [member, '/me/managers', outside.id],
+    ] as const) {
+      await expectStatus(actor('post', path, { personIds: [] }), 422)
+      await expectStatus(actor('post', path, { personIds: [adminPerson.id, without.id] }), 409)
+      await expectStatus(
+        actor('post', path, { personIds: [adminPerson.id, without.id, unknown] }),
+        404
+      )
+      assert.deepEqual(await managerIds(memberPerson.id), [])
+      await expectStatus(actor('post', path, { personIds: [adminPerson.id, eligible.id] }), 200)
+      assert.sameMembers(await managerIds(memberPerson.id), [adminPerson.id, eligible.id])
+      await managerRows(memberPerson.id).delete()
+    }
+  })
+
   test('MGR-1 only an Admin can appoint for someone else, and invalid appointments are refused', async ({
     assert,
     client,
@@ -77,26 +106,26 @@ test.group('Managers', (group) => {
     const withoutAccount = await makeInvitation('Rosétoile')
     await managerGroup(adminPerson.id, memberPerson.id, target.id)
     const path = `/admin/people/${target.id}/managers`
-    const choice = { personId: memberPerson.id }
+    const choice = { personIds: [memberPerson.id] }
     await expectLogin(guest('post', path, choice))
     await expectStatus(member('post', path, choice), 403)
-    const noAccount = await admin('post', path, { personId: withoutAccount.id })
+    const noAccount = await admin('post', path, { personIds: [withoutAccount.id] })
     noAccount.assertStatus(409)
     noAccount.assertBodyContains({ message: 'Cette Personne doit avoir un Compte.' })
     assert.lengthOf(await managerRows(target.id), 0)
     const self = await admin('post', `/admin/people/${adminPerson.id}/managers`, {
-      personId: adminPerson.id,
+      personIds: [adminPerson.id],
     })
     self.assertStatus(409)
     self.assertBodyContains({ message: 'Tu ne peux pas être ton propre Manager.' })
     assert.lengthOf(await managerRows(adminPerson.id), 0)
     await expectStatus(admin('post', path, choice), 200)
     await expectStatus(admin('post', path, choice), 409)
-    await expectStatus(member('post', path, { personId: adminPerson.id }), 403)
+    await expectStatus(member('post', path, { personIds: [adminPerson.id] }), 403)
     await expectLogin(guest('post', '/me/managers', choice))
     await expectStatus(member('post', '/me/managers', choice), 409)
     await expectStatus(
-      member('post', '/me/managers', { personId: adminPerson.id, managedPersonId: target.id }),
+      member('post', '/me/managers', { personIds: [adminPerson.id], managedPersonId: target.id }),
       200
     )
     assert.deepEqual(await managerIds(target.id), [memberPerson.id])
@@ -117,7 +146,7 @@ test.group('Managers', (group) => {
         .cookies(cookies)
         .header('X-Inertia', 'true')
         .header('X-Inertia-Version', '1')
-    await expectStatus(member('post', '/me/managers', { personId: adminPerson.id }), 200)
+    await expectStatus(member('post', '/me/managers', { personIds: [adminPerson.id] }), 200)
     const current = await pageProps(moi())
     assert.deepEqual(
       current.managers.map((row: { name: string }) => row.name),
@@ -135,7 +164,7 @@ test.group('Managers', (group) => {
     const admin = managerApi(client, await managerSession(client))
     const target = await makeInvitation()
     await expectStatus(
-      admin('post', `/admin/people/${target.id}/managers`, { personId: adminPerson.id }),
+      admin('post', `/admin/people/${target.id}/managers`, { personIds: [adminPerson.id] }),
       200
     )
     const cookies = sessionCookies(await client.get(`/invitation/${target.token}`))
@@ -169,7 +198,7 @@ test.group('Managers', (group) => {
     const target = await makeInvitation()
     const path = `/admin/people/${target.id}/managers`
     for (const personId of [adminPerson.id, memberPerson.id]) {
-      await expectStatus(admin('post', path, { personId }), 200)
+      await expectStatus(admin('post', path, { personIds: [personId] }), 200)
     }
     const moi = await client
       .get('/me')
@@ -201,7 +230,7 @@ test.group('Managers', (group) => {
     await managerSession(client, memberPerson)
     const target = await makeInvitation()
     await expectStatus(
-      admin('post', `/admin/people/${target.id}/managers`, { personId: memberPerson.id }),
+      admin('post', `/admin/people/${target.id}/managers`, { personIds: [memberPerson.id] }),
       200
     )
     const before = await db.from('people').where('id', target.id).firstOrFail()
@@ -232,22 +261,22 @@ test.group('Managers', (group) => {
         .cookies(cookies)
         .header('X-Inertia', 'true')
         .header('X-Inertia-Version', '1')
-    const { managerChoices: choices } = await pageProps(moi())
+    const { managerChoices: choices, managerLabels } = await pageProps(moi())
     assert.deepEqual(
       choices.map((row: { id: string }) => row.id),
       [adminPerson.id]
     )
     assert.equal(
-      choices[0].help,
-      `${adminPerson.name} pourra modifier tes listes, voir les listes que tu vois et ce que tu offres, et réserver en ton nom.`
+      managerLabels.add_help,
+      'Un Manager peut modifier tes listes, voir les listes que tu vois et ce que tu offres, et réserver en ton nom.'
     )
-    const unknown = await member('post', '/me/managers', { personId: randomUUIDv7() })
-    const outside = await member('post', '/me/managers', { personId: outsider.id })
+    const unknown = await member('post', '/me/managers', { personIds: [randomUUIDv7()] })
+    const outside = await member('post', '/me/managers', { personIds: [outsider.id] })
     outside.assertStatus(404)
     unknown.assertStatus(404)
     assert.deepEqual(outside.body(), unknown.body())
-    await expectStatus(member('post', '/me/managers', { personId: target.id }), 409)
-    await expectStatus(member('post', '/me/managers', { personId: adminPerson.id }), 200)
+    await expectStatus(member('post', '/me/managers', { personIds: [target.id] }), 409)
+    await expectStatus(member('post', '/me/managers', { personIds: [adminPerson.id] }), 200)
     const afterAppointment = await pageProps(moi())
     assert.deepEqual(afterAppointment.managerChoices, [])
   })
@@ -261,7 +290,7 @@ test.group('Managers', (group) => {
     await managerSession(client, memberPerson)
     const target = await makeInvitation()
     const path = `/admin/people/${target.id}/managers`
-    const body = { personId: memberPerson.id }
+    const body = { personIds: [memberPerson.id] }
     const bothAuthorized = Promise.withResolvers<void>()
     let authorized = 0
     const handle = AdminMiddleware.prototype.handle
@@ -329,7 +358,7 @@ test.group('Managers', (group) => {
     )
     try {
       const refused = await admin('post', `/admin/people/${target.id}/managers`, {
-        personId: memberPerson.id,
+        personIds: [memberPerson.id],
       })
       refused.assertStatus(403)
     } finally {
@@ -369,7 +398,7 @@ test.group('Managers', (group) => {
         }
       )
       try {
-        const refused = await member('post', '/me/managers', { personId: adminPerson.id })
+        const refused = await member('post', '/me/managers', { personIds: [adminPerson.id] })
         refused.assertStatus({ session: 401, group: 404, account: 409 }[reason]!)
       } finally {
         revoke.mock.restore()
@@ -394,14 +423,14 @@ test.group('Managers', (group) => {
     const path = `/admin/people/${target.id}/managers`
     const initial = await pageProps(page())
     assert.deepEqual(initial.badges, ['pending_invitation', 'unmanaged'])
-    await expectStatus(admin('post', path, { personId: adminPerson.id }), 200)
+    await expectStatus(admin('post', path, { personIds: [adminPerson.id] }), 200)
     const single = await pageProps(page())
     assert.deepEqual(single.badges, ['pending_invitation'])
     assert.equal(
       single.managerWarning,
       "Tu gères Azélune sans personne d'autre. Si Azélune veut t'offrir quelque chose, personne ne pourra l'enregistrer. Demande à un admin d'ajouter quelqu'un."
     )
-    await expectStatus(admin('post', path, { personId: memberPerson.id }), 200)
+    await expectStatus(admin('post', path, { personIds: [memberPerson.id] }), 200)
     const twoManagers = await pageProps(page())
     assert.isNull(twoManagers.managerWarning)
     await expectStatus(admin('delete', `${path}/${memberPerson.id}`), 200)

@@ -1,3 +1,4 @@
+import type { Avatar } from '../../inertia/avatar_palette.js'
 import { createHash, randomBytes, randomInt, randomUUIDv7 } from 'node:crypto'
 import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -63,12 +64,14 @@ export async function createLink(
 
 export function findLink(kind: LinkKind, token: string) {
   return db
-    .query<{
-      id: string
-      name: string
-      account_id: string | null
-      webauthn_user_id: string | null
-    }>()
+    .query<
+      Avatar & {
+        id: string
+        name: string
+        account_id: string | null
+        webauthn_user_id: string | null
+      }
+    >()
     .from('one_time_links as link')
     .join('people as person', 'person.id', 'link.person_id')
     .leftJoin('accounts as account', 'account.person_id', 'person.id')
@@ -76,7 +79,14 @@ export function findLink(kind: LinkKind, token: string) {
     .where('link.token_hash', tokenDigest(kind === 'device' ? normalizeDeviceCode(token) : token))
     .where('link.expires_at', '>', Date.now())
     .whereRaw(kind === 'invitation' ? 'account.id IS NULL' : 'account.id IS NOT NULL')
-    .select('link.id', 'person.name', 'account.id as account_id', 'account.webauthn_user_id')
+    .select(
+      'link.id',
+      'person.name',
+      'person.color',
+      'person.shape',
+      'account.id as account_id',
+      'account.webauthn_user_id'
+    )
     .first()
 }
 

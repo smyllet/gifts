@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import { ChevronRight, Plus, UserRound } from 'lucide-vue-next'
+import { ChevronRight, Plus } from 'lucide-vue-next'
+import PersonAvatar from '~/components/person_avatar.vue'
 import PersonBadges from '~/components/person_badges.vue'
 import Card from '~/components/ui/card.vue'
 import { Link } from '@adonisjs/inertia/vue'
 import { router } from '@inertiajs/vue3'
 import AdminAction from '~/components/admin_action.vue'
 import AdminLayout from '~/layouts/admin_layout.vue'
-import type { AdminPage } from '~/types'
+import type { AdminPage, PersonAppearance } from '~/types'
 
 const props = defineProps<
   AdminPage & {
     createUrl: string
-    people: Array<{ name: string; href: string; groups: string[]; badges: string[] }>
+    people: Array<PersonAppearance & { href: string; groups: string[]; badges: string[] }>
     groups: Array<{ id: string; name: string }>
   }
 >()
@@ -41,7 +42,7 @@ const props = defineProps<
           class="admin-row-link person-row-link"
           :on-success="() => router.remember(adminNavigation.people.href, 'admin-index')"
         >
-          <UserRound class="row-icon" aria-hidden="true" />
+          <PersonAvatar :name="person.name" :color="person.color" :shape="person.shape" />
           <bdi class="person-row-name">{{ person.name }}</bdi>
           <span class="person-row-details">
             <small v-if="person.groups.length" class="row-description">{{

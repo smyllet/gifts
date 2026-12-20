@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mock } from 'node:test'
 import { test } from '@japa/runner'
 import limiter from '@adonisjs/limiter/services/main'
@@ -11,6 +12,7 @@ import {
 } from '#tests/helpers/auth'
 import AdminMiddleware from '#middleware/admin_middleware'
 import { demoPeople } from '#services/demo_account'
+import { avatarColors, avatarShapes } from '../../../inertia/avatar_palette.js'
 
 function api(client: ApiClient, cookies: Record<string, string>) {
   return (method: 'get' | 'post' | 'put' | 'delete', path: string, body = {}) =>
@@ -43,6 +45,111 @@ test.group('Administration', (group) => {
     }
   })
 
+  test('ADM-15 assigns unused colors and shapes before reusing a combination', async ({
+    client,
+    assert,
+  }) => {
+    const admin = api(client, await signedIn(client))
+    const created = await admin('post', '/admin/groups', { name: 'Rives' })
+    const groupId = created.body().href.split('/').at(-1)
+    for (let index = 0; index < 13; index++) {
+      const result = await admin('post', '/admin/people', {
+        name: `Brumétoile ${index}`,
+        groupIds: [groupId],
+      })
+      result.assertStatus(201)
+    }
+    const people = await db.from('people').whereNot('id', first.id).orderBy('id')
+    assert.equal(new Set(people.slice(0, 12).map(({ color }) => color)).size, 12)
+    assert.equal(new Set(people.slice(0, 12).map(({ shape }) => shape)).size, 12)
+    assert.equal(new Set(people.map(({ color, shape }) => `${color}/${shape}`)).size, 13)
+    const defaults = { color: avatarColors[0], shape: avatarShapes[0] }
+    await db.from('people').where('id', first.id).update(defaults)
+    execFileSync(process.execPath, ['ace', 'admin:invite', 'Nuagétoile'])
+    const invitee = await db.from('people').where('name', 'Nuagétoile').firstOrFail()
+    assert.include(
+      people.map(({ color }) => color),
+      invitee.color
+    )
+    assert.include(
+      people.map(({ shape }) => shape),
+      invitee.shape
+    )
+    assert.notInclude(
+      [...people, defaults].map(({ color, shape }) => `${color}/${shape}`),
+      `${invitee.color}/${invitee.shape}`
+    )
+  })
+
+  test('ADM-16 saves independent avatar choices with identical responses for duplicates', async ({
+    client,
+    assert,
+  }) => {
+    const admin = api(client, await signedIn(client))
+    const member = api(client, await signedIn(client, second))
+    const appearance = { name: 'Ondeclaire', color: 'lilac', shape: 'shield' }
+    const path = '/admin/people/' + first.id
+    const saved = await member('put', '/me', appearance)
+    saved.assertStatus(200)
+    const changed = await admin('put', path, appearance)
+    changed.assertStatus(200)
+    const duplicate = await member('put', '/me', { ...appearance, personId: first.id })
+    duplicate.assertStatus(200)
+    assert.deepEqual(duplicate.body(), saved.body())
+    for (const [actor, url, field] of [
+      [admin, path, 'shape'],
+      [member, '/me', 'color'],
+    ] as const) {
+      const refused = await actor('put', url, {
+        ...appearance,
+        [field]: 'unknown',
+        name: 'Refused',
+      })
+      refused.assertStatus(422)
+    }
+    for (const id of [first.id, second.id]) {
+      assert.deepInclude(await db.from('people').where({ id }).firstOrFail(), appearance)
+    }
+  })
+
+  test('ADM-17 adds memberships atomically from either side', async ({ client, assert }) => {
+    const admin = api(client, await signedIn(client))
+    await signedIn(client, second)
+    const left = await admin('post', '/admin/groups', { name: 'Rives' })
+    const right = await admin('post', '/admin/groups', { name: 'Aulnes' })
+    const groups = [left, right].map((result) => result.body().href.split('/').at(-1))
+    const personPath = '/admin/people/' + first.id + '/groups'
+    const groupPath = left.body().href + '/people'
+    const missing = '019b3f42-8500-7010-8000-000000000099'
+    const before = await db.from('people').where('id', first.id).firstOrFail()
+    for (const [path, field, ids] of [
+      [groupPath, 'personIds', [first.id, second.id]],
+      [personPath, 'groupIds', groups],
+    ] as const) {
+      for (const [selection, status] of [
+        [[], 422],
+        [[ids[0], ids[0]], 422],
+        [[ids[0], missing], 404],
+      ] as const) {
+        const refused = await admin('post', path, { [field]: selection })
+        refused.assertStatus(status)
+        assert.lengthOf(await db.from('group_people').select('*'), 0)
+      }
+    }
+    for (const [path, body] of [
+      [groupPath, { personIds: [first.id, second.id] }],
+      [personPath, { groupIds: groups }],
+    ] as const) {
+      const result = await admin('post', path, body)
+      result.assertStatus(200)
+    }
+    assert.lengthOf(await db.from('group_people').select('*'), 3)
+    assert.deepEqual(
+      await db.from('people').where('id', first.id).select('color', 'shape').first(),
+      { color: before.color, shape: before.shape }
+    )
+  })
+
   test('ADM-1 refuses a non-Admin on every administration route', async ({ client }) => {
     const member = api(client, await signedIn(client, second))
     const path = '/admin/people/' + first.id
@@ -54,6 +161,7 @@ test.group('Administration', (group) => {
       ['put', path],
       ['delete', path],
       ['post', path + '/link'],
+      ['post', path + '/groups'],
       ['delete', path + '/link'],
       ['put', path + '/admin'],
       ['get', '/admin/groups'],
@@ -80,7 +188,7 @@ test.group('Administration', (group) => {
     const admin = api(client, await signedIn(client))
     const { id } = await makeInvitation('Brumevive')
     const created = await admin('post', '/admin/groups', { name: 'Rives' })
-    await admin('post', created.body().href + '/people', { personId: id })
+    await admin('post', created.body().href + '/people', { personIds: [id] })
     const noAccount = await admin('post', '/admin/people', { name: 'Ondeclaire', groupIds: [] })
     await db.table('managers').insert({
       id: 'manager-fixture',
@@ -94,6 +202,8 @@ test.group('Administration', (group) => {
     const people = response.body().props.people
     assert.deepInclude(people, {
       name: 'Brumevive',
+      color: 'mint',
+      shape: 'clover',
       href: '/admin/people/' + id,
       groups: ['Rives'],
       badges: ['pending_invitation', 'unmanaged'],
@@ -277,9 +387,13 @@ test.group('Administration', (group) => {
 
   test('Moi reports that the Person’s name was saved', async ({ client }) => {
     const member = api(client, await signedIn(client, second))
-    const renamed = await member('put', '/me', { name: 'Lumélande' })
+    const renamed = await member('put', '/me', {
+      name: 'Lumélande',
+      color: second.color,
+      shape: second.shape,
+    })
     renamed.assertStatus(200)
-    renamed.assertBody({ message: 'Nom enregistré.' })
+    renamed.assertBody({ message: 'Nom et avatar enregistrés.' })
   })
 
   test('Administration removes membership, a Group, and a Person with their Account and sessions', async ({
@@ -292,14 +406,14 @@ test.group('Administration', (group) => {
     const createdGroup = await actor('post', '/admin/groups', { name: 'Rives fonctionnelles' })
     createdGroup.assertStatus(201)
     const href = createdGroup.body().href
-    const add = await actor('post', href + '/people', { personId: second.id })
+    const add = await actor('post', href + '/people', { personIds: [second.id] })
     add.assertStatus(200)
     const membership = href + '/people/' + second.id
     const removed = await actor('delete', membership)
     removed.assertStatus(200)
     const missing = await actor('delete', membership)
     missing.assertStatus(404)
-    const addedAgain = await actor('post', href + '/people', { personId: second.id })
+    const addedAgain = await actor('post', href + '/people', { personIds: [second.id] })
     addedAgain.assertStatus(200)
     const deletedGroup = await actor('delete', href)
     deletedGroup.assertStatus(200)

@@ -9,7 +9,8 @@ import env from '#start/env'
 const demoInvitee = {
   id: '019b3f42-8500-7010-8000-000000000003',
   name: 'Célestambre',
-  color: 'mint',
+  color: 'rose',
+  shape: 'clover',
 }
 
 export default class DemoSeeder extends BaseSeeder {
@@ -55,13 +56,14 @@ export default class DemoSeeder extends BaseSeeder {
         }
       }
       const [person] = await trx.rawQuery<{ id: string }[]>(
-        'INSERT INTO people (id, name, color) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING RETURNING id',
-        [demoInvitee.id, demoInvitee.name, demoInvitee.color]
+        'INSERT INTO people (id, name, color, shape) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING RETURNING id',
+        [demoInvitee.id, demoInvitee.name, demoInvitee.color, demoInvitee.shape]
       )
       const unclaimed = {
         id: '019b3f42-8500-7010-8000-000000000004',
         name: 'Saugebrume',
-        color: 'blue',
+        color: 'sage',
+        shape: 'shield',
       }
       await trx.table('people').insert(unclaimed).onConflict('id').ignore()
       const managerDemoGroup = {
@@ -91,11 +93,11 @@ export default class DemoSeeder extends BaseSeeder {
           .first()
         if (existing) continue
         await trx.table('groups').insert(group)
+        const members =
+          group === managerDemoGroup ? [...demoPeople, unclaimed] : demoPeople.slice(0, 2)
         await trx
           .table('group_people')
-          .multiInsert(
-            [...demoPeople, unclaimed].map(({ id }) => ({ group_id: group.id, person_id: id }))
-          )
+          .multiInsert(members.map(({ id }) => ({ group_id: group.id, person_id: id })))
         if (group === managerDemoGroup) {
           for (const [manager, managed] of [
             [demoPeople[1], demoPeople[0]],

@@ -11,10 +11,11 @@ export default class HomeController {
     const person = await db
       .from('people')
       .where('id', account.personId)
-      .select('name')
+      .select('name', 'color', 'shape')
       .firstOrFail()
     return inertia.render('home', {
       ...instanceBrand(),
+      person,
       greeting: i18n.t('auth.greeting', { name: person.name }),
       intro: i18n.t('auth.home_intro'),
       ...(account.isAdmin ? { adminNavigation: adminNavigation(ctx) } : {}),

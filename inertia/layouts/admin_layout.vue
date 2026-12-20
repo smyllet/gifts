@@ -12,6 +12,7 @@ import type { AdminPage } from '~/types'
 const props = defineProps<{
   page: AdminPage
   back?: 'people' | 'groups'
+  identityClass?: string
 }>()
 const inertia = usePage()
 const status = ref('')
@@ -66,7 +67,8 @@ function returnToIndex(event: MouseEvent) {
     </template>
     <template #actions><slot name="actions" /></template>
     <div class="me-page admin-page">
-      <div v-if="back === 'people'" class="account-identity">
+      <div v-if="back === 'people'" class="account-identity" :class="identityClass">
+        <slot name="avatar" />
         <div class="identity-text">
           <h1 class="identity-name">{{ page.title }}</h1>
           <slot name="badges" />

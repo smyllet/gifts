@@ -3,14 +3,15 @@ import { ChevronRight, Plus, UsersRound } from 'lucide-vue-next'
 import Card from '~/components/ui/card.vue'
 import { Link } from '@adonisjs/inertia/vue'
 import { router } from '@inertiajs/vue3'
+import PersonAvatar from '~/components/person_avatar.vue'
 import AdminAction from '~/components/admin_action.vue'
 import AdminLayout from '~/layouts/admin_layout.vue'
-import type { AdminPage } from '~/types'
+import type { AdminPage, ManagerChoice } from '~/types'
 
 const props = defineProps<
   AdminPage & {
     createUrl: string
-    groups: Array<{ name: string; href: string }>
+    groups: Array<{ name: string; href: string; members: ManagerChoice[] }>
   }
 >()
 </script>
@@ -40,7 +41,22 @@ const props = defineProps<
         >
           <UsersRound class="row-icon" aria-hidden="true" />
           <span class="row-label">
-            <bdi>{{ group.name }}</bdi>
+            <span class="row-label">
+              <bdi>{{ group.name }}</bdi>
+              <small v-if="group.members.length" class="row-description group-members">
+                <span
+                  v-for="(member, index) in group.members"
+                  :key="member.id"
+                  class="person-reference"
+                >
+                  <PersonAvatar :name="member.name" :color="member.color" :shape="member.shape" />
+                  <span
+                    ><bdi>{{ member.name }}</bdi
+                    >{{ index < group.members.length - 1 ? ',' : '' }}</span
+                  >
+                </span>
+              </small>
+            </span>
           </span>
           <ChevronRight class="row-arrow" aria-hidden="true" />
         </Link>

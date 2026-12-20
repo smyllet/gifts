@@ -88,3 +88,6 @@ shadcn-vue d'abord (`Button`, `Dialog`, `DropdownMenu`, `Field`, `Checkbox`, `Ra
 - **Personnes** : les Groupes sont sous le nom. Les badges d’accès sont à droite sur ordinateur, sous le nom sur téléphone et dans le bandeau de la fiche.
 - **Fiche d'une Personne** : après l'émission d'un lien, la fiche affiche son échéance et le panneau propose de le copier ou de le partager. Fermer le panneau efface l'adresse affichée.
 - **Création d'une Personne** : la région d'annonce des noms proches est présente avant l'affichage des correspondances.
+
+- **Avatars** : le panneau de modification affiche un aperçu et deux séries de choix, pour la couleur et pour la forme. Les noms des options sont accessibles au clavier et aux lecteurs d’écran.
+- **Ajouts multiples** : les panneaux des Managers et des Groupes affichent les choix avec des cases à cocher. Le bouton indique le nombre sélectionné. La liste des Groupes affiche ses membres sous chaque nom de Groupe.

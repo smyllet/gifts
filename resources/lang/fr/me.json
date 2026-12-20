@@ -28,7 +28,7 @@
   "code": "Code :",
   "expires": "Le code est valable 10 minutes.",
   "name": "Nom",
-  "rename_person": "Renommer ma Personne",
+  "rename_person": "Modifier mon nom et mon avatar",
   "save": "Enregistrer",
-  "done": "Nom enregistré."
+  "done": "Nom et avatar enregistrés."
 }

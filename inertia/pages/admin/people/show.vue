@@ -16,11 +16,18 @@ import PersonBadges from '~/components/person_badges.vue'
 import ActionMenu from '~/components/action_menu.vue'
 import Card from '~/components/ui/card.vue'
 import DropdownMenuItem from '~/components/ui/dropdown-menu/dropdown_menu_item.vue'
+import PersonAvatar from '~/components/person_avatar.vue'
 import AdminAction from '~/components/admin_action.vue'
 import Status from '~/components/ui/status.vue'
 import ManagerList from '~/components/manager_list.vue'
 import AdminLayout from '~/layouts/admin_layout.vue'
-import type { AdminPage, ManagerChoice, ManagerEntry } from '~/types'
+import type {
+  AdminPage,
+  ManagerChoice,
+  ManagerEntry,
+  AvatarLabels,
+  PersonAppearance,
+} from '~/types'
 
 const props = defineProps<
   AdminPage & {
@@ -37,10 +44,15 @@ const props = defineProps<
     managerChoices: ManagerChoice[]
     managerStoreUrl: string
     managerLabels: Record<string, string>
+    person: PersonAppearance
+    avatarLabels: AvatarLabels
+    groupChoices: Array<{ id: string; name: string }>
+    groupStoreUrl: string
     groups: Array<{ name: string; href: string }>
   }
 >()
 const managerStatus = ref('')
+const groupStatus = ref('')
 function menuTrigger(id: string) {
   return document.getElementById(id)
 }
@@ -52,11 +64,12 @@ const linkStatus = ref('')
 </script>
 
 <template>
-  <AdminLayout :page="props" back="people">
+  <AdminLayout :page="props" back="people" :identity-class="`avatar-${person.color}`">
+    <template #avatar><PersonAvatar v-bind="person" /></template>
     <template #actions>
       <ActionMenu v-slot="{ triggerId }" :label="labels.actions!">
         <DropdownMenuItem @select="rename?.open(menuTrigger(triggerId))">
-          <Pencil aria-hidden="true" />{{ labels.rename }}
+          <Pencil aria-hidden="true" />{{ labels.edit_person }}
         </DropdownMenuItem>
         <DropdownMenuItem v-if="rightsUrl" @select="rights?.open(menuTrigger(triggerId))">
           <ShieldOff v-if="isAdmin" aria-hidden="true" />
@@ -128,8 +141,9 @@ const linkStatus = ref('')
           method="POST"
           :url="managerStoreUrl"
           quiet
-          field="select"
+          choice-field="personIds"
           :choices="managerChoices"
+          :help="managerLabels.admin_capabilities"
           focus-target="admin-managers"
           :announce="(message) => (managerStatus = message)"
         />
@@ -147,7 +161,25 @@ const linkStatus = ref('')
       <p v-if="!managerChoices.length">{{ managerLabels.no_choices }}</p>
     </section>
     <section class="device-fields" aria-labelledby="person-groups">
-      <h2 id="person-groups">{{ labels.groups }}</h2>
+      <div class="section-header">
+        <h2 id="person-groups" tabindex="-1">{{ labels.groups }}</h2>
+        <AdminAction
+          v-if="groupChoices.length"
+          :title="labels.add_groups!"
+          :icon="Plus"
+          :button-label="labels.add"
+          :aria-label="labels.add_groups"
+          :labels="labels"
+          :url="groupStoreUrl"
+          :choices="groupChoices"
+          method="POST"
+          choice-field="groupIds"
+          focus-target="person-groups"
+          :announce="(message) => (groupStatus = message)"
+          quiet
+        />
+      </div>
+      <Status v-model="groupStatus" />
       <Card v-if="!groups.length" class="empty-card">{{ labels.empty_groups }}</Card>
       <Card v-else as="ul" class="admin-list">
         <li v-for="group in groups" :key="group.href" class="admin-row">
@@ -162,12 +194,13 @@ const linkStatus = ref('')
     <AdminAction
       ref="rename"
       manual
-      :title="labels.rename!"
+      :title="labels.edit_person!"
       :labels="labels"
       method="PUT"
       :url="updateUrl"
-      field="name"
-      :initial="title"
+      field="profile"
+      :avatar="person"
+      :avatar-labels="avatarLabels"
       :submit-label="labels.save"
     />
     <AdminAction

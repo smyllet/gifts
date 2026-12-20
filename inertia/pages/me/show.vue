@@ -23,9 +23,16 @@ import {
 } from 'lucide-vue-next'
 import { nextTick, ref } from 'vue'
 import { jsonRequest } from '~/composables/json_request'
+import PersonAvatar from '~/components/person_avatar.vue'
 import AdminAction from '~/components/admin_action.vue'
 import ManagerList from '~/components/manager_list.vue'
-import type { AdminNavigation, ManagerChoice, ManagerEntry } from '~/types'
+import type {
+  AdminNavigation,
+  ManagerChoice,
+  ManagerEntry,
+  AvatarLabels,
+  PersonAppearance,
+} from '~/types'
 import AppLayout from '~/layouts/app_layout.vue'
 
 type Device = {
@@ -38,13 +45,14 @@ type Device = {
   deleteUrl: string
 }
 type DeviceLink = { address: string; code: string; qr: { size: number; path: string } }
-type Action = 'add' | 'rename' | 'rename_person' | 'remove' | 'disconnect'
+type Action = 'add' | 'rename' | 'remove' | 'disconnect'
 
 const props = defineProps<{
   brand: string
   brandInitial: string
   title: string
-  name: string
+  person: PersonAppearance
+  avatarLabels: AvatarLabels
   homeLabel: string
   homeUrl: string
   meUrl: string
@@ -89,12 +97,12 @@ async function open(opener: HTMLElement, nextAction: Action, target?: Device) {
   opening = nextOpening
   action.value = nextAction
   device.value = target
-  deviceName.value = nextAction === 'rename_person' ? props.name : (target?.name ?? '')
+  deviceName.value = target?.name ?? ''
   status.value = ''
   await nextTick()
   if (opening !== nextOpening) return
   dialog.value?.show()
-  if (nextAction === 'rename' || nextAction === 'rename_person') nameInput.value?.$el.focus()
+  if (nextAction === 'rename') nameInput.value?.$el.focus()
   else if (nextAction === 'add') {
     dialogTitle.value?.$el.focus()
     void submit()
@@ -144,7 +152,6 @@ async function submit() {
   const requests = {
     add: ['POST', props.addUrl],
     rename: ['PUT', target?.updateUrl],
-    rename_person: ['PUT', props.updateUrl],
     remove: ['DELETE', target?.deleteUrl],
     disconnect: ['DELETE', props.sessionsUrl],
   }
@@ -157,9 +164,7 @@ async function submit() {
     const response = await jsonRequest(
       method,
       url,
-      requestedAction === 'rename' || requestedAction === 'rename_person'
-        ? { name: deviceName.value }
-        : {}
+      requestedAction === 'rename' ? { name: deviceName.value } : {}
     )
     if (response.redirected) {
       if (isCurrent()) window.location.assign(response.url)
@@ -182,7 +187,7 @@ async function submit() {
       status.value = data.message
       if (wasCurrent) close()
       router.reload({
-        only: requestedAction === 'rename_person' ? ['name'] : ['devices'],
+        only: ['devices'],
         onFinish: async () => {
           await nextTick()
           if (requestedAction === 'remove') restoreLostFocus(opener)
@@ -220,17 +225,25 @@ async function submit() {
     ]"
   >
     <div class="me-page">
-      <div class="account-identity">
-        <p class="identity-name">{{ props.name }}</p>
-        <Button
-          variant="ghost"
-          size="icon"
-          type="button"
-          :aria-label="labels.rename_person"
-          @click="open($event.currentTarget as HTMLElement, 'rename_person')"
-        >
-          <Pencil aria-hidden="true" />
-        </Button>
+      <div class="account-identity" :class="`avatar-${person.color}`">
+        <PersonAvatar v-bind="person" />
+        <p class="identity-name identity-text">
+          <bdi>{{ person.name }}</bdi>
+        </p>
+        <AdminAction
+          :title="labels.rename_person!"
+          :labels="labels"
+          method="PUT"
+          :url="updateUrl"
+          field="profile"
+          :avatar="person"
+          :avatar-labels="avatarLabels"
+          :submit-label="labels.save"
+          :icon="Pencil"
+          :announce="(message) => (status = message)"
+          icon-only
+          quiet
+        />
       </div>
       <Link
         v-if="adminNavigation"
@@ -329,7 +342,7 @@ async function submit() {
             method="POST"
             :url="managerStoreUrl"
             quiet
-            field="select"
+            choice-field="personIds"
             :choices="managerChoices"
             :help="managerLabels.add_help"
             focus-target="my-managers"
@@ -402,10 +415,8 @@ async function submit() {
           </p>
           <p class="device-link-details">{{ labels.expires }}</p>
         </template>
-        <div v-else-if="action === 'rename' || action === 'rename_person'" class="panel-field">
-          <label for="device-name">{{
-            action === 'rename_person' ? labels.name : labels.device_name
-          }}</label>
+        <div v-else-if="action === 'rename'" class="panel-field">
+          <label for="device-name">{{ labels.device_name }}</label>
           <Input id="device-name" ref="nameInput" v-model="deviceName" required :readonly="busy" />
         </div>
         <template v-else-if="action === 'remove'">
@@ -433,7 +444,7 @@ async function submit() {
             :disabled="busy"
             :aria-busy="busy"
           >
-            {{ busy ? labels.busy : action === 'rename_person' ? labels.save : labels[action] }}
+            {{ busy ? labels.busy : labels[action] }}
           </Button>
         </div>
       </form>

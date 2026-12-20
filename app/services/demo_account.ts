@@ -4,8 +4,25 @@ import Account from '#models/account'
 import { tokenDigest } from '#services/one_time_link_service'
 
 export const demoPeople = [
-  { id: '019b3f42-8500-7010-8000-000000000001', name: 'Églantelle', color: 'mint' },
-  { id: '019b3f42-8500-7010-8000-000000000002', name: 'Orcelin', color: 'blue' },
+  {
+    id: '019b3f42-8500-7010-8000-000000000001',
+    name: 'Églantelle',
+    color: 'lavender',
+    shape: 'flower',
+  },
+  { id: '019b3f42-8500-7010-8000-000000000002', name: 'Orcelin', color: 'sky', shape: 'arch' },
+  {
+    id: '019b3f42-8500-7010-8000-000000000005',
+    name: 'Brumétoile',
+    color: 'apricot',
+    shape: 'diamond',
+  },
+  {
+    id: '019b3f42-8500-7010-8000-000000000006',
+    name: 'Ondéliane',
+    color: 'turquoise',
+    shape: 'capsule',
+  },
 ]
 
 export async function createDemoLogin(name: string) {

@@ -23,7 +23,9 @@ defineProps<{
     <div class="app-content">
       <header class="topbar">
         <slot name="back" />
-        <h1 v-if="!titleInContent" class="page-title">{{ title }}</h1>
+        <h1 v-if="!titleInContent" class="page-title">
+          <slot name="title">{{ title }}</slot>
+        </h1>
         <slot v-if="!titleInContent" name="actions" />
       </header>
       <main id="main-content" tabindex="-1"><slot /></main>

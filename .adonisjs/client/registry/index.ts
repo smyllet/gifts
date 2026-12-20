@@ -182,6 +182,12 @@ const routes = {
     tokens: [[0,"admin"],[0,"people"],[1,"id"],[0,"managers"],[1,"managerId"]],
     types: placeholder as Registry['admin/managers.destroy']['types'],
   },
+  'admin/person_groups.store': {
+    methods: ["POST"],
+    pattern: '/admin/people/:id/groups',
+    tokens: [[0,"admin"],[0,"people"],[1,"id"],[0,"groups"]],
+    types: placeholder as Registry['admin/person_groups.store']['types'],
+  },
   'admin/links.store': {
     methods: ["POST"],
     pattern: '/admin/people/:id/link',
