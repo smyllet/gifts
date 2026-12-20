@@ -2,6 +2,8 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { assert } from '@japa/assert'
 import { apiClient } from '@japa/api-client'
+import { browserClient } from '@japa/browser-client'
+import server from '@adonisjs/core/services/server'
 import app from '@adonisjs/core/services/app'
 import type { Config, PluginFn } from '@japa/runner/types'
 import { pluginAdonisJS } from '@japa/plugin-adonisjs'
@@ -63,6 +65,10 @@ function executionReportPlugin(): PluginFn {
 export const plugins: Config['plugins'] = [
   assert(),
   apiClient(),
+  browserClient({
+    runInSuites: ['browser'],
+    contextOptions: { viewport: { width: 390, height: 844 } },
+  }),
   pluginAdonisJS(app),
   dbAssertions(app),
   executionReportPlugin(),
@@ -73,8 +79,14 @@ export const runnerHooks: Required<Pick<Config, 'setup' | 'teardown'>> = {
   teardown: [],
 }
 
+let fixturesInstalled = false
+
 export const configureSuite: Config['configureSuite'] = (suite) => {
-  if (['functional'].includes(suite.name)) {
+  if (['functional', 'browser'].includes(suite.name)) {
+    if (!fixturesInstalled) {
+      server.use([() => import('./helpers/error_fixtures_middleware.js')])
+      fixturesInstalled = true
+    }
     return suite.setup(() => testUtils.httpServer().start())
   }
 }

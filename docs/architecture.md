@@ -89,7 +89,7 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 - Toute réponse d'une page non publique : `Cache-Control: private, no-store`.
 - `robots.txt` interdit tout, et chaque page porte `X-Robots-Tag: noindex, nofollow`.
 - Liens externes : `rel="noopener noreferrer"`, et `Referrer-Policy: same-origin`.
-- CSP : ressources de la même origine seulement. Les images distantes sont copiées sur le serveur, jamais affichées depuis leur site.
+- CSP : ressources de la même origine et nonce sur les scripts. En développement, Vite utilise des styles injectés et son WebSocket local. Les images distantes sont copiées sur le serveur, jamais affichées depuis leur site.
 - Historique Inertia chiffré partout, vidé à la déconnexion.
 - Limites de débit, par adresse IP : connexion et liens à usage unique, 20 essais par 10 minutes ; lien de partage, 60 pages par minute (ses images ne comptent pas). Pré-remplissage : 30 par heure et par Compte.
 - `TRUSTED_PROXIES` indique les proxys dont on croit l'en-tête `X-Forwarded-For` (pris en compte à partir de L03, sans effet avant).
@@ -118,7 +118,7 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 
 ## Développement
 - Aucun service externe, pas de Docker : SQLite est un fichier de chaque checkout, donc plusieurs worktrees ne se gênent pas.
-- `pnpm dev:setup` crée `.env`, migre et charge les données de démo. Relançable sans risque.
+- `pnpm dev:setup` crée `.env`, migre et charge les données de démo. Relançable sans risque et conserve le fichier `.env` existant. En L02, le seeder de démo ne crée encore aucun enregistrement.
 - **Données de démo** : des Personnes **inventées** seulement, qui couvrent chaque cas des specs (enfant sans Compte, Papy à deux Managers, Personne à un seul Manager, deux Groupes qui se recoupent, Réservations, Surprises, Souhait modifié après Réservation, Liste archivée).
 - `pnpm dev:login <prénom>` affiche un lien à usage unique qui ouvre une session de ce Compte de démo. Il n'existe qu'en développement et en test : la route n'est pas enregistrée en production, et un test le vérifie.
 - Passkeys en local sur `http://localhost:3333` : `localhost` est accepté par les navigateurs sans HTTPS.
@@ -137,7 +137,7 @@ GitHub Actions, sur chaque PR et sur `main` :
 2. `test` : suites `functional` et `secrecy` ;
 3. `browser` : parcours e2e, captures d'écran jointes en cas d'échec ;
 4. `criteria` : `scripts/check_criteria.ts` ;
-5. `docker` : construction de l'image et démarrage réel (migrations, `/health/live`, page de connexion rendue par le serveur, fichiers `/assets/` servis).
+5. `docker` : construction de l'image et démarrage réel (migrations, `/health/live`, page publique rendue par le serveur, fichiers `/assets/` servis).
 
 La publication de l'image est décrite dans [deployment.md](deployment.md#publication). Actions épinglées par SHA, permissions minimales.
 

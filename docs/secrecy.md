@@ -91,7 +91,7 @@ Les réponses reçues par D doivent être **identiques** : statut, en-têtes, co
 6. un membre qui demande la Vue neutre.
 
 ### Couverture obligatoire des routes
-`tests/secrecy/routes.ts` associe **chaque** route nommée de l'application à un scénario, ou à une exemption avec sa raison. Un test compare ce registre au routeur : une route absente, ou une entrée sans route, fait échouer la suite. Ce registre existe dès le premier lot, avant même la première Réservation.
+`tests/secrecy/routes.ts` associe **chaque** route nommée de l'application à un scénario, ou à une exemption avec sa raison. Un test compare ce registre au routeur : une route absente, ou une entrée sans route, fait échouer la suite. Ce registre existe depuis L02, avant la première Réservation. La relecture signale tout scénario remplacé par une exemption.
 
 Pour une route qui écrit, le scénario exécute l'action de D dans les deux mondes, compare les réponses, puis relit toutes les pages de D et les compare aussi.
 

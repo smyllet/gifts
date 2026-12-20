@@ -14,6 +14,12 @@ Les plus récentes en haut. Une décision annulée reste, avec un renvoi vers ce
 **Pour revenir en arrière.** Ce qu'il faudrait changer.
 ```
 
+## 2026-12-20 — Accueil sans session et ossature (lot L02)
+**Question.** Quels éléments montrer avant l’arrivée de la connexion et des Listes ?
+**Choix.** Garder l’accueil public au nom de l’instance. Employer la colonne étroite de la maquette d’invitation pour l’accueil et les erreurs. Tester l’en-tête et la navigation avec le composant Vue dans Chromium. Le registre motive les exemptions de l’accueil public et de la sonde de santé. Le seeder de démo est prêt à recevoir les premiers enregistrements à partir de L03.
+**Autres possibilités.** Une galerie de composants exposée par une route publique aurait ajouté une page étrangère aux parcours.
+**Pour revenir en arrière.** Remplacer l’accueil public avec la connexion de L03, puis utiliser la navigation dans les écrans connectés.
+
 ## 2026-12-20 — Formes contrôlées et rapports exhaustifs des suites (lot L01, PR #1)
 **Question.** Comment préserver les contrôles de L01 quand L02 ajoute des suites et quand les lots suivants enrichissent les tests ?
 **Choix.** Inventorier par AST les déclarations de tests et leurs corps, puis rapprocher les titres déclarés des rapports de chaque suite due. Comparer les réglages complets des suites et du workflow pendant L02. La dépendance de développement `yaml` lit le document GitHub Actions entier, y compris ses clés imbriquées et ses blocs de commandes. La stack ne fournit pas de lecteur YAML déjà déclaré. Pour garder le workflow extensible par ajout d'étapes, le contrôle du rapport navigateur relève du job `criteria`.

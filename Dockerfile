@@ -19,6 +19,7 @@ COPY config ./config
 COPY database ./database
 COPY inertia ./inertia
 COPY resources ./resources
+COPY public ./public
 COPY start ./start
 
 RUN NODE_ENV=production \

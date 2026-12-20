@@ -35,10 +35,10 @@ Créées par les premiers lots ; tenir cette liste à jour.
 | `pnpm build` | Build de production (serveur + Vite client/SSR) |
 | `pnpm check` | Lint, typecheck, tests `unit` et `functional`, `check:criteria` : à passer avant d'ouvrir une PR |
 | `pnpm check:criteria` | Vérifie la couverture des critères des lots faits (`scripts/check_criteria.ts`) |
-| `pnpm test unit` / `functional` / `docker` | Une suite Japa (`secrecy` et `browser` arrivent en L02) |
+| `pnpm test unit` / `functional` / `docker` / `secrecy` / `browser` | Une suite Japa |
 | `pnpm gates --pr N` | Portes de fusion sur le dernier SHA distant de la PR |
 | `node ace maintenance:run` | Entretien périodique de l'instance |
-| `pnpm dev:setup` | Prévu en L02 : prépare `.env`, la base et les données de démo |
+| `pnpm dev:setup` | Prépare `.env`, la base et les données de démo |
 | `pnpm dev:login <prénom>` | Prévu en L03 : lien de connexion à un Compte de démo |
 
 ## Définition du fini
@@ -63,6 +63,7 @@ Lire d'abord la spec, puis le diff, puis le code autour. Chercher ce qui est **f
 4. **Tests** : échoueraient-ils si la règle était cassée ? Un test qui vérifie seulement un statut 200 ne prouve rien.
 5. **Données** : concurrence, suppression en cascade, transaction incomplète.
 6. **Simplicité** : code mort, abstraction inutile, brique du framework réécrite.
-7. **Docs** : cohérentes avec le code et entre elles.
+7. **Registre anti-spoil** : signaler en relecture tout scénario remplacé par une exemption dans `tests/secrecy/routes.ts`.
+8. **Docs** : cohérentes avec le code et entre elles.
 
 Gravités : **bloquant** (secret, sécurité, perte de données, critère non tenu, test trompeur), **à corriger**, **suggestion**. Chaque constat donne `fichier:ligne` et le scénario qui échoue. Format : [avis](docs/protocol.md#format-dun-avis).

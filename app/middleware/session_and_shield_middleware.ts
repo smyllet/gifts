@@ -1,13 +1,15 @@
+import shield from '#config/shield'
 import app from '@adonisjs/core/services/app'
+import encryption from '@adonisjs/core/services/encryption'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import SessionMiddleware from '@adonisjs/session/session_middleware'
-import ShieldMiddleware from '@adonisjs/shield/shield_middleware'
+import { csrfFactory } from '@adonisjs/shield/guards'
+import edge from 'edge.js'
 
-/**
- * Applies session and shield (CSRF + security headers) to every route by default,
- * exempting only the stateless liveness endpoint `/health/live` (INS-5).
- */
+const csrf = csrfFactory(shield.csrf, encryption.use(), edge)
+
+/** Starts the session and verifies CSRF for every matched application route except liveness. */
 export default class SessionAndShieldMiddleware {
   async handle(ctx: HttpContext, next: NextFn) {
     if (ctx.route?.name === 'health_checks.live' && ctx.route?.pattern === '/health/live') {
@@ -15,8 +17,9 @@ export default class SessionAndShieldMiddleware {
     }
 
     const sessionMiddleware = await app.container.make(SessionMiddleware)
-    const shieldMiddleware = await app.container.make(ShieldMiddleware)
-
-    return sessionMiddleware.handle(ctx, () => shieldMiddleware.handle(ctx, next))
+    return sessionMiddleware.handle(ctx, async () => {
+      await csrf(ctx)
+      await next()
+    })
   }
 }

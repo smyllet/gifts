@@ -1,4 +1,13 @@
+import env from '#start/env'
+import app from '@adonisjs/core/services/app'
 import { defineConfig } from '@adonisjs/shield'
+
+const hmrPort = Number(process.env.VITE_HMR_PORT)
+const hmrHost = env.get('HOST') ?? 'localhost'
+const devConnections =
+  !app.inProduction && Number.isInteger(hmrPort) && hmrPort > 0 && hmrPort <= 65535
+    ? [`ws://${hmrHost}:${hmrPort}`]
+    : []
 
 const shieldConfig = defineConfig({
   /**
@@ -9,12 +18,21 @@ const shieldConfig = defineConfig({
     /**
      * Enable the Content-Security-Policy header.
      */
-    enabled: false,
+    enabled: true,
 
     /**
      * Per-resource CSP directives.
      */
-    directives: {},
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", '@nonce'],
+      styleSrc: app.inProduction ? ["'self'"] : ["'self'", "'unsafe-inline'"],
+      connectSrc: ["'self'", ...devConnections],
+      objectSrc: ["'none'"],
+      baseUri: ["'none'"],
+      frameAncestors: ["'none'"],
+      formAction: ["'self'"],
+    },
 
     /**
      * Report violations without blocking resources.

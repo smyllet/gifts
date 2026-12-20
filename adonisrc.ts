@@ -23,6 +23,7 @@ export default defineConfig({
     () => import('@adonisjs/lucid/database_provider'),
     () => import('@adonisjs/cors/cors_provider'),
     () => import('@adonisjs/inertia/inertia_provider'),
+    () => import('@adonisjs/i18n/i18n_provider'),
   ],
 
   preloads: [() => import('#start/routes'), () => import('#start/kernel')],
@@ -40,6 +41,16 @@ export default defineConfig({
         timeout: 30000,
       },
       {
+        files: ['tests/secrecy/**/*.spec.{ts,js}'],
+        name: 'secrecy',
+        timeout: 30000,
+      },
+      {
+        files: ['tests/browser/**/*.spec.{ts,js}'],
+        name: 'browser',
+        timeout: 30000,
+      },
+      {
         files: ['tests/docker/**/*.spec.{ts,js}'],
         name: 'docker',
         timeout: 180000,
@@ -49,6 +60,7 @@ export default defineConfig({
   },
 
   metaFiles: [
+    { pattern: 'resources/lang/**/*.json', reloadServer: true },
     {
       pattern: 'resources/views/**/*.edge',
       reloadServer: false,
