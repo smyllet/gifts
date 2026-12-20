@@ -26,7 +26,7 @@ Conçue pour le téléphone d'abord.
 
 La connexion et l’Invitation reprennent la colonne étroite de la maquette. L’accueil connecté de L03 salue la Personne et donne accès à la déconnexion. Les onglets s’ajoutent quand leurs pages deviennent disponibles. Les pages d’erreur reprennent la colonne de l’Invitation. Les pages de connexion, d’Invitation et d’accueil ont chacune un titre de navigateur. Pendant une confirmation, le bouton indique l’attente. En cas d’échec, le message reçoit le focus et est annoncé. La consigne de confirmation disparaît quand l’écran propose de copier l’adresse.
 
-L’onglet Moi présente le nom de la Personne et ses appareils. Le QR code et la saisie manuelle donnent deux chemins pour ouvrir un lien d’appareil. Les confirmations de retrait et de déconnexion sont dans un panneau en bas sur téléphone et une fenêtre centrée sur ordinateur. Au clavier, le renommage place le focus dans le champ et les confirmations sur « Annuler ». La confirmation de retrait nomme l’appareil sélectionné. Les régions d’annonce restent montées entre les mises à jour des messages.
+L’onglet Moi présente le nom de la Personne et ses appareils. Le QR code et la saisie manuelle donnent deux chemins pour ouvrir un lien d’appareil. Les confirmations de retrait et de déconnexion sont dans un panneau en bas sur téléphone et une fenêtre centrée sur ordinateur. Au clavier, le renommage place le focus dans le champ et les confirmations sur « Annuler ». Fermer le panneau rend immédiatement le focus au bouton qui l’a ouvert, s’il est toujours présent. La confirmation de retrait nomme l’appareil sélectionné. Les régions d’annonce restent montées entre les mises à jour des messages.
 
 ## Pages
 | Page | Contenu |
