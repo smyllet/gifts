@@ -57,6 +57,11 @@ _Aucune._
 - **A45** → L02, par la même PR : refuser aussi au premier niveau d'un fichier de test une instruction interdite dans un groupe, comme `if (…) continue` dans une boucle.
 - **R26** → L02, par la même PR : une gravité entre soulignés dans un avis doit être lue ou refusée, jamais ignorée.
 - **R27** → L02, par la même PR : le protocole parle de déclarations Playwright alors que la suite navigateur passe par Japa.
+- **B1** → L06, par une PR de portes avant la fin du jalon : un accord creux (« non nécessaire », « à obtenir ») ou sur un autre sujet passe encore. Exiger les identifiants touchés et lister dans la sortie les changements couverts.
+- **B2** → L06, par la même PR : permettre, avec accord, de corriger le texte d'un critère d'un lot fait, de le déplacer dans une autre spec, d'abandonner un critère ou un lot, de fusionner deux lots à faire.
+- **B3** → L06, par la même PR : une scission ne doit pas sortir un critère d'un lot « en attente » sans accord.
+- **G1** → L06, par la même PR : dans un avis, une puce comme `- L02 …` ou `- v1 …` est prise à tort pour un constat mal formé ; de même une plage de lignes ou un chemin à crochets dans un constat (B6).
+- **G2** → L06, par la même PR : hors d'une ligne de constat, une gravité entre soulignés échappe encore à la porte 4.
 
 ## Bilan des lots
 | Lot | PR | Allers-retours | Bloquants trouvés | Remarque |
