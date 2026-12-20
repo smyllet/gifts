@@ -27,9 +27,9 @@ function endsFence(line: string, fence: string): boolean {
   )
 }
 
-export function protocolLines(body: string, excludeHtmlComments = false): string[] {
+export function protocolLines(body: string, excludeHtmlBlocks = false): string[] {
   let fence: string | undefined
-  let inComment = false
+  let htmlBlock: 'comment' | 'pre' | undefined
   return body
     .normalize('NFC')
     .split(/\r?\n/)
@@ -38,12 +38,18 @@ export function protocolLines(body: string, excludeHtmlComments = false): string
         if (endsFence(line, fence)) fence = undefined
         return false
       }
-      if (!inComment && INDENTED.test(line)) return false
-      if (excludeHtmlComments) {
-        const hidden = inComment || line.includes('<!--')
-        for (const [marker] of line.matchAll(/<!--|-->/g)) {
-          if (!inComment && marker === '<!--') inComment = true
-          else if (inComment && marker === '-->') inComment = false
+      if (!htmlBlock && INDENTED.test(line)) return false
+      if (excludeHtmlBlocks) {
+        let hidden = !!htmlBlock
+        for (const [tag] of line.toLowerCase().matchAll(/<!--|-->|<pre(?=[\s>])|<\/pre\s*>/g)) {
+          if (!htmlBlock && tag === '<!--') htmlBlock = 'comment'
+          else if (!htmlBlock && tag === '<pre') htmlBlock = 'pre'
+          else if (
+            (htmlBlock === 'comment' && tag === '-->') ||
+            (htmlBlock === 'pre' && tag.startsWith('</pre'))
+          )
+            htmlBlock = undefined
+          hidden = true
         }
         if (hidden) return false
       }

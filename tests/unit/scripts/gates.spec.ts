@@ -2191,6 +2191,7 @@ test.group('scripts/gates — pre-L02 regressions', () => {
       ].map((reason) => 'Accord du propriétaire : ' + reason),
       '<!--\n' + agreement + '\n-->',
       '\x60\x60\x60text\n' + agreement + '\n\x60\x60\x60',
+      '<pre><code>\n' + agreement + '\n</code></pre>',
       '    ' + agreement,
       '> ' + agreement,
     ]
