@@ -16,9 +16,11 @@ export default function render(page: any) {
       )
     },
     setup: ({ App, props, plugin }) => {
-      return createSSRApp({
+      const app = createSSRApp({
         render: () => h(TuyauProvider, { client }, { default: () => h(App, props) }),
       }).use(plugin)
+      app.config.throwUnhandledErrorInProduction = true
+      return app
     },
   })
 }

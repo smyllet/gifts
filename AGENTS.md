@@ -43,7 +43,7 @@ Créées par les premiers lots ; tenir cette liste à jour.
 
 ## Définition du fini
 - [ ] Chaque critère du lot a un test qui porte son identifiant, vu échouer avant le code.
-- [ ] Chaque nouvelle route est dans `tests/secrecy/routes.ts`, avec un scénario plutôt qu'une exemption.
+- [ ] Chaque nouvelle route est dans `tests/secrecy/routes.ts`, avec le titre du test Japa de la suite `secrecy` qui l'exerce.
 - [ ] Cas de refus testés : autre membre, autre Groupe, Admin, sans session.
 - [ ] Transactions : toutes les requêtes reçoivent le client de la transaction ; ni réseau ni image dedans.
 - [ ] Écrans conformes aux maquettes, utilisables au clavier, sans erreur en console.

@@ -8,6 +8,7 @@ storage/*
 
 # Secrets
 .env
+.env-setup-*/
 .env.local
 .env.production.local
 .env.development.local

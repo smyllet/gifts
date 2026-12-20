@@ -14,7 +14,7 @@ export function neutralizeHeaders(headers: Headers) {
           return [
             name,
             (typeof value === 'string' ? [value] : value).map((cookie) =>
-              cookie.replace(/^([^=;]+=)[^;]+/, '$1<value>')
+              cookie.replace(/^((?:gifts-session|XSRF-TOKEN)=)[^;]+/, '$1<value>')
             ),
           ]
         default:

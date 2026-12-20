@@ -14,6 +14,12 @@ Les plus récentes en haut. Une décision annulée reste, avec un renvoi vers ce
 **Pour revenir en arrière.** Ce qu'il faudrait changer.
 ```
 
+## 2026-12-20 — Vérification de l’ossature compilée et couverture anti-spoil (lot L02, PR #5)
+**Question.** Comment vérifier les erreurs de rendu et les en-têtes vus en production, ainsi que l’exécution des scénarios du registre ?
+**Choix.** La suite navigateur compile et démarre une copie isolée de l’application. Elle y ajoute ses pages d’essai, dont les pannes de rendu. Le registre anti-spoil exige les résultats Japa de ses scénarios. La comparaison neutralise uniquement la valeur des deux cookies nommés dans la spec.
+**Autres possibilités.** Un montage navigateur sur le serveur de développement laisse passer des écarts de rendu et de CSP. Vérifier la présence d’un titre dans le code ne prouve pas l’exécution du scénario.
+**Pour revenir en arrière.** Remplacer la copie isolée par un autre démarrage de build de production et le suivi Japa par une preuve équivalente d’exécution.
+
 ## 2026-12-20 — Accueil sans session et ossature (lot L02)
 **Question.** Quels éléments montrer avant l’arrivée de la connexion et des Listes ?
 **Choix.** Garder l’accueil public au nom de l’instance. Employer la colonne étroite de la maquette d’invitation pour l’accueil et les erreurs. Tester l’en-tête et la navigation avec le composant Vue dans Chromium. Le registre motive les exemptions de l’accueil public et de la sonde de santé. Le seeder de démo est prêt à recevoir les premiers enregistrements à partir de L03.

@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
@@ -26,6 +27,21 @@ export default defineConfig({
   },
 
   server: {
+    cors: false,
+    fs: {
+      deny: [
+        '.env',
+        '.env.*',
+        '*.{crt,pem,key,p12,pfx,cer,der}',
+        '.npmrc',
+        '.yarnrc.yml',
+        '**/.git/**',
+        '**/.env-setup-*/**',
+        `${resolve(process.env.STORAGE_PATH || 'storage')}/**`,
+        '**/storage/**',
+        '*.sqlite3*',
+      ],
+    },
     watch: {
       ignored: ['**/storage/**', '**/tmp/**'],
     },

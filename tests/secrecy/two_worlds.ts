@@ -15,6 +15,7 @@ export async function observeTwoWorlds(
     const cleanup = await prepare(world)
     try {
       const observations = await observe()
+      if (!observations.length) throw new Error(`World ${world} has no observations`)
       return observations.map(({ status, headers, body }) => ({
         status,
         headers: neutralizeHeaders(headers),

@@ -18,8 +18,8 @@ L'application **tutoie**, avec des phrases courtes et des mots courants. On n'é
 ## Ossature
 Conçue pour le téléphone d'abord.
 
-- **Barre du bas** sur téléphone, barre latérale sur ordinateur : **Accueil**, **Mes listes**, **Mes cadeaux**, **Moi**. Avec un texte très agrandi, elle passe sur deux lignes et ne reste plus collée en bas de l'écran.
-- **En-tête** : titre, retour si nécessaire, cloche des notifications, et `⋯` pour les actions secondaires.
+- **Barre du bas** sur téléphone, barre latérale sur ordinateur : **Accueil**, **Mes listes**, **Mes cadeaux**, **Moi**. Les quatre onglets tiennent sur une ligne à 360 px. Avec un texte agrandi à 200 % sur téléphone, elle passe sur deux lignes et ne reste plus collée en bas de l'écran.
+- **En-tête** : titre, retour si nécessaire, cloche des notifications, et `⋯` pour les actions secondaires. L’en-tête et le contenu ont les mêmes marges horizontales et partagent une colonne centrée de 42 rem maximum. Les titres utilisent 1,875 rem, un interlignage de 1,15 et un espacement de −0,02 em.
 - « Administration » se trouve dans **Moi**, pour les Admins seulement.
 - Pages sans session (connexion, invitation, récupération, lien d'appareil) : une colonne étroite, centrée, sans navigation.
 - Lien de partage : la Liste sans navigation, avec le nom de l'application en petit.

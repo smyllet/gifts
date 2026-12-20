@@ -80,7 +80,7 @@ Chaque scénario est joué deux fois à partir de la même base, avec la même h
 - **monde A** : aucun secret ;
 - **monde B** : les mêmes données, plus des Réservations (réservé, acheté), des Surprises (libres, réservées) et les notifications correspondantes chez les autres.
 
-Les réponses reçues par D doivent être **identiques** : statut, en-têtes, corps. Seules les valeurs aléatoires par nature sont neutralisées avant la comparaison (jeton CSRF, nonce CSP, valeur des cookies, date, identifiant de requête). Cette liste est fermée, dans un seul fichier (`tests/secrecy/neutralized_values.ts`) ; l'allonger demande une entrée au [journal des décisions](decisions.md) et un accord en relecture.
+Les réponses reçues par D doivent être **identiques** : statut, en-têtes, corps. Seules les valeurs aléatoires par nature sont neutralisées avant la comparaison (jeton CSRF, nonce CSP, valeur des cookies `gifts-session` et `XSRF-TOKEN`, date, identifiant de requête). Le nom, la présence et les attributs des cookies restent comparés. Cette liste est fermée, dans un seul fichier (`tests/secrecy/neutralized_values.ts`) ; l'allonger demande une entrée au [journal des décisions](decisions.md) et un accord en relecture.
 
 ### Lecteurs essayés
 1. D connecté ;
@@ -91,7 +91,7 @@ Les réponses reçues par D doivent être **identiques** : statut, en-têtes, co
 6. un membre qui demande la Vue neutre.
 
 ### Couverture obligatoire des routes
-`tests/secrecy/routes.ts` associe **chaque** route nommée de l'application à un scénario, ou à une exemption avec sa raison. Un test compare ce registre au routeur : une route absente, ou une entrée sans route, fait échouer la suite. Ce registre existe depuis L02, avant la première Réservation. La relecture signale tout scénario remplacé par une exemption.
+`tests/secrecy/routes.ts` associe **chaque** route de l’application à un scénario ou à une exemption motivée. Une route sans nom, une route sans entrée, une entrée obsolète ou un motif d’exemption vide fait échouer la suite. Renseigner `scenario` avec le titre Japa exact et unique du test qui exerce la route dans la suite `secrecy`. À la fin de la suite, ce test doit avoir été exécuté avec succès. Ce registre existe depuis L02, avant la première Réservation. La relecture signale tout scénario remplacé par une exemption.
 
 Pour une route qui écrit, le scénario exécute l'action de D dans les deux mondes, compare les réponses, puis relit toutes les pages de D et les compare aussi.
 

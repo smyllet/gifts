@@ -4,6 +4,10 @@ import { linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 
+if (process.env.NODE_ENV === 'production') {
+  throw new Error('dev:setup cannot run in production')
+}
+
 const root = new URL('../', import.meta.url)
 const template = readFileSync(new URL('.env.example', root), 'utf8')
 const temporary = mkdtempSync(fileURLToPath(new URL('.env-setup-', root)))

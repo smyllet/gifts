@@ -4,8 +4,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
 import type { Page } from 'playwright'
-
-const baseUrl = `http://${process.env.HOST}:${process.env.PORT}`
+import { productionBaseUrl as baseUrl } from '../bootstrap.js'
 
 async function checkPage(assert: Assert, page: Page, name: string, exercise: () => Promise<void>) {
   const errors: string[] = []
@@ -33,8 +32,9 @@ async function checkPage(assert: Assert, page: Page, name: string, exercise: () 
 }
 
 for (const viewport of [
+  { width: 360, height: 640 },
   { width: 390, height: 844 },
-  { width: 1280, height: 900 },
+  { width: 1280, height: 800 },
 ]) {
   test(`Guest pages are readable and keyboard accessible at ${viewport.width}px`, async ({
     assert,
@@ -45,6 +45,9 @@ for (const viewport of [
     await checkPage(assert, page, `guest-${viewport.width}`, async () => {
       const home = await page.goto(baseUrl)
       assert.equal(home?.status(), 200)
+      const policy = home?.headers()['content-security-policy']
+      assert.include(policy, "style-src 'self';")
+      assert.notInclude(policy, "'unsafe-inline'")
       await page.getByRole('heading', { name: 'Gifts' }).waitFor()
       assert.equal(await page.getByRole('navigation').count(), 0)
       const homeAudit = await new AxeBuilder({ page }).analyze()
@@ -86,13 +89,9 @@ for (const viewport of [
     await page.setViewportSize(viewport)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await checkPage(assert, page, `layout-${viewport.width}`, async () => {
-      await page.goto(baseUrl)
-      await page.getByRole('heading', { name: 'Gifts' }).waitFor()
-      await page.evaluate(async (fixture) => {
-        const { mountShell } = await import(fixture)
-        mountShell(['Accueil', 'Mes listes', 'Mes cadeaux', 'Moi'])
-        await document.fonts.ready
-      }, '/tests/browser/fixtures/mount_shell.js')
+      await page.goto(`${baseUrl}/test/app-shell`)
+      await page.getByRole('heading', { name: 'Accueil' }).waitFor()
+      await page.evaluate(() => document.fonts.ready)
 
       const nav = page.getByRole('navigation')
       const firstLink = nav.getByRole('link').first()
@@ -104,7 +103,7 @@ for (const viewport of [
       assert.equal(await nav.evaluate((element) => getComputedStyle(element).position), 'sticky')
       assert.equal(
         await nav.evaluate((element) => getComputedStyle(element).flexDirection),
-        viewport.width === 390 ? 'row' : 'column'
+        viewport.width < 1280 ? 'row' : 'column'
       )
       assert.isAtMost(
         await nav.evaluate((element) =>
@@ -112,19 +111,57 @@ for (const viewport of [
         ),
         0.00001
       )
-      await page.addStyleTag({ content: 'html { font-size: 200% }' })
+      const countRows = () =>
+        nav
+          .getByRole('link')
+          .evaluateAll(
+            (links) =>
+              new Set(links.map((link) => Math.round(link.getBoundingClientRect().top))).size
+          )
+      if (viewport.width < 1280) {
+        assert.equal(await countRows(), 1)
+        const labelLines = await nav.getByRole('link').evaluateAll((links) =>
+          links.map((link) => {
+            const range = document.createRange()
+            range.selectNodeContents(link.lastChild!)
+            return range.getClientRects().length
+          })
+        )
+        assert.deepEqual(labelLines, [1, 1, 1, 1])
+      }
+      const title = page.getByRole('heading', { name: 'Accueil' })
+      const titleStyle = await title.evaluate((element) => {
+        const { fontSize, lineHeight, letterSpacing } = getComputedStyle(element)
+        return { fontSize, lineHeight, letterSpacing }
+      })
+      assert.deepEqual(titleStyle, {
+        fontSize: '30px',
+        lineHeight: '34.5px',
+        letterSpacing: '-0.6px',
+      })
+      const heading = await title.boundingBox()
+      const content = await page.locator('main p').boundingBox()
+      assert.equal(content?.x, heading?.x)
+      if (viewport.width === 1280) {
+        const main = await page.locator('main').boundingBox()
+        assert.equal(main?.width, 672)
+        assert.closeTo(
+          (main?.x ?? 0) + (main?.width ?? 0) / 2,
+          ((initialBox?.width ?? 0) + 1280) / 2,
+          1
+        )
+      }
+
+      await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
       await page.waitForFunction(
         () => getComputedStyle(document.documentElement).fontSize === '32px'
       )
       assert.isTrue(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-      if (viewport.width === 390) {
+      if (viewport.width < 1280) {
         assert.equal(await nav.evaluate((element) => getComputedStyle(element).position), 'static')
         const zoomedBox = await nav.boundingBox()
         assert.isAbove(zoomedBox?.height ?? 0, initialBox?.height ?? 0)
-        const rows = await nav
-          .getByRole('link')
-          .evaluateAll((links) => links.map((link) => Math.round(link.getBoundingClientRect().top)))
-        assert.equal(new Set(rows).size, 2)
+        assert.equal(await countRows(), 2)
       }
       await page.keyboard.press('Tab')
       await page.keyboard.press('Enter')
@@ -132,3 +169,25 @@ for (const viewport of [
     })
   })
 }
+
+test('A51 handles setup and template failures in a real production SSR build', async ({
+  assert,
+}) => {
+  for (const phase of ['setup', 'template']) {
+    const response = await fetch(`${baseUrl}/test/failing-page/${phase}`)
+    assert.equal(response.status, 500)
+    const html = await response.text()
+    assert.include(html, '<h1 class="page-title">Un problème est survenu</h1>')
+    assert.notInclude(html, 'INTERNAL_TEST_DETAIL')
+  }
+})
+
+test('R3 renders the emergency template when the error page fails in SSR', async ({ assert }) => {
+  const response = await fetch(`${baseUrl}/test/emergency`)
+  assert.equal(response.status, 500)
+  assert.equal(response.headers.get('x-frame-options'), 'DENY')
+  const html = await response.text()
+  assert.include(html, '<h1>Un problème est survenu</h1>')
+  assert.include(html, 'href="/"')
+  assert.notInclude(html, 'INTERNAL_TEST_DETAIL')
+})

@@ -13,8 +13,9 @@ server.use([
 ])
 
 router.use([
+  () => import('#middleware/session_middleware'),
   () => import('@adonisjs/core/bodyparser_middleware'),
-  () => import('#middleware/session_and_shield_middleware'),
+  () => import('#middleware/shield_middleware'),
 ])
 
 export const middleware = router.named({})

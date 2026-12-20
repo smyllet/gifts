@@ -96,7 +96,9 @@ body {
 
 .page-title {
   @apply min-w-0 font-display font-extrabold;
-  font-size: 1.625rem;
+  font-size: 1.875rem;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
 
@@ -117,8 +119,21 @@ body {
   @apply min-w-0 flex-1;
 }
 
+.app-content > .topbar,
+.app-content > main {
+  width: 100%;
+  max-width: 42rem;
+  margin-inline: auto;
+  padding-inline: 0.875rem;
+}
+
 .topbar {
-  @apply flex min-w-0 items-center gap-3 p-3.5;
+  @apply flex min-w-0 items-center gap-3;
+  padding-block: 0.875rem 0.25rem;
+}
+
+.app-content > main {
+  padding-block: 0.5rem 1.75rem;
 }
 
 .topbar .page-title {
@@ -132,7 +147,8 @@ body {
 
 .app-navigation a {
   @apply flex flex-auto flex-col items-center justify-center gap-1 rounded-2xl px-1.5 py-1.5 text-center font-bold text-muted-foreground;
-  min-width: max(48px, min(5.5rem, 42%));
+  min-width: max(48px, min(5rem, 48%));
+  max-width: 48%;
   min-height: 52px;
   font-size: 0.9375rem;
   line-height: 1.15;
@@ -166,6 +182,7 @@ body {
   }
   .app-navigation a {
     @apply flex-none flex-row justify-start gap-3 px-3;
+    max-width: 100%;
   }
 }
 
