@@ -47,6 +47,7 @@ Les lots se font dans l'ordre. `scripts/check_criteria.ts` lit ces tableaux : ga
 _Aucune._
 
 ## Constats reportés
+- **V29** → L07 (premier lot qui touche des écrans) : sur la fiche d'administration d'une Personne, annuler un lien en attente retire aussi la zone qui annonce le résultat. La confirmation n'est donc ni affichée ni lue. Garder cette zone montée.
 - **A69** → L08 (images) : les fichiers temporaires d'un envoi restent sur le disque, même si la requête est refusée. Les supprimer dans tous les cas, refuser une requête sans session avant d'écrire, et corriger `docs/architecture.md`.
 - **A70** → L09 (suite anti-spoil) : prouver qu'un scénario appelle bien la route qu'il couvre.
 - **A72** → L09 (suite anti-spoil) : déclarer le statut attendu de chaque observation, pour que deux erreurs ou deux redirections identiques ne passent pas pour une preuve.
@@ -66,3 +67,4 @@ _Aucune._
 | L03 | #7 | 2 | 3 | Tests des passkeys incomplets, page connectée visible avec le bouton retour depuis un second onglet, puis plafond commun de défis ajouté par la première correction, qui permettait de bloquer la connexion de tous. Deux interruptions d'agent, en attaque et en correction, reprises par un autre fournisseur. |
 | L04 | #9 | 1 | 1 | Un test de rattachement du lien d'appareil qui restait vert quand la règle était cassée. L'attaque a aussi montré qu'un téléphone retiré pouvait encore utiliser un code d'ajout déjà créé. |
 | L05 | #13 | 1 | 1 | Le test des deux Admins simultanés restait vert sans la revérification des droits dans la transaction. Une interruption d'agent pour limite d'usage pendant la correction, terminée par un autre fournisseur sans rien refaire. |
+| L06 | #15 | 1 | 1 | Le test qui refuse un Manager sans Compte passait grâce à une autre règle, celle qui interdit d'être son propre Manager. Le contrôle visuel a fait corriger un espacement et des messages de résultat perdus. Une interruption d'agent avant tout travail, relancée sans perte. |
