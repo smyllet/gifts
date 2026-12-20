@@ -1157,7 +1157,8 @@ a[href],
   overflow-wrap: anywhere;
 }
 
-.person-reference bdi {
+.person-reference bdi,
+.person-reference > span {
   min-width: 0;
 }
 
@@ -1197,7 +1198,7 @@ a[href],
 
 .admin-choice:hover,
 .avatar-option:hover {
-  background: var(--color-accent);
+  background: #eef3fb;
 }
 
 .admin-choice:has(:checked),
@@ -1243,8 +1244,14 @@ a[href],
   cursor: pointer;
 }
 
+.device-fields fieldset legend:not(.sr-only) {
+  margin-bottom: 6px;
+  font-weight: 800;
+}
+
 .avatar-option:has(:checked) {
   border-color: var(--color-primary);
+  color: var(--color-accent-foreground);
 }
 
 .avatar-option:has(:focus-visible) {

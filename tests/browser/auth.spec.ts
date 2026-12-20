@@ -1114,7 +1114,7 @@ for (const fontSize of ['100%', '200%']) {
     const heading = page.getByRole('heading', { name: `Bruyères ${fontSize}` })
     await heading.waitFor()
     await page.evaluate((size) => (document.documentElement.style.fontSize = size), fontSize)
-    await page.getByRole('button', { name: 'Ajouter une Personne' }).click()
+    await page.getByRole('button', { name: 'Ajouter des Personnes' }).click()
     const dialog = page.getByRole('dialog')
     await page.assertVisible(dialog.getByRole('checkbox').first().and(page.locator(':focus')))
     const choice = dialog.getByRole('checkbox', { name: longName, exact: true }).first()
@@ -1320,7 +1320,7 @@ test('Managers can be added and removed with the keyboard at 360px and 200% text
   await page.goto(`${production.httpsUrl}/me`)
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
   const expectStatus = await mountedManagerStatus(page, 'my-managers')
-  const add = page.getByRole('button', { name: 'Ajouter un Manager' })
+  const add = page.getByRole('button', { name: 'Ajouter des Managers' })
   await add.focus()
   await page.assertVisible(add.and(page.locator(':focus')))
   await page.keyboard.press('Enter')
@@ -1398,7 +1398,7 @@ test('The Person administration page keeps Manager announcements after its actio
   await page.getByRole('link', { name: `${target} Invitation en attente`, exact: true }).click()
   await page.getByRole('heading', { name: target, exact: true }).waitFor()
   const expectStatus = await mountedManagerStatus(page, 'admin-managers')
-  const add = page.getByRole('button', { name: 'Ajouter un Manager' })
+  const add = page.getByRole('button', { name: 'Ajouter des Managers' })
   const dialog = page.getByRole('dialog')
   const heading = page.locator('#admin-managers:focus')
   await add.click()
@@ -1582,11 +1582,11 @@ async function interfaceScreens(assert: Assert, context: BrowserContext, name: s
 
 const changedPanels = [
   { screen: 'moi', button: 'Modifier mon nom et mon avatar' },
-  { screen: 'moi', button: 'Ajouter un Manager' },
+  { screen: 'moi', button: 'Ajouter des Managers' },
   { screen: 'personne', button: 'Autres actions', menu: 'Modifier' },
-  { screen: 'personne', button: 'Ajouter un Manager' },
+  { screen: 'personne', button: 'Ajouter des Managers' },
   { screen: 'personne', button: 'Ajouter à des Groupes' },
-  { screen: 'groupe', button: 'Ajouter une Personne' },
+  { screen: 'groupe', button: 'Ajouter des Personnes' },
 ]
 
 async function openChangedPanel(page: Page, panel: (typeof changedPanels)[number]) {
@@ -1983,7 +1983,7 @@ test('Group membership announces a change after the action disappears')
     const heading = page.locator('#group-people')
     const section = page.locator('section[aria-labelledby="group-people"]')
     const trigger = section.getByRole('button', {
-      name: add ? 'Ajouter une Personne' : `Retirer ${name} du Groupe`,
+      name: add ? 'Ajouter des Personnes' : `Retirer ${name} du Groupe`,
       exact: true,
     })
     const expectStatus = await mountedManagerStatus(page, 'group-people')
@@ -2038,7 +2038,7 @@ test('ADM-19 adds two People with avatars and updates the avatar in Moi without 
     "INSERT INTO groups (id, name, name_key) VALUES ('avatar-group', 'Saulaie', 'saulaie')"
   )
   await page.goto(production.httpsUrl + '/admin/groups/avatar-group')
-  await page.getByRole('button', { name: 'Ajouter une Personne' }).click()
+  await page.getByRole('button', { name: 'Ajouter des Personnes' }).click()
   const panel = page.getByRole('dialog')
   assert.isTrue(await panel.getByRole('button', { name: 'Ajouter (0)' }).isDisabled())
   for (const name of ['Aubétoile', 'Nivélune'])
@@ -2084,7 +2084,7 @@ test('MGR-12 appoints two Managers in Moi with avatars and explains their rights
     SELECT 'avatar-managers', id FROM people WHERE name IN ('Étolune', 'Aurétoile', 'Rivétoile');
   `)
   await page.goto(production.httpsUrl + '/me')
-  await page.getByRole('button', { name: 'Ajouter un Manager' }).click()
+  await page.getByRole('button', { name: 'Ajouter des Managers' }).click()
   const panel = page.getByRole('dialog')
   assert.isTrue(
     await panel.getByText('Un Manager peut modifier tes listes', { exact: false }).isVisible()

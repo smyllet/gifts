@@ -50,7 +50,10 @@ const props = defineProps<
                   class="person-reference"
                 >
                   <PersonAvatar :name="member.name" :color="member.color" :shape="member.shape" />
-                  <bdi>{{ member.name }}</bdi>{{ index < group.members.length - 1 ? ',' : '' }}
+                  <span
+                    ><bdi>{{ member.name }}</bdi
+                    >{{ index < group.members.length - 1 ? ',' : '' }}</span
+                  >
                 </span>
               </small>
             </span>

@@ -76,7 +76,7 @@ test.group('Administration', (group) => {
       invitee.shape
     )
     assert.notInclude(
-      people.map(({ color, shape }) => `${color}/${shape}`),
+      [...people, defaults].map(({ color, shape }) => `${color}/${shape}`),
       `${invitee.color}/${invitee.shape}`
     )
   })

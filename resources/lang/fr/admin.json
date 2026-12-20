@@ -49,7 +49,7 @@
   "add_groups": "Ajouter à des Groupes",
   "add_count": "Ajouter ({count})",
   "edit_person": "Modifier",
-  "add_person": "Ajouter une Personne",
+  "add_person": "Ajouter des Personnes",
   "remove_person": "Retirer {name} du Groupe",
   "remove_person_help": "Retirer {name} du Groupe ?",
   "select_person": "Choisis une Personne",

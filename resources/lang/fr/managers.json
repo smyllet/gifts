@@ -6,7 +6,7 @@
   "empty_managed": "Tu ne gères aucune Personne.",
   "no_choices": "Aucune Personne disponible à ajouter.",
   "admin_capabilities": "Un Manager peut modifier les listes, voir les listes et les cadeaux à offrir, et réserver au nom de la Personne.",
-  "add": "Ajouter un Manager",
+  "add": "Ajouter des Managers",
   "remove": "Retirer {name}",
   "remove_help": "Confirmer le retrait de ce Manager ?",
   "resign_short": "Ne plus gérer",
