@@ -92,7 +92,7 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 - Session et Shield sont exécutés séparément par le routeur sur chaque route applicative, sauf la sonde de santé. AdonisJS écrit les modifications et messages temporaires de session après le traitement d’une erreur.
 - CSP : ressources de la même origine et nonce sur les scripts. En développement, Vite utilise des styles injectés et son WebSocket local. Les images distantes sont copiées sur le serveur, jamais affichées depuis leur site.
 - Historique Inertia chiffré partout, vidé à la déconnexion et à l’arrivée sur une page sans session.
-- Limites de débit, par adresse IP : connexion et liens à usage unique, 20 soumissions par 10 minutes, de façon indépendante pour la connexion et les liens ; lien de partage, 60 pages par minute (ses images ne comptent pas). Pré-remplissage : 30 par heure et par Compte.
+- Limites de débit, par adresse IP : connexion et liens à usage unique, 20 soumissions par 10 minutes, de façon indépendante pour la connexion et les liens ; lien de partage, 60 pages par minute (ses images ne comptent pas). Pré-remplissage : 30 par heure et par Compte. Le serveur retire lui-même, toutes les cinq minutes, les compteurs expirés depuis plus d’une heure.
 - `TRUSTED_PROXIES` liste les adresses ou réseaux CIDR des proxys autorisés, séparés par des virgules. Adonis remonte la chaîne depuis la connexion directe jusqu’au premier relais non approuvé. Si la liste est vide, seule l’adresse de la connexion directe compte.
 
 ## Images
