@@ -68,6 +68,9 @@ router
     router
       .delete('/people/:id/managers/:managerId', [controllers.Managers, 'adminDestroy'])
       .as('admin/managers.destroy')
+    router
+      .post('/people/:id/groups', [controllers.admin.GroupPeople, 'storeForPerson'])
+      .as('admin/person_groups.store')
     router.post('/people/:id/link', [controllers.admin.Links, 'store']).as('admin/links.store')
     router
       .delete('/people/:id/link', [controllers.admin.Links, 'destroy'])

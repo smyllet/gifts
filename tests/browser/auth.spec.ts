@@ -1116,18 +1116,19 @@ for (const fontSize of ['100%', '200%']) {
     await page.evaluate((size) => (document.documentElement.style.fontSize = size), fontSize)
     await page.getByRole('button', { name: 'Ajouter une Personne' }).click()
     const dialog = page.getByRole('dialog')
-    const select = dialog.getByRole('combobox', { name: 'Choisis une Personne' })
-    await page.assertVisible(select.and(page.locator(':focus')))
-    await select.selectOption({ label: longName })
+    await page.assertVisible(dialog.getByRole('checkbox').first().and(page.locator(':focus')))
+    const choice = dialog.getByRole('checkbox', { name: longName, exact: true }).first()
+    await choice.check()
     assert.isTrue(
-      await select.evaluate((element) => {
+      await choice.evaluate((checkbox) => {
+        const element = checkbox.closest('label')!
         const panel = element.closest('[role=dialog]')!
         const box = element.getBoundingClientRect()
         return (
           panel.scrollWidth <= panel.clientWidth &&
           box.left >= 0 &&
           box.right <= innerWidth &&
-          getComputedStyle(element).borderRightWidth !== '0px' &&
+          checkbox.getBoundingClientRect().right <= box.right &&
           getComputedStyle(element).paddingInlineEnd !== '0px'
         )
       })
@@ -1210,7 +1211,7 @@ test('R20 and V26 name the Person in the Group removal buttons and confirmation'
     fixture.close()
   }
   await page.goto(`${production.httpsUrl}/admin/groups`)
-  await page.getByRole('link', { name: 'Aubépines', exact: true }).click()
+  await page.getByRole('link', { name: `Aubépines ${name}`, exact: true }).click()
   await page.getByRole('heading', { name: 'Aubépines', exact: true }).waitFor()
   const label = `Retirer ${name} du Groupe`
   const trigger = page.getByRole('button', { name: label, exact: true })
@@ -1255,11 +1256,15 @@ async function waitForManagerActionGap(
     ({ headingId, name, direction }) => {
       const minimumGap = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 2
       const names = document.querySelectorAll(
-        `section[aria-labelledby="${headingId}"] .device-card > bdi`
+        `section[aria-labelledby="${headingId}"] .device-card > .person-reference`
       )
       return [...names].some((label) => {
         const button = label.nextElementSibling
-        if (label.textContent !== name || !(button instanceof HTMLButtonElement)) return false
+        if (
+          label.querySelector('bdi')?.textContent !== name ||
+          !(button instanceof HTMLButtonElement)
+        )
+          return false
         const text = label.getBoundingClientRect()
         const action = button.getBoundingClientRect()
         const gap = direction === 'horizontal' ? action.left - text.right : action.top - text.bottom
@@ -1320,16 +1325,16 @@ test('Managers can be added and removed with the keyboard at 360px and 200% text
   await page.assertVisible(add.and(page.locator(':focus')))
   await page.keyboard.press('Enter')
   const dialog = page.getByRole('dialog')
-  const select = dialog.getByRole('combobox', { name: 'Choisis une Personne' })
-  await page.assertVisible(select.and(page.locator(':focus')))
-  await select.press('ArrowDown')
+  const choice = dialog.getByRole('checkbox', { name, exact: true })
+  await page.assertVisible(choice.and(page.locator(':focus')))
+  await page.keyboard.press('Space')
   await page.assertVisible(
     dialog.getByText(
-      `${name} pourra modifier tes listes, voir les listes que tu vois et ce que tu offres, et réserver en ton nom.`,
+      'Un Manager peut modifier tes listes, voir les listes que tu vois et ce que tu offres, et réserver en ton nom.',
       { exact: true }
     )
   )
-  const submit = dialog.getByRole('button', { name: 'Ajouter un Manager' })
+  const submit = dialog.getByRole('button', { name: 'Ajouter (1)', exact: true })
   await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
   await page.assertVisible(submit.and(page.locator(':focus')))
@@ -1397,8 +1402,8 @@ test('The Person administration page keeps Manager announcements after its actio
   const dialog = page.getByRole('dialog')
   const heading = page.locator('#admin-managers:focus')
   await add.click()
-  await dialog.getByRole('combobox').selectOption({ label: name })
-  await dialog.getByRole('button', { name: 'Ajouter un Manager' }).click()
+  await dialog.getByRole('checkbox', { name, exact: true }).check()
+  await dialog.getByRole('button', { name: 'Ajouter (1)', exact: true }).click()
   await page.assertVisible(heading)
   await page.getByText('Aucune Personne disponible à ajouter.', { exact: true }).waitFor()
   await expectStatus('Manager ajouté.')
@@ -1507,6 +1512,36 @@ async function interfaceScreens(assert: Assert, context: BrowserContext, name: s
       groupId,
       personId
     )
+    const outsideGroup = `${groupId}-outside`
+    const candidateId = `${personId}-candidate`
+    db.prepare('INSERT INTO groups (id, name, name_key) VALUES (?, ?, ?)').run(
+      outsideGroup,
+      'Sauléraie'.repeat(6),
+      outsideGroup
+    )
+    db.prepare('INSERT INTO people (id, name, color, shape) VALUES (?, ?, ?, ?)').run(
+      candidateId,
+      'Sureauvifs'.repeat(6),
+      'lilac',
+      'shield'
+    )
+    db.prepare('INSERT INTO accounts (id, person_id, webauthn_user_id) VALUES (?, ?, ?)').run(
+      candidateId,
+      candidateId,
+      candidateId
+    )
+    db.prepare('INSERT INTO group_people (group_id, person_id) VALUES (?, ?), (?, ?)').run(
+      outsideGroup,
+      personId,
+      outsideGroup,
+      candidateId
+    )
+    const availableGroup = `${groupId}-available`
+    db.prepare('INSERT INTO groups (id, name, name_key) VALUES (?, ?, ?)').run(
+      availableGroup,
+      'Brumeraies'.repeat(6),
+      availableGroup
+    )
   } finally {
     db.close()
   }
@@ -1543,6 +1578,23 @@ async function interfaceScreens(assert: Assert, context: BrowserContext, name: s
     { page: guestPage, label: 'lien-invalide', url: '/invitation/inconnue' },
   ]
   return { screens, guest, page }
+}
+
+const changedPanels = [
+  { screen: 'moi', button: 'Modifier mon nom et mon avatar' },
+  { screen: 'moi', button: 'Ajouter un Manager' },
+  { screen: 'personne', button: 'Autres actions', menu: 'Modifier' },
+  { screen: 'personne', button: 'Ajouter un Manager' },
+  { screen: 'personne', button: 'Ajouter à des Groupes' },
+  { screen: 'groupe', button: 'Ajouter une Personne' },
+]
+
+async function openChangedPanel(page: Page, panel: (typeof changedPanels)[number]) {
+  await page.getByRole('button', { name: panel.button, exact: true }).click()
+  if (panel.menu) await page.getByRole('menuitem', { name: panel.menu, exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.waitFor()
+  return dialog
 }
 
 async function assertScreenFits(assert: Assert, page: Page, label: string) {
@@ -1630,6 +1682,19 @@ test('UI-2 wraps unbroken names and keeps action labels inside the viewport', as
           await tab.screenshot({ path: `tmp/l06a-visual/${width}-${label}.png` })
         }
       }
+      for (const panel of changedPanels) {
+        const screen = screens.find(({ label }) => label === panel.screen)!
+        await page.goto(production.httpsUrl + screen.url)
+        if (zoom) await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+        const dialog = await openChangedPanel(page, panel)
+        assert.isTrue(
+          await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth),
+          panel.button
+        )
+        await assertScreenFits(assert, page, panel.button)
+        await page.keyboard.press('Escape')
+        await dialog.waitFor({ state: 'hidden' })
+      }
       await page.goto(`${production.httpsUrl}/admin/people`)
       await page.getByRole('button', { name: 'Créer une Personne' }).click()
       if (zoom) await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
@@ -1670,22 +1735,20 @@ test('UI-3 gives actions a 48px target and visible pointer states', async ({
       page.setDefaultTimeout(5000)
       await page.goto(production.httpsUrl + url)
       await page.getByRole('heading', { level: 1 }).first().waitFor()
-      const actions = page.locator(':is(button:enabled, a[href]):visible:not(.skip-link)')
-      for (const action of await actions.all()) {
-        const box = (await action.boundingBox())!
-        assert.isAtLeast(box.width, 48, label)
-        assert.isAtLeast(box.height, 48, label)
-        assert.equal(await action.evaluate((el) => getComputedStyle(el).cursor), 'pointer', label)
-        if ((await action.evaluate((el) => el.tagName)) === 'BUTTON') {
-          assert.equal(await action.evaluate((el) => getComputedStyle(el).userSelect), 'none')
-          await page.mouse.move(0, 0)
-          const resting = await action.evaluate((el) => getComputedStyle(el).backgroundColor)
-          await action.hover()
-          await page.waitForFunction(
-            ({ element, background }) => getComputedStyle(element).backgroundColor !== background,
-            { element: (await action.elementHandle())!, background: resting }
-          )
+      await assertPointerActions(assert, page, label)
+      for (const panel of changedPanels.filter((choice) => choice.screen === label)) {
+        const dialog = await openChangedPanel(page, panel)
+        const checkbox = dialog.getByRole('checkbox').first()
+        if (await checkbox.count()) await checkbox.check()
+        await assertPointerActions(assert, page, panel.button)
+        for (const radio of await dialog.locator('.avatar-option').all()) {
+          const box = (await radio.boundingBox())!
+          assert.isAtLeast(box.width, 48, panel.button)
+          assert.isAtLeast(box.height, 48, panel.button)
+          assert.equal(await radio.evaluate((el) => getComputedStyle(el).cursor), 'pointer')
         }
+        await page.keyboard.press('Escape')
+        await dialog.waitFor({ state: 'hidden' })
       }
     }
   } finally {
@@ -1693,6 +1756,27 @@ test('UI-3 gives actions a 48px target and visible pointer states', async ({
   }
   assert.isAbove(screens.length, 0)
 })
+
+async function assertPointerActions(assert: Assert, page: Page, label: string) {
+  const scope = (await page.locator('dialog[open]').count()) ? page.locator('dialog[open]') : page
+  const actions = scope.locator(':is(button:enabled, a[href]):visible:not(.skip-link)')
+  for (const action of await actions.all()) {
+    const box = (await action.boundingBox())!
+    assert.isAtLeast(box.width, 48, label)
+    assert.isAtLeast(box.height, 48, label)
+    assert.equal(await action.evaluate((el) => getComputedStyle(el).cursor), 'pointer', label)
+    if ((await action.evaluate((el) => el.tagName)) === 'BUTTON') {
+      assert.equal(await action.evaluate((el) => getComputedStyle(el).userSelect), 'none')
+      await page.mouse.move(0, 0)
+      const resting = await action.evaluate((el) => getComputedStyle(el).backgroundColor)
+      await action.hover()
+      await page.waitForFunction(
+        ({ element, background }) => getComputedStyle(element).backgroundColor !== background,
+        { element: (await action.elementHandle())!, background: resting }
+      )
+    }
+  }
+}
 
 test('UI-4 opens a panel from a keyboard menu and restores focus', async ({
   assert,
@@ -1718,9 +1802,27 @@ test('UI-4 opens a panel from a keyboard menu and restores focus', async ({
   ]) {
     await page.setViewportSize({ width, height })
     const trigger = page.getByRole('button', { name: 'Autres actions' })
-    await trigger.focus({ timeout: 5000 })
+    for (let step = 0; step < 30 && !(await trigger.and(page.locator(':focus')).count()); step++) {
+      await page.keyboard.press('Tab')
+    }
+    await trigger.and(page.locator(':focus')).waitFor()
+    await page.evaluate(() => {
+      // Deliver pointer movement when the menu receives focus, before roving focus runs.
+      const interrupt = (event: FocusEvent) => {
+        if (!(event.target instanceof HTMLElement) || event.target.getAttribute('role') !== 'menu')
+          return
+        document.removeEventListener('focus', interrupt, true)
+        document.body.dispatchEvent(
+          new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' })
+        )
+      }
+      document.addEventListener('focus', interrupt, true)
+    })
     await page.keyboard.press('Enter')
-    await page.getByRole('menuitem', { name: 'Renommer' }).and(page.locator(':focus')).waitFor()
+    await page
+      .getByRole('menuitem', { name: 'Modifier', exact: true })
+      .and(page.locator(':focus'))
+      .waitFor()
     assert.equal(await page.locator('style').count(), 0)
     await page.screenshot({ path: `tmp/l06a-visual/${width}-menu.png` })
     await page.keyboard.press('Enter')
@@ -1887,10 +1989,10 @@ test('Group membership announces a change after the action disappears')
     const expectStatus = await mountedManagerStatus(page, 'group-people')
     await trigger.click()
     const dialog = page.getByRole('dialog')
-    if (add) await dialog.getByRole('combobox').selectOption({ label: name })
+    if (add) await dialog.getByRole('checkbox', { name, exact: true }).check()
     await dialog
       .getByRole('button', {
-        name: add ? 'Ajouter une Personne' : `Retirer ${name} du Groupe`,
+        name: add ? 'Ajouter (1)' : `Retirer ${name} du Groupe`,
         exact: true,
       })
       .click()
@@ -1921,4 +2023,77 @@ test('Deleting a Group announces success in the destination list', async ({
   await page.assertVisible(
     page.getByRole('status').filter({ hasText: 'Modification enregistrée.' })
   )
+})
+
+test('ADM-19 adds two People with avatars and updates the avatar in Moi without navigating', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enrollForDeviceTest(assert, browserContext, 'Mirélune')
+  page.setDefaultTimeout(5000)
+  await production.command('admin:invite', 'Aubétoile')
+  await production.command('admin:invite', 'Nivélune')
+  using fixture = new DatabaseSync(production.databasePath)
+  fixture.exec(
+    "INSERT INTO groups (id, name, name_key) VALUES ('avatar-group', 'Saulaie', 'saulaie')"
+  )
+  await page.goto(production.httpsUrl + '/admin/groups/avatar-group')
+  await page.getByRole('button', { name: 'Ajouter une Personne' }).click()
+  const panel = page.getByRole('dialog')
+  assert.isTrue(await panel.getByRole('button', { name: 'Ajouter (0)' }).isDisabled())
+  for (const name of ['Aubétoile', 'Nivélune'])
+    await panel.getByRole('checkbox', { name, exact: true }).check()
+  await panel.getByRole('button', { name: 'Ajouter (2)' }).click()
+  await panel.waitFor({ state: 'hidden' })
+  for (const name of ['Aubétoile', 'Nivélune']) {
+    await page.getByRole('link', { name, exact: true }).locator('.person-avatar').waitFor()
+  }
+  await page.goto(production.httpsUrl + '/me')
+  await page.evaluate(() => {
+    document.documentElement.dataset.avatarTest = 'retained'
+  })
+  await page.getByRole('button', { name: /Modifier mon nom/ }).click()
+  await panel.getByTitle('Lilas', { exact: true }).click()
+  assert.isTrue(await panel.getByRole('radio', { name: 'Lilas', exact: true }).isChecked())
+  await panel.getByTitle('Écusson', { exact: true }).click()
+  assert.isTrue(await panel.getByRole('radio', { name: 'Écusson', exact: true }).isChecked())
+  await panel.getByRole('button', { name: 'Enregistrer' }).click()
+  await panel.waitFor({ state: 'hidden' })
+  await page.locator('.account-identity .avatar-lilac.avatar-shield').waitFor()
+  assert.equal(await page.locator('html').getAttribute('data-avatar-test'), 'retained')
+})
+
+test('MGR-12 appoints two Managers in Moi with avatars and explains their rights', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enrollForDeviceTest(assert, browserContext, 'Étolune')
+  page.setDefaultTimeout(5000)
+  for (const name of ['Aurétoile', 'Rivétoile']) {
+    const candidate = await browserContext.browser()!.newContext({ ignoreHTTPSErrors: true })
+    try {
+      await enrollForDeviceTest(assert, candidate, name)
+    } finally {
+      await candidate.close()
+    }
+  }
+  using fixture = new DatabaseSync(production.databasePath)
+  fixture.exec(`
+    INSERT INTO groups (id, name, name_key) VALUES ('avatar-managers', 'Aulnaie', 'aulnaie');
+    INSERT INTO group_people (group_id, person_id)
+    SELECT 'avatar-managers', id FROM people WHERE name IN ('Étolune', 'Aurétoile', 'Rivétoile');
+  `)
+  await page.goto(production.httpsUrl + '/me')
+  await page.getByRole('button', { name: 'Ajouter un Manager' }).click()
+  const panel = page.getByRole('dialog')
+  assert.isTrue(
+    await panel.getByText('Un Manager peut modifier tes listes', { exact: false }).isVisible()
+  )
+  for (const name of ['Aurétoile', 'Rivétoile'])
+    await panel.getByRole('checkbox', { name, exact: true }).check()
+  await panel.getByRole('button', { name: 'Ajouter (2)' }).click()
+  await panel.waitFor({ state: 'hidden' })
+  for (const name of ['Aurétoile', 'Rivétoile']) {
+    await page.locator('.manager-row').filter({ hasText: name }).locator('.person-avatar').waitFor()
+  }
 })

@@ -1,19 +1,40 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { adminTransaction } from '#services/admin_transaction'
-import { membershipValidator } from '#validators/administration'
+import { groupMembershipValidator, peopleMembershipValidator } from '#validators/administration'
 
 export default class GroupPeopleController {
   async store(ctx: HttpContext) {
-    const { personId } = await membershipValidator.validate(ctx.request.body(), {
+    const { personIds } = await peopleMembershipValidator.validate(ctx.request.body(), {
       messagesProvider: ctx.i18n.createMessagesProvider('admin_validation'),
     })
     const { id } = ctx.params
     return adminTransaction(ctx, async (trx) => {
       await trx.from('groups').where({ id }).select('id').firstOrFail()
-      await trx.from('people').where('id', personId).select('id').firstOrFail()
+      const people = await trx.from('people').whereIn('id', personIds).select('id')
+      if (people.length !== personIds.length)
+        return ctx.response.notFound({ message: ctx.i18n.t('interface.not_found') })
       await trx
         .table('group_people')
-        .insert({ group_id: id, person_id: personId })
+        .insert(personIds.map((person_id) => ({ group_id: id, person_id })))
+        .onConflict(['group_id', 'person_id'])
+        .ignore()
+      return { message: ctx.i18n.t('admin.done') }
+    })
+  }
+
+  async storeForPerson(ctx: HttpContext) {
+    const { groupIds } = await groupMembershipValidator.validate(ctx.request.body(), {
+      messagesProvider: ctx.i18n.createMessagesProvider('admin_validation'),
+    })
+    const personId = ctx.params.id
+    return adminTransaction(ctx, async (trx) => {
+      await trx.from('people').where('id', personId).select('id').firstOrFail()
+      const groups = await trx.from('groups').whereIn('id', groupIds).select('id')
+      if (groups.length !== groupIds.length)
+        return ctx.response.notFound({ message: ctx.i18n.t('interface.not_found') })
+      await trx
+        .table('group_people')
+        .insert(groupIds.map((group_id) => ({ group_id, person_id: personId })))
         .onConflict(['group_id', 'person_id'])
         .ignore()
       return { message: ctx.i18n.t('admin.done') }

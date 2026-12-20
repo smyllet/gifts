@@ -33,6 +33,7 @@ export type ScannedRoutes = {
     'admin/people.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin/managers.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin/managers.destroy': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'managerId': ParamValue} }
+    'admin/person_groups.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin/links.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin/links.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin/admins.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -84,6 +85,7 @@ export type ScannedRoutes = {
     'sessions.destroy': { paramsTuple?: []; params?: {} }
     'admin/people.store': { paramsTuple?: []; params?: {} }
     'admin/managers.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin/person_groups.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin/links.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin/groups.store': { paramsTuple?: []; params?: {} }
     'admin/group_people.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

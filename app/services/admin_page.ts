@@ -61,6 +61,9 @@ export function adminPage(ctx: HttpContext, title: string) {
     'remove_admin',
     'admin_badge',
     'add_person',
+    'add_groups',
+    'add_count',
+    'edit_person',
     'done',
     'select_person',
   ] as const
@@ -74,9 +77,11 @@ export function adminPage(ctx: HttpContext, title: string) {
     navigationLabel: i18n.t('auth.navigation'),
     skipLabel: i18n.t('auth.skip'),
     adminNavigation: adminNavigation(ctx),
-    labels: Object.fromEntries(labels.map((label) => [label, i18n.t(`admin.${label}`)])) as Record<
-      string,
-      string
-    >,
+    labels: Object.fromEntries(
+      labels.map((label) => [
+        label,
+        i18n.t(`admin.${label}`, label === 'add_count' ? { count: '{count}' } : {}),
+      ])
+    ) as Record<string, string>,
   }
 }

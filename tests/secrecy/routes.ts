@@ -57,6 +57,9 @@ export const routeCoverage: Record<string, Coverage> = {
   'admin/groups.destroy': {
     scenario: 'Administration actions return only their public result and reload protected pages',
   },
+  'admin/person_groups.store': {
+    scenario: 'Administration actions return only their public result and reload protected pages',
+  },
   'admin/group_people.store': {
     scenario: 'Administration actions return only their public result and reload protected pages',
   },

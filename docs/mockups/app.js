@@ -102,7 +102,7 @@ const panels = {
   profile: (k) => {
     const p = people[k]
     const swatches = (field, legend, names, cur, pic) => `<fieldset><legend>${legend}</legend><div class="swatches">${Object.entries(names).map(([id, label]) => `<label class="swatch" title="${label}"><input class="vh" type="radio" name="${field}" value="${id}" ${id === cur ? 'checked' : ''}>${pic(id)}<span class="vh">${label}</span></label>`).join('')}</div></fieldset>`
-    return [k === 'marie' ? 'Modifier mon nom et mon avatar' : `Modifier ${p.n}`, `<div class="preview" data-profile="${k}">${av(p)}</div>${name(p.n)}${swatches('color', 'Couleur', colorNames, p.c, (c) => `<span class="dot" style="background: var(--${c}-av)"></span>`)}${swatches('shape', 'Forme', shapeNames, p.s, (f) => `<svg class="shape" viewBox="0 0 64 64" aria-hidden="true"><g fill="currentColor">${shapes[f]}</g></svg>`)}`, 'Enregistrer', 'Profil enregistré.']
+    return [k === 'marie' ? 'Modifier mon nom et mon avatar' : `Modifier ${p.n}`, `<div class="preview" data-profile="${k}">${av(p)}</div>${name(p.n)}${swatches('color', 'Couleur', colorNames, p.c, (c) => `<span class="dot" style="background: var(--${c}-av)"></span>`)}${swatches('shape', 'Forme', shapeNames, p.s, (f) => `<svg class="shape" viewBox="0 0 64 64" aria-hidden="true"><g fill="currentColor">${shapes[f]}</g></svg>`)}`, 'Enregistrer', 'Nom et avatar enregistrés.']
   },
   renameDevice: (n) => ['Renommer l’appareil', name(n, 'Nom de l’appareil'), 'Enregistrer', 'Nom de l’appareil enregistré.'],
   rename: (n) => [`Renommer ${n}`, name(n), 'Enregistrer', 'Nom enregistré.'],

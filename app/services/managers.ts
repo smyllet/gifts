@@ -2,7 +2,9 @@ import { randomUUIDv7 } from 'node:crypto'
 import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 
-type Person = { id: string; name: string }
+import type { Avatar } from '../../inertia/avatar_palette.js'
+
+type Person = Avatar & { id: string; name: string }
 
 function peers(client: QueryClientContract, personId: string) {
   return client
@@ -22,7 +24,7 @@ export function managerChoices(personId: string, sharedGroupOnly = false) {
       'people.id',
       db.from('managers').where('managed_person_id', personId).select('manager_person_id')
     )
-    .select('people.id', 'people.name')
+    .select('people.id', 'people.name', 'people.color', 'people.shape')
     .orderBy(['people.name', 'people.id'])
   if (sharedGroupOnly) query.whereIn('people.id', peers(db.connection(), personId))
   return query
@@ -34,7 +36,7 @@ export function managersFor(personId: string) {
     .from('managers')
     .join('people', 'people.id', 'managers.manager_person_id')
     .where('managed_person_id', personId)
-    .select('people.id', 'people.name')
+    .select('people.id', 'people.name', 'people.color', 'people.shape')
     .orderBy(['people.name', 'people.id'])
 }
 
@@ -44,37 +46,52 @@ export function managedBy(personId: string) {
     .from('managers')
     .join('people', 'people.id', 'managers.managed_person_id')
     .where('manager_person_id', personId)
-    .select('people.id', 'people.name')
+    .select('people.id', 'people.name', 'people.color', 'people.shape')
     .orderBy(['people.name', 'people.id'])
 }
 
-export async function appointManager(
+export async function appointManagers(
   trx: TransactionClientContract,
   managedId: string,
-  managerId: string,
+  managerIds: string[],
   sharedGroupOnly: boolean
 ) {
   const managed = await trx.from('people').where('id', managedId).select('id').first()
   if (!managed) return 'not_found'
-  if (managedId === managerId) return 'self'
-  const candidate = trx
+
+  const candidates = trx
     .from('people')
     .leftJoin('accounts', 'accounts.person_id', 'people.id')
-    .where('people.id', managerId)
-    .select('accounts.id as account_id')
-  if (sharedGroupOnly) candidate.whereIn('people.id', peers(trx, managedId))
-  const person = await candidate.first()
-  if (!person) return 'not_found'
-  if (!person.account_id) return 'no_account'
+    .leftJoin('managers', (join) => {
+      join
+        .on('managers.manager_person_id', 'people.id')
+        .andOnVal('managers.managed_person_id', managedId)
+    })
+    .whereIn('people.id', managerIds)
+    .select('people.id', 'accounts.id as account_id', 'managers.id as manager_id')
+  if (sharedGroupOnly) {
+    candidates.where((query) =>
+      query.whereIn('people.id', peers(trx, managedId)).orWhere('people.id', managedId)
+    )
+  }
+  const rows = await candidates
+  const people = new Map(rows.map((person) => [person.id, person]))
+  if (people.size !== managerIds.length) return 'not_found'
+  for (const id of managerIds) {
+    const person = people.get(id)!
+    if (id === managedId) return 'self'
+    if (!person.account_id) return 'no_account'
+    if (person.manager_id) return 'duplicate'
+  }
 
-  const inserted = await trx.rawQuery<{ id: string }[]>(
-    `INSERT INTO managers (id, managed_person_id, manager_person_id)
-     VALUES (?, ?, ?)
-     ON CONFLICT (manager_person_id, managed_person_id) DO NOTHING
-     RETURNING id`,
-    [randomUUIDv7(), managedId, managerId]
+  await trx.table('managers').multiInsert(
+    managerIds.map((manager_person_id) => ({
+      id: randomUUIDv7(),
+      managed_person_id: managedId,
+      manager_person_id,
+    }))
   )
-  return inserted.length ? 'added' : 'duplicate'
+  return 'added'
 }
 
 export async function removeManager(

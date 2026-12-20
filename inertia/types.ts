@@ -1,3 +1,4 @@
+import type { Avatar } from './avatar_palette.js'
 import type { Data } from '@generated/data'
 
 /**
@@ -34,5 +35,12 @@ export type AdminPage = {
   labels: Record<string, string>
 }
 
-export type ManagerEntry = { id: string; name: string; action: string; deleteUrl: string }
-export type ManagerChoice = { id: string; name: string; help?: string }
+export type PersonAppearance = Avatar & { name: string }
+export type AvatarLabels = {
+  color: string
+  shape: string
+  colors: Record<string, string>
+  shapes: Record<string, string>
+}
+export type ManagerEntry = PersonAppearance & { id: string; action: string; deleteUrl: string }
+export type ManagerChoice = PersonAppearance & { id: string }

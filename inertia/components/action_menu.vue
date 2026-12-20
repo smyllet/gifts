@@ -8,6 +8,22 @@ import DropdownMenuContent from '~/components/ui/dropdown-menu/dropdown_menu_con
 
 defineProps<{ label: string; framed?: boolean }>()
 const triggerId = useId()
+let openedWithKeyboard = false
+
+function rememberOpeningKey(event: KeyboardEvent) {
+  if (['Enter', ' ', 'ArrowDown'].includes(event.key)) openedWithKeyboard = true
+}
+
+function focusFirstAction(event: Event) {
+  if (!openedWithKeyboard || !(event.target instanceof HTMLElement)) return
+  openedWithKeyboard = false
+  // Reka determines input modality again at entry focus, after the menu has mounted.
+  // Use the trigger's input so pointer movement cannot undo a keyboard opening.
+  const first = event.target.querySelector<HTMLElement>('[role="menuitem"]:not([data-disabled])')
+  if (!first) return
+  event.preventDefault()
+  first.focus({ preventScroll: true })
+}
 </script>
 
 <template>
@@ -20,11 +36,13 @@ const triggerId = useId()
         class="action-menu-trigger"
         size="icon"
         :aria-label="label"
+        @keydown.capture="rememberOpeningKey"
+        @pointerdown.capture="openedWithKeyboard = false"
       >
         <Ellipsis aria-hidden="true" />
       </Button>
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="end">
+    <DropdownMenuContent align="end" @open-auto-focus="focusFirstAction">
       <slot :trigger-id="triggerId" />
     </DropdownMenuContent>
   </DropdownMenu>

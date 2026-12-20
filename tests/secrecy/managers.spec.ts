@@ -46,11 +46,11 @@ test('Manager writes and subsequent protected pages expose only relationship dat
           observations.push({ status, headers: response.headers(), body: response.text() })
         }
         for (const [write, method, path, body, exists] of [
-          [admin, 'post', `${personPage}/managers`, { personId: adminPerson.id }, true],
+          [admin, 'post', `${personPage}/managers`, { personIds: [adminPerson.id] }, true],
           [admin, 'delete', `${personPage}/managers/${adminPerson.id}`, {}, false],
-          [member, 'post', '/me/managers', { personId: adminPerson.id }, true],
+          [member, 'post', '/me/managers', { personIds: [adminPerson.id] }, true],
           [member, 'delete', `/me/managers/${adminPerson.id}`, {}, false],
-          [member, 'post', '/me/managers', { personId: adminPerson.id }, true],
+          [member, 'post', '/me/managers', { personIds: [adminPerson.id] }, true],
           [admin, 'delete', `/me/managed/${memberPerson.id}`, {}, false],
         ] as const) {
           inspect(await write(method, path, body), 200)

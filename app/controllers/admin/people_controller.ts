@@ -7,9 +7,11 @@ import { revokeOtherSessions } from '#services/revoke_sessions'
 import {
   createPersonValidator,
   deletePersonValidator,
-  renameValidator,
+  appearanceValidator,
 } from '#validators/administration'
 import { managerChoices, managersFor } from '#services/managers'
+import type { Avatar } from '../../../inertia/avatar_palette.js'
+import { assignAvatar, avatarLabels } from '#services/person_appearance'
 import { adminPage, adminUrl } from '#services/admin_page'
 
 function personNameKey(name: string) {
@@ -38,17 +40,26 @@ function personBadges(
 export default class PeopleController {
   async index(ctx: HttpContext) {
     const people = await db
-      .query<{
-        id: string
-        name: string
-        account_id: string | null
-        is_admin: number | null
-        has_manager: number
-        pending_invitation: number
-      }>()
+      .query<
+        Avatar & {
+          id: string
+          name: string
+          account_id: string | null
+          is_admin: number | null
+          has_manager: number
+          pending_invitation: number
+        }
+      >()
       .from('people')
       .leftJoin('accounts', 'accounts.person_id', 'people.id')
-      .select('people.id', 'people.name', 'accounts.id as account_id', 'accounts.is_admin')
+      .select(
+        'people.id',
+        'people.name',
+        'people.color',
+        'people.shape',
+        'accounts.id as account_id',
+        'accounts.is_admin'
+      )
       .select(
         db.raw(
           'exists (select 1 from managers where managed_person_id = people.id) as has_manager'
@@ -76,6 +87,8 @@ export default class PeopleController {
       createUrl: adminUrl.urlFor('admin/people.store'),
       people: people.map((person) => ({
         name: person.name,
+        color: person.color,
+        shape: person.shape,
         groups: groupsByPerson.get(person.id)?.map((group) => group.name) ?? [],
         badges: personBadges(
           Boolean(person.account_id),
@@ -92,11 +105,17 @@ export default class PeopleController {
   async show(ctx: HttpContext) {
     const { id } = ctx.params
     const person = await db
-      .query<{ name: string; account_id: string | null; is_admin: number | null }>()
+      .query<Avatar & { name: string; account_id: string | null; is_admin: number | null }>()
       .from('people')
       .leftJoin('accounts', 'accounts.person_id', 'people.id')
       .where('people.id', id)
-      .select('people.name', 'accounts.id as account_id', 'accounts.is_admin')
+      .select(
+        'people.name',
+        'people.color',
+        'people.shape',
+        'accounts.id as account_id',
+        'accounts.is_admin'
+      )
       .firstOrFail()
     const groups = await db
       .query<{ id: string; name: string }>()
@@ -115,7 +134,19 @@ export default class PeopleController {
       .first()
     const self = id === ctx.auth.user!.personId
     const managers = await managersFor(id)
+    const groupChoices = await db
+      .from('groups')
+      .whereNotIn(
+        'id',
+        groups.map((group) => group.id)
+      )
+      .select('id', 'name')
+      .orderBy(['name', 'id'])
     return ctx.inertia.render('admin/people/show', {
+      person: { name: person.name, color: person.color, shape: person.shape },
+      avatarLabels: avatarLabels(ctx),
+      groupChoices,
+      groupStoreUrl: adminUrl.urlFor('admin/person_groups.store', { id }),
       badges: personBadges(
         Boolean(person.account_id),
         Boolean(person.is_admin),
@@ -134,7 +165,7 @@ export default class PeopleController {
       managerChoices: await managerChoices(id),
       managerStoreUrl: adminUrl.urlFor('admin/managers.store', { id }),
       managerLabels: Object.fromEntries(
-        ['title', 'empty', 'no_choices', 'add', 'remove_help'].map((key) => [
+        ['title', 'empty', 'no_choices', 'add', 'remove_help', 'admin_capabilities'].map((key) => [
           key,
           ctx.i18n.t(`managers.${key}`),
         ])
@@ -202,7 +233,7 @@ export default class PeopleController {
         }
       }
       const id = randomUUIDv7()
-      await trx.table('people').insert({ id, name, color: 'mint' })
+      await trx.table('people').insert({ id, name, ...(await assignAvatar(trx, groupIds)) })
       if (groupIds.length)
         await trx
           .table('group_people')
@@ -212,14 +243,14 @@ export default class PeopleController {
   }
 
   async update(ctx: HttpContext) {
-    const { name } = await renameValidator.validate(ctx.request.body(), {
+    const appearance = await appearanceValidator.validate(ctx.request.body(), {
       messagesProvider: ctx.i18n.createMessagesProvider('admin_validation'),
     })
     return adminTransaction(ctx, async (trx) => {
       const updated = await trx
         .from('people')
         .where('id', ctx.params.id)
-        .update({ name, updated_at: new Date().toISOString() })
+        .update({ ...appearance, updated_at: new Date().toISOString() })
       if (!updated) return ctx.response.notFound({ message: ctx.i18n.t('interface.not_found') })
       return { message: ctx.i18n.t('admin.done') }
     })

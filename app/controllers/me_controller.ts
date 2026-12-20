@@ -2,8 +2,10 @@ import type { HttpContext } from '@adonisjs/core/http'
 import router from '@adonisjs/core/services/router'
 import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
-import { renameValidator } from '#validators/administration'
-import { accountSessionIsActive } from '#services/account_session'
+import { appearanceValidator } from '#validators/administration'
+import type { Avatar } from '../../inertia/avatar_palette.js'
+import { avatarLabels } from '#services/person_appearance'
+import { accountSessionIsActive, accountTransaction } from '#services/account_session'
 import { managedBy, managerChoices, managersFor } from '#services/managers'
 import { adminNavigation } from '#services/admin_page'
 import { instanceBrand } from '#services/instance_brand'
@@ -14,9 +16,10 @@ export default class MeController {
     const { auth, inertia, i18n } = ctx
     const account = auth.user!
     const person = await db
+      .query<Avatar & { name: string }>()
       .from('people')
       .where('id', account.personId)
-      .select('name')
+      .select('name', 'color', 'shape')
       .firstOrFail()
     const keys = await db
       .query<{ id: string; label: string; created_at: string; last_used_at: string | null }>()
@@ -34,6 +37,8 @@ export default class MeController {
       'name',
       'rename_person',
       'select_person',
+      'add_count',
+      'done',
       'save',
       'devices',
       'empty',
@@ -75,10 +80,7 @@ export default class MeController {
         deleteUrl: url.urlFor('me.managed.destroy', { personId: managed.id }),
         action: i18n.t('managers.resign', { name: managed.name }),
       })),
-      managerChoices: choices.map((choice) => ({
-        ...choice,
-        help: i18n.t('managers.confirm', { name: choice.name }),
-      })),
+      managerChoices: choices,
       managerStoreUrl: url.urlFor('me.managers.store'),
       managerLabels: Object.fromEntries(
         [
@@ -96,7 +98,8 @@ export default class MeController {
         ].map((key) => [key, i18n.t(`managers.${key}`)])
       ),
       title: i18n.t('auth.me'),
-      name: person.name as string,
+      person,
+      avatarLabels: avatarLabels(ctx),
       homeLabel: i18n.t('auth.home'),
       homeUrl: url.urlFor('home'),
       meUrl: url.urlFor('me.show'),
@@ -110,7 +113,10 @@ export default class MeController {
       labels: Object.fromEntries(
         labels.map((label) => [
           label,
-          i18n.t(label === 'select_person' ? 'admin.select_person' : `me.${label}`),
+          i18n.t(
+            ['select_person', 'add_count'].includes(label) ? `admin.${label}` : `me.${label}`,
+            label === 'add_count' ? { count: '{count}' } : {}
+          ),
         ])
       ) as Record<(typeof labels)[number], string>,
       devices: keys.map((key) => ({
@@ -130,25 +136,15 @@ export default class MeController {
   }
 
   async update(ctx: HttpContext) {
-    const { name } = await renameValidator.validate(ctx.request.body(), {
+    const appearance = await appearanceValidator.validate(ctx.request.body(), {
       messagesProvider: ctx.i18n.createMessagesProvider('admin_validation'),
     })
-    const account = ctx.auth.user!
-    const updated = await db.transaction(async (trx) => {
-      if (
-        !(await accountSessionIsActive(trx, {
-          accountId: account.id,
-          sessionId: ctx.session.sessionId,
-        }))
-      )
-        return false
+    await accountTransaction(ctx, async (trx, account) => {
       await trx
         .from('people')
-        .where('id', account.personId)
-        .update({ name, updated_at: new Date().toISOString() })
-      return true
+        .where('id', account.person_id)
+        .update({ ...appearance, updated_at: new Date().toISOString() })
     })
-    if (!updated) return ctx.response.unauthorized({ message: ctx.i18n.t('auth.sign_in_failed') })
     return { message: ctx.i18n.t('me.done') }
   }
 

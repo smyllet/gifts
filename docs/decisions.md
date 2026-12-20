@@ -136,3 +136,9 @@ Les panneaux d’administration et de Moi réutilisent le sélecteur natif des G
 - Les fiches et Moi utilisent un fond neutre pour le nom. Le reste de la personnalisation attend L06b. Les sélecteurs existants sont conservés jusqu’à l’ajout multiple.
 
 - La liste Personnes reçoit ses appartenances aux Groupes et les états d’accès depuis des requêtes groupées, sur l’index réservé aux Admins. Le bandeau de la fiche porte les badges et l’avertissement du Manager unique s’affiche juste dessous. Lorsque le dernier choix disparaît, le titre de la section prend le focus et sa région d’annonce reste montée.
+
+## L06b — Avatars et ajouts multiples
+
+- La migration attribue les combinaisons par ordre de création, avec l’identifiant pour départager. Les opérations natives de SQLite ajoutent, copient, retirent et renomment les colonnes sur place. Les Comptes, appartenances, Managers, appareils, sessions et liens conservent leurs lignes.
+- Les nominations et les appartenances vérifient toute la sélection dans la transaction avant d’écrire. Dans Moi, une Personne hors des Groupes communs reste indiscernable d’un identifiant inconnu, y compris si un autre choix est refusé.
+- L’ouverture d’un menu au clavier place le focus sur la première action à partir de la touche reçue par le bouton. Un mouvement de pointeur pendant le montage ne change pas cette destination.

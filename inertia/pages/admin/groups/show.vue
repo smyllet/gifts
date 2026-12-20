@@ -6,20 +6,22 @@ import { Link } from '@adonisjs/inertia/vue'
 import ActionMenu from '~/components/action_menu.vue'
 import Card from '~/components/ui/card.vue'
 import DropdownMenuItem from '~/components/ui/dropdown-menu/dropdown_menu_item.vue'
+import PersonAvatar from '~/components/person_avatar.vue'
 import AdminAction from '~/components/admin_action.vue'
 import AdminLayout from '~/layouts/admin_layout.vue'
-import type { AdminPage } from '~/types'
+import type { AdminPage, ManagerChoice, PersonAppearance } from '~/types'
 
 const props = defineProps<
   AdminPage & {
-    members: Array<{
-      name: string
-      href: string
-      removeUrl: string
-      removeLabel: string
-      removeHelp: string
-    }>
-    candidates: Array<{ id: string; name: string }>
+    members: Array<
+      PersonAppearance & {
+        href: string
+        removeUrl: string
+        removeLabel: string
+        removeHelp: string
+      }
+    >
+    candidates: ManagerChoice[]
     addUrl: string
     updateUrl: string
     deleteUrl: string
@@ -61,7 +63,7 @@ const remove = ref<InstanceType<typeof AdminAction>>()
           :labels="labels"
           method="POST"
           :url="addUrl"
-          field="select"
+          choice-field="personIds"
           :choices="candidates"
           primary
         />
@@ -74,9 +76,10 @@ const remove = ref<InstanceType<typeof AdminAction>>()
           :key="member.href"
           class="device-card manager-row device-actions"
         >
-          <Link :href="member.href"
-            ><bdi>{{ member.name }}</bdi></Link
-          >
+          <Link :href="member.href" class="person-reference">
+            <PersonAvatar :name="member.name" :color="member.color" :shape="member.shape" />
+            <bdi>{{ member.name }}</bdi>
+          </Link>
           <AdminAction
             :title="member.removeLabel"
             :button-label="labels.remove"

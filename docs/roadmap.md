@@ -29,7 +29,7 @@ Demandé après l'essai du jalon 1 : écrans mal alignés, navigation confuse, b
 | Lot | Contenu | Niveau | Dépend de | Critères | Statut |
 |---|---|---|---|---|---|
 | L06a | Briques shadcn-vue, navigation téléphone et ordinateur, écrans déjà livrés refaits selon la maquette | ordinaire | L06 | UI-1, UI-2, UI-3, UI-4, UI-5, UI-6 | fait |
-| L06b | Couleur et forme des Personnes, avatars, ajouts multiples | surveillé | L06a | ADM-15, ADM-16, ADM-17, ADM-18, ADM-19, MGR-11, MGR-12 | à faire |
+| L06b | Couleur et forme des Personnes, avatars, ajouts multiples | surveillé | L06a | ADM-15, ADM-16, ADM-17, ADM-18, ADM-19, MGR-11, MGR-12 | fait |
 
 Consignes :
 - **L06a** remplace les composants écrits à la main, sans en garder deux versions. Les routes et les règles serveur ne changent pas. Les avatars attendent L06b.
@@ -60,10 +60,6 @@ Consignes :
 _Aucune._
 
 ## Constats reportés
-- **I1** → L06b (migration) : `color` et `shape` sont obligatoires. Le `CHECK` laisse passer `NULL` : ajouter chaque colonne en `NOT NULL`, avec un `DEFAULT` de la palette que SQLite exige, et tester le refus de `NULL`. Ce `DEFAULT` peut masquer un oubli à la création : les tests d'ADM-15 doivent le détecter.
-- **I2** → L06b (avatars) : la maquette affiche encore « Profil enregistré. », un terme que le glossaire écarte. Choisir un autre message dans l'application et dans la maquette.
-- **V52** → L06b (avatars) : dans la liste des Groupes, la maquette montre les membres sous le nom de chaque Groupe. L'application n'affiche que le nom.
-- **R30** → L06b : le test « UI-4 opens a panel from a keyboard menu and restores focus » échoue parfois sous charge (3 fois sur 160), le focus restant sur le menu au lieu de sa première action. Un mouvement de pointeur pendant l'ouverture donne le même symptôme. Trouver la cause et la corriger sans retirer de vérification ; relancer la CI une fois si elle tombe dessus d'ici là.
 - **I3** → L17 (Notifications) : en Vue neutre, ni nombre ni indication de nouveauté, pas même une pastille. L'écrire dans `docs/features/13-notifications.md` et étendre le scénario SEC-4 à un membre qui a une Notification non lue.
 - **A69** → L08 (images) : les fichiers temporaires d'un envoi restent sur le disque, même si la requête est refusée. Les supprimer dans tous les cas, refuser une requête sans session avant d'écrire, et corriger `docs/architecture.md`.
 - **A70** → L09 (suite anti-spoil) : prouver qu'un scénario appelle bien la route qu'il couvre.

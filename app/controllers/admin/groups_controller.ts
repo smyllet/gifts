@@ -3,6 +3,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import db from '@adonisjs/lucid/services/db'
 import { adminTransaction } from '#services/admin_transaction'
 import { renameValidator } from '#validators/administration'
+import type { Avatar } from '../../../inertia/avatar_palette.js'
 import { adminPage, adminUrl } from '#services/admin_page'
 
 export default class GroupsController {
@@ -12,11 +13,26 @@ export default class GroupsController {
       .from('groups')
       .select('id', 'name')
       .orderBy(['name', 'id'])
+    const memberships = await db
+      .query<Avatar & { id: string; name: string; group_id: string }>()
+      .from('group_people')
+      .join('people', 'people.id', 'group_people.person_id')
+      .select('people.id', 'people.name', 'people.color', 'people.shape', 'group_people.group_id')
+      .orderBy(['people.name', 'people.id'])
+    const byGroup = Map.groupBy(memberships, (membership) => membership.group_id)
     return ctx.inertia.render('admin/groups/index', {
       ...adminPage(ctx, ctx.i18n.t('admin.groups')),
       createUrl: adminUrl.urlFor('admin/groups.store'),
       groups: groups.map(({ id, name }) => ({
         name,
+        members: (byGroup.get(id) ?? []).map(
+          ({ id: personId, name: personName, color, shape }) => ({
+            id: personId,
+            name: personName,
+            color,
+            shape,
+          })
+        ),
         href: adminUrl.urlFor('admin/groups.show', { id }),
       })),
     })
@@ -31,12 +47,12 @@ export default class GroupsController {
       .select('name')
       .firstOrFail()
     const people = await db
-      .query<{ id: string; name: string; group_id: string | null }>()
+      .query<Avatar & { id: string; name: string; group_id: string | null }>()
       .from('people')
       .leftJoin('group_people', (join) => {
         join.on('group_people.person_id', 'people.id').andOnVal('group_people.group_id', id)
       })
-      .select('people.id', 'people.name', 'group_people.group_id')
+      .select('people.id', 'people.name', 'people.color', 'people.shape', 'group_people.group_id')
       .orderBy(['people.name', 'people.id'])
     return ctx.inertia.render('admin/groups/show', {
       ...adminPage(ctx, group.name),
@@ -44,6 +60,8 @@ export default class GroupsController {
         .filter((person) => person.group_id !== null)
         .map((person) => ({
           name: person.name,
+          color: person.color,
+          shape: person.shape,
           removeLabel: ctx.i18n.t('admin.remove_person', { name: person.name }),
           removeHelp: ctx.i18n.t('admin.remove_person_help', { name: person.name }),
           href: adminUrl.urlFor('admin/people.show', { id: person.id }),
@@ -51,7 +69,7 @@ export default class GroupsController {
         })),
       candidates: people
         .filter((person) => person.group_id === null)
-        .map(({ id: personId, name }) => ({ id: personId, name })),
+        .map(({ id: personId, name, color, shape }) => ({ id: personId, name, color, shape })),
       addUrl: adminUrl.urlFor('admin/group_people.store', { id }),
       updateUrl: adminUrl.urlFor('admin/groups.update', { id }),
       deleteUrl: adminUrl.urlFor('admin/groups.destroy', { id }),
