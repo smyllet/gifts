@@ -1,0 +1,24 @@
+{
+  "messages": {
+    "name": {
+      "required": "Indique un nom.",
+      "string": "Indique un nom.",
+      "visibleName": "Indique un nom visible.",
+      "maxLength": "Indique un nom de 80 caractères maximum."
+    },
+    "occasionOn": {
+      "required": "Indique une date valide.",
+      "string": "Indique une date valide.",
+      "calendarDay": "Indique une date valide."
+    },
+    "groupIds": {
+      "required": "Choisis les Groupes de la liste.",
+      "array": "Choisis les Groupes de la liste.",
+      "distinct": "Choisis les Groupes de la liste.",
+      "*": {
+        "string": "Choisis les Groupes de la liste.",
+        "uuid": "Choisis les Groupes de la liste."
+      }
+    }
+  }
+}

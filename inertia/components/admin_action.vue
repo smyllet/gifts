@@ -20,7 +20,7 @@ const props = defineProps<{
   labels: Record<string, string>
   method: 'POST' | 'PUT' | 'DELETE'
   url: string
-  field?: 'name' | 'exact' | 'profile'
+  field?: 'name' | 'exact' | 'profile' | 'list'
   choiceField?: 'personIds' | 'groupIds'
   avatar?: PersonAppearance
   avatarLabels?: AvatarLabels
@@ -30,6 +30,9 @@ const props = defineProps<{
   focusTarget?: string
   announce?: (message: string) => void
   groups?: Array<{ id: string; name: string }>
+  selectedGroups?: string[]
+  occasionOn?: string | null
+  personId?: string
   help?: string
   submitLabel?: string
   shortSubmitLabel?: string
@@ -55,6 +58,7 @@ const cancel = ref<InstanceType<typeof Button>>()
 const heading = ref<InstanceType<typeof DialogTitle>>()
 const linkField = ref<InstanceType<typeof Input>>()
 const value = ref('')
+const occasion = ref('')
 const color = ref<PersonAppearance['color']>(avatarColors[0])
 const shape = ref<PersonAppearance['shape']>(avatarShapes[0])
 const selected = ref<string[]>([])
@@ -116,7 +120,8 @@ async function open(trigger?: HTMLElement | null) {
   opener = trigger ?? (document.activeElement as HTMLElement | null)
   value.value = props.avatar?.name ?? props.initial ?? ''
   if (props.avatar) ({ color: color.value, shape: shape.value } = props.avatar)
-  selected.value = []
+  occasion.value = props.occasionOn ?? ''
+  selected.value = [...(props.selectedGroups ?? [])]
   matches.value = []
   setStatus('')
   await nextTick()
@@ -143,7 +148,14 @@ async function submit() {
   if (props.field === 'profile')
     Object.assign(body, { name: value.value, color: color.value, shape: shape.value })
   if (props.choiceField) body[props.choiceField] = selected.value
-  if (props.groups)
+  if (props.field === 'list')
+    Object.assign(body, {
+      personId: props.personId,
+      name: value.value,
+      occasionOn: occasion.value || null,
+      groupIds: selected.value,
+    })
+  else if (props.groups)
     Object.assign(body, { groupIds: selected.value, confirmed: matches.value.length > 0 })
   if (props.adminRight !== undefined) body.isAdmin = props.adminRight
   if (props.linkKind) body.kind = props.linkKind
@@ -270,14 +282,22 @@ async function share() {
           <PersonAvatar :name="value" :color="color" :shape="shape" />
         </div>
         <p v-if="help && !choiceField">{{ help }}</p>
-        <div
-          v-if="field === 'name' || field === 'exact' || field === 'profile'"
-          class="panel-field"
-        >
+        <div v-if="field" class="panel-field">
           <label :for="`${uid}-name`">{{
             field === 'exact' ? labels.exact_name : labels.name
           }}</label>
-          <Input :id="`${uid}-name`" ref="nameInput" v-model="value" :readonly="busy" required />
+          <Input
+            :id="`${uid}-name`"
+            ref="nameInput"
+            v-model="value"
+            :placeholder="labels.name_placeholder"
+            :readonly="busy"
+            required
+          />
+        </div>
+        <div v-if="field === 'list'" class="panel-field">
+          <label :for="`${uid}-occasion`">{{ labels.occasion }}</label>
+          <Input :id="`${uid}-occasion`" v-model="occasion" type="date" :readonly="busy" />
         </div>
         <AvatarChoices
           v-if="field === 'profile' && avatarLabels"
@@ -311,6 +331,7 @@ async function share() {
             <bdi>{{ group.name }}</bdi>
           </label>
         </fieldset>
+        <p v-if="field === 'list'" class="list-form-help">{{ labels.groups_help }}</p>
       </template>
       <div class="device-status" aria-live="polite">
         <ul v-if="matches.length">

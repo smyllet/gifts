@@ -1,45 +1,57 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3'
-import { House, UserRound } from 'lucide-vue-next'
-import PersonAvatar from '~/components/person_avatar.vue'
+import PersonTile from '~/components/person_tile.vue'
+import Card from '~/components/ui/card.vue'
+import { appShell } from '~/composables/app_shell'
 import AppLayout from '~/layouts/app_layout.vue'
-import type { AdminNavigation, PersonAppearance } from '~/types'
+import type { PageShell, PersonLists } from '~/types'
 
-defineProps<{
-  brand: string
-  brandInitial: string
-  greeting: string
-  person: PersonAppearance
-  intro: string
-  homeLabel: string
-  homeUrl: string
-  meLabel: string
-  meUrl: string
-  navigationLabel: string
-  skipLabel: string
-  adminNavigation?: AdminNavigation
-}>()
+const props = defineProps<
+  PageShell & {
+    greeting: string
+    groups: Array<{ id: string; name: string; owner: string | null; people: PersonLists[] }>
+    labels: { no_lists: string; no_groups: string; alone: string }
+  }
+>()
+
+function rows(people: PersonLists[]) {
+  return [
+    people.filter((person) => person.lists.length),
+    people.filter((person) => !person.lists.length),
+  ].filter((row) => row.length)
+}
 </script>
 
 <template>
   <Head :title="`${homeLabel} - ${brand}`" />
-  <AppLayout
-    class="account-home"
-    :title="greeting"
-    :brand="brand"
-    :brand-initial="brandInitial"
-    :admin-navigation="adminNavigation"
-    :navigation-label="navigationLabel"
-    :skip-label="skipLabel"
-    :items="[
-      { href: homeUrl, label: homeLabel, icon: House, current: true },
-      { href: meUrl, label: meLabel, icon: UserRound },
-    ]"
-  >
+  <AppLayout class="wide-page" :title="greeting" v-bind="appShell(props, 'home')">
     <template #back>
       <span class="brand-mark mobile-brand" aria-hidden="true">{{ brandInitial }}</span>
     </template>
-    <template #title><PersonAvatar v-bind="person" />{{ greeting }}</template>
-    <p class="home-intro">{{ intro }}</p>
+    <div class="page-sections">
+      <Card v-if="!groups.length" class="empty-card">{{ labels.no_groups }}</Card>
+      <section
+        v-for="(group, index) in groups"
+        :key="`${index}-${group.id}`"
+        class="list-group"
+        :aria-labelledby="`group-${index}`"
+      >
+        <div class="group-head">
+          <p v-if="group.owner" class="group-kicker">{{ group.owner }}</p>
+          <h2 :id="`group-${index}`" class="group-title">
+            <bdi>{{ group.name }}</bdi>
+          </h2>
+        </div>
+        <Card v-if="!group.people.length" class="empty-card">{{ labels.alone }}</Card>
+        <ul v-for="(row, position) in rows(group.people)" :key="position" class="people-list">
+          <PersonTile
+            v-for="member in row"
+            :key="member.id"
+            :person="member"
+            :empty-note="labels.no_lists"
+          />
+        </ul>
+      </section>
+    </div>
   </AppLayout>
 </template>

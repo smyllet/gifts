@@ -21,7 +21,14 @@ defineProps<{
   <div class="app-layout">
     <a class="skip-link" href="#main-content">{{ skipLabel }}</a>
     <div class="app-content">
-      <header class="topbar">
+      <header v-if="$slots.hero" class="list-header">
+        <div class="topbar">
+          <slot name="back" />
+          <slot name="actions" />
+        </div>
+        <slot name="hero" />
+      </header>
+      <header v-else class="topbar">
         <slot name="back" />
         <h1 v-if="!titleInContent" class="page-title">
           <slot name="title">{{ title }}</slot>

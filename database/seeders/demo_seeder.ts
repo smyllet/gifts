@@ -4,6 +4,7 @@ import db from '@adonisjs/lucid/services/db'
 import { demoPeople } from '#services/demo_account'
 import { createInvitation } from '#services/one_time_link_service'
 import router from '@adonisjs/core/services/router'
+import { today } from '#services/list_presenter'
 import env from '#start/env'
 
 const demoInvitee = {
@@ -11,6 +12,33 @@ const demoInvitee = {
   name: 'Célestambre',
   color: 'rose',
   shape: 'clover',
+}
+
+const demoGroups = {
+  banks: '019b3f42-8500-7010-8000-000000000020',
+  path: '019b3f42-8500-7010-8000-000000000021',
+  clearing: '019b3f42-8500-7010-8000-000000000022',
+  workshop: '019b3f42-8500-7010-8000-000000000023',
+}
+const managedPersonId = '019b3f42-8500-7010-8000-000000000004'
+
+/** Ondéliane has no List and « Idées en vrac » is a draft: both states show without a click. */
+function demoLists() {
+  const inDays = (days: number) =>
+    new Date(Date.parse(today()) + days * 86_400_000).toISOString().slice(0, 10)
+  const year = Number(today().slice(0, 4))
+  const christmas = `${today() > `${year}-12-25` ? year + 1 : year}-12-25`
+  const [first, second, third] = demoPeople
+  const { banks, path, clearing, workshop } = demoGroups
+  return [
+    { person: first, name: 'Noël', day: christmas, groups: [banks, clearing] },
+    { person: first, name: 'Anniversaire', day: inDays(45), groups: [clearing] },
+    { person: first, name: 'Idées en vrac', day: null, groups: [] },
+    { person: second, name: 'Anniversaire', day: inDays(12), groups: [banks, path] },
+    { person: second, name: 'Envies de lecture', day: null, groups: [clearing] },
+    { person: third, name: 'Noël', day: christmas, groups: [clearing, workshop] },
+    { person: { id: managedPersonId }, name: 'Noël', day: christmas, groups: [clearing] },
+  ].map((list, index) => ({ id: `019b3f42-8500-7010-8000-00000000003${index}`, ...list }))
 }
 
 export default class DemoSeeder extends BaseSeeder {
@@ -60,26 +88,33 @@ export default class DemoSeeder extends BaseSeeder {
         [demoInvitee.id, demoInvitee.name, demoInvitee.color, demoInvitee.shape]
       )
       const unclaimed = {
-        id: '019b3f42-8500-7010-8000-000000000004',
+        id: managedPersonId,
         name: 'Saugebrume',
         color: 'sage',
         shape: 'shield',
       }
       await trx.table('people').insert(unclaimed).onConflict('id').ignore()
       const managerDemoGroup = {
-        id: '019b3f42-8500-7010-8000-000000000022',
+        id: demoGroups.clearing,
         name: 'Clairière des Aulnes',
         name_key: 'clairière des aulnes',
       }
+      // The first Account only sees this Group through the Person it manages.
+      const managedOnlyGroup = {
+        id: demoGroups.workshop,
+        name: 'Atelier des Fougères',
+        name_key: 'atelier des fougères',
+      }
       const groups = [
+        managedOnlyGroup,
         {
-          id: '019b3f42-8500-7010-8000-000000000020',
+          id: demoGroups.banks,
           name: 'Rives de Brume',
           name_key: 'rives de brume',
         },
         managerDemoGroup,
         {
-          id: '019b3f42-8500-7010-8000-000000000021',
+          id: demoGroups.path,
           name: 'Sentier des Saules',
           name_key: 'sentier des saules',
         },
@@ -94,7 +129,11 @@ export default class DemoSeeder extends BaseSeeder {
         if (existing) continue
         await trx.table('groups').insert(group)
         const members =
-          group === managerDemoGroup ? [...demoPeople, unclaimed] : demoPeople.slice(0, 2)
+          group === managerDemoGroup
+            ? [...demoPeople, unclaimed]
+            : group === managedOnlyGroup
+              ? [demoPeople[2], unclaimed]
+              : demoPeople.slice(0, 2)
         await trx
           .table('group_people')
           .multiInsert(members.map(({ id }) => ({ group_id: group.id, person_id: id })))
@@ -114,6 +153,17 @@ export default class DemoSeeder extends BaseSeeder {
               .ignore()
           }
         }
+      }
+      for (const { id, person: recipient, name, day, groups: sharedWith } of demoLists()) {
+        if (await trx.from('lists').where('id', id).first()) continue
+        await trx.table('lists').insert({ id, person_id: recipient.id, name, occasion_on: day })
+        const memberships = await trx
+          .from('group_people')
+          .where('person_id', recipient.id)
+          .whereIn('group_id', sharedWith)
+          .select('group_id')
+        for (const { group_id: groupId } of memberships)
+          await trx.table('list_groups').insert({ list_id: id, group_id: groupId })
       }
       return person ? createInvitation(trx, person.id, false) : null
     })

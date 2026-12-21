@@ -74,6 +74,36 @@ const routes = {
     tokens: [[0,"/"]],
     types: placeholder as Registry['home']['types'],
   },
+  'my_lists.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/my-lists',
+    tokens: [[0,"my-lists"]],
+    types: placeholder as Registry['my_lists.index']['types'],
+  },
+  'lists.store': {
+    methods: ["POST"],
+    pattern: '/lists',
+    tokens: [[0,"lists"]],
+    types: placeholder as Registry['lists.store']['types'],
+  },
+  'lists.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/lists/:id',
+    tokens: [[0,"lists"],[1,"id"]],
+    types: placeholder as Registry['lists.show']['types'],
+  },
+  'lists.update': {
+    methods: ["PUT"],
+    pattern: '/lists/:id',
+    tokens: [[0,"lists"],[1,"id"]],
+    types: placeholder as Registry['lists.update']['types'],
+  },
+  'lists.destroy': {
+    methods: ["DELETE"],
+    pattern: '/lists/:id',
+    tokens: [[0,"lists"],[1,"id"]],
+    types: placeholder as Registry['lists.destroy']['types'],
+  },
   'me.show': {
     methods: ["GET","HEAD"],
     pattern: '/me',

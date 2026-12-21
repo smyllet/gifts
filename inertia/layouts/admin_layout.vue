@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { Link } from '@adonisjs/inertia/vue'
-import { ref, watch } from 'vue'
-import { Head, router, usePage } from '@inertiajs/vue3'
-import { ArrowLeft, House, UserRound } from 'lucide-vue-next'
+import { Head, router } from '@inertiajs/vue3'
+import { ArrowLeft } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import Status from '~/components/ui/status.vue'
+import { appShell } from '~/composables/app_shell'
+import { useFlashStatus } from '~/composables/flash_status'
 import AppLayout from './app_layout.vue'
 import AdminNavigation from './admin_navigation.vue'
 import type { AdminPage } from '~/types'
@@ -14,12 +15,7 @@ const props = defineProps<{
   back?: 'people' | 'groups'
   identityClass?: string
 }>()
-const inertia = usePage()
-const status = ref('')
-watch(
-  () => inertia.flash.success,
-  (message) => (status.value = message ?? '')
-)
+const status = useFlashStatus()
 
 function returnToIndex(event: MouseEvent) {
   if (
@@ -45,15 +41,7 @@ function returnToIndex(event: MouseEvent) {
     :title="page.title"
     :mobile-current="page.meUrl"
     :title-in-content="back === 'people'"
-    :brand="page.brand"
-    :brand-initial="page.brandInitial"
-    :admin-navigation="page.adminNavigation"
-    :navigation-label="page.navigationLabel"
-    :skip-label="page.skipLabel"
-    :items="[
-      { href: page.homeUrl, label: page.homeLabel, icon: House },
-      { href: page.meUrl, label: page.meLabel, icon: UserRound },
-    ]"
+    v-bind="appShell(page)"
   >
     <template #back>
       <Button v-if="back" as-child variant="ghost" class="page-back">

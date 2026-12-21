@@ -94,4 +94,4 @@ La recherche de noms proches se fait à l'envoi : le formulaire revient avec l'a
 
 ## Disponibilité
 
-L05 fournit les Personnes, les Groupes, les Comptes et leurs liens. L06 ajoute les Managers. L06b ajoute la couleur, la forme et les ajouts multiples. Les effets sur les Listes, les Réservations et les Surprises arrivent avec les lots qui créent ces données.
+L05 fournit les Personnes, les Groupes, les Comptes et leurs liens. L06 ajoute les Managers. L06b ajoute la couleur, la forme et les ajouts multiples. L07 ajoute les effets sur les Listes et leur partage. Ceux sur les Réservations et les Surprises arrivent avec les lots qui créent ces données.

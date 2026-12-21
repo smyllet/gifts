@@ -81,8 +81,10 @@ shadcn-vue d'abord (`Button`, `Dialog`, `DropdownMenu`, `Field`, `Checkbox`, `Ra
 
 ## Écrans livrés
 - **Connexion, Invitation, récupération** : pendant la confirmation par l'appareil, le bouton indique l'attente. En cas d'échec, le message reçoit le focus et est annoncé. La consigne disparaît quand l'écran propose de copier l'adresse.
-- **Navigation livrée** : Accueil et Moi en bas sur téléphone. Sur ordinateur, les Admins trouvent aussi Personnes et Groupes dans la barre latérale. Sur téléphone, le lien Administration dans Moi ouvre les onglets Personnes et Groupes.
-- **Accueil** : jusqu'à L07, il salue la Personne et dit que les listes arrivent. La déconnexion est dans Moi.
+- **Navigation livrée** : Accueil, Mes listes et Moi en bas sur téléphone. Sur ordinateur, les Admins trouvent aussi Personnes et Groupes dans la barre latérale. Sur téléphone, le lien Administration dans Moi ouvre les onglets Personnes et Groupes.
+- **Accueil** : les Personnes par Groupe, leurs Listes sous leur nom. Sur téléphone, le nom de l'application reste au-dessus du titre. Sans Groupe, ou seul dans un Groupe, une phrase le dit. La déconnexion est dans Moi.
+- **Mes listes** : les miennes, puis celles de chaque Personne gérée, puis « Archivées ». Chaque bouton « Créer » donne accès aux seuls Groupes de la Personne concernée.
+- **Page d'une Liste** : le partage et le menu `⋯` n'apparaissent que pour le Destinataire et ses Managers. Une Liste archivée n'a que « Supprimer la liste » dans son menu. La section Souhaits est vide jusqu'à L08.
 - **Moi, appareils** : une carte regroupe les appareils et la fermeture des autres sessions. Après le retrait, le focus va au titre « Mes appareils » si le bouton a disparu. Le QR code et la saisie du code sont deux chemins pour ouvrir un lien d'appareil. Fermer le panneau efface le lien et l'erreur.
 - **Moi, Managers** : le panneau d'ajout explique les droits donnés avant la validation.
 - **Personnes** : les Groupes sont sous le nom. Les badges d’accès sont à droite sur ordinateur, sous le nom sur téléphone et dans le bandeau de la fiche.

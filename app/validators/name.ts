@@ -9,17 +9,17 @@ export function normalizeName(value: string) {
   return value.trim().normalize('NFC')
 }
 
-export function nameIssue(value: string) {
+export function nameIssue(value: string, limit = 60) {
   const name = normalizeName(value)
   if (forbidden.test(value) || !visible.test(name)) return 'visibleName'
-  if ([...name].length > 60) return 'maxLength'
+  if ([...name].length > limit) return 'maxLength'
 }
 
-const validateName = vine.createRule((value: unknown, _options, field) => {
+const validateName = vine.createRule((value: unknown, limit: number, field) => {
   if (typeof value !== 'string') return
-  const issue = nameIssue(value)
-  if (issue) field.report('Enter a visible name of 1 to 60 characters.', issue, field)
+  const issue = nameIssue(value, limit)
+  if (issue) field.report(`Enter a visible name of 1 to ${limit} characters.`, issue, field)
   else field.mutate(normalizeName(value), field)
 })
 
-export const nameField = () => vine.string().use(validateName())
+export const nameField = (limit = 60) => vine.string().use(validateName(limit))

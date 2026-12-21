@@ -14,7 +14,7 @@ export async function managerSession(client: ApiClient, person = adminPerson) {
 }
 
 export function managerApi(client: ApiClient, cookies: Record<string, string>) {
-  return (method: 'post' | 'delete', path: string, body = {}) =>
+  return (method: 'post' | 'put' | 'delete', path: string, body = {}) =>
     withSessionCookies(client[method](path), cookies)
       .header('X-CSRF-TOKEN', cookies['XSRF-TOKEN'])
       .accept('json')

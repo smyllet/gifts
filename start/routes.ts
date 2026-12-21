@@ -29,6 +29,11 @@ router
 router
   .group(() => {
     router.get('/', [controllers.Home, 'show']).as('home')
+    router.get('/my-lists', [controllers.MyLists, 'index']).as('my_lists.index')
+    router.post('/lists', [controllers.Lists, 'store']).as('lists.store')
+    router.get('/lists/:id', [controllers.Lists, 'show']).as('lists.show')
+    router.put('/lists/:id', [controllers.Lists, 'update']).as('lists.update')
+    router.delete('/lists/:id', [controllers.Lists, 'destroy']).as('lists.destroy')
     router.get('/me', [controllers.Me, 'show']).as('me.show')
     router.put('/me', [controllers.Me, 'update']).as('me.update')
     router.post('/me/managers', [controllers.Managers, 'store']).as('me.managers.store')

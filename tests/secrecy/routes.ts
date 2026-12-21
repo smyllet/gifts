@@ -121,6 +121,21 @@ export const routeCoverage: Record<string, Coverage> = {
     scenario:
       'A demo link signs in the chosen Account once and logout clears its session and history',
   },
+  'my_lists.index': {
+    scenario: 'Hidden Lists change neither the home nor any List route for a member',
+  },
+  'lists.store': {
+    scenario: 'Hidden Lists change neither the home nor any List route for a member',
+  },
+  'lists.show': {
+    scenario: 'Hidden Lists change neither the home nor any List route for a member',
+  },
+  'lists.update': {
+    scenario: 'Hidden Lists change neither the home nor any List route for a member',
+  },
+  'lists.destroy': {
+    scenario: 'Hidden Lists change neither the home nor any List route for a member',
+  },
   'health_checks.live': { exemption: 'The stateless probe returns a constant response.' },
 }
 
