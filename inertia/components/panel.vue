@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3'
-import { nextTick, onMounted, onUnmounted, ref, useId } from 'vue'
+import { DialogDescription } from 'reka-ui'
+import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { Button } from '~/components/ui/button'
 import DialogContent from '~/components/ui/dialog/dialog_content.vue'
 import DialogTitle from '~/components/ui/dialog/dialog_title.vue'
@@ -18,7 +19,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ refused: [errors: FieldError[]]; close: [] }>()
 
-const helpId = useId()
 const dialog = ref<InstanceType<typeof DialogContent>>()
 const form = ref<HTMLFormElement>()
 const busy = ref(false)
@@ -108,7 +108,7 @@ defineExpose({ open })
 <template>
   <DialogContent
     ref="dialog"
-    :aria-describedby="$slots.help ? helpId : undefined"
+    v-bind="$slots.help ? {} : { 'aria-describedby': undefined }"
     :close-label="labels.close!"
     @close="onClose"
   >
@@ -116,7 +116,7 @@ defineExpose({ open })
       <DialogTitle tabindex="-1">{{ title }}</DialogTitle>
       <p class="device-status" role="status">{{ busy ? labels.busy : waiting || '' }}</p>
       <p class="device-status" role="alert">{{ error }}</p>
-      <div v-if="$slots.help" :id="helpId"><slot name="help" /></div>
+      <DialogDescription v-if="$slots.help" as="div"><slot name="help" /></DialogDescription>
       <slot :busy="busy" />
       <div class="device-actions panel-footer">
         <Button variant="secondary" type="button" @click="close">{{ labels.cancel }}</Button>

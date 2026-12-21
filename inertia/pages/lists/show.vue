@@ -83,7 +83,6 @@ function menuTrigger(id: string) {
         >
           <ArrowUpDown aria-hidden="true" />{{ wishLabels.order }}
         </DropdownMenuItem>
-        <div v-if="edit" class="ui-menu-separator" role="separator" />
         <DropdownMenuItem destructive @select="deletion?.open(menuTrigger(triggerId))">
           <Trash2 aria-hidden="true" />{{ labels.delete }}
         </DropdownMenuItem>

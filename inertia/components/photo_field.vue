@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Camera, Image, X } from 'lucide-vue-next'
+import { Camera, Image } from 'lucide-vue-next'
 import { onUnmounted, ref, useId } from 'vue'
 import { Button } from '~/components/ui/button'
 import { imageRequest } from '~/composables/json_request'
@@ -81,23 +81,17 @@ function remove() {
         :aria-describedby="error || refusal ? `${id}-error` : undefined"
         @change="choose"
       />
-      <Button as-child variant="secondary">
-        <label :for="id">
-          <Camera aria-hidden="true" />{{ image ? labels.photo_change : labels.photo_add }}
-          <span v-if="of" class="sr-only">({{ of }})</span>
-        </label>
-      </Button>
-      <Button
-        v-if="image"
-        type="button"
-        variant="ghost"
-        size="icon"
-        :disabled="disabled"
-        :aria-label="of ? `${labels.photo_remove} (${of})` : labels.photo_remove"
-        @click="remove"
-      >
-        <X aria-hidden="true" />
-      </Button>
+      <div class="photo-actions">
+        <Button as-child variant="secondary">
+          <label :for="id">
+            <Camera aria-hidden="true" />{{ image ? labels.photo_change : labels.photo_add }}
+            <span v-if="of" class="sr-only">({{ of }})</span>
+          </label>
+        </Button>
+        <Button v-if="image" type="button" variant="ghost" :disabled="disabled" @click="remove">
+          {{ labels.photo_remove }}<span v-if="of" class="sr-only"> ({{ of }})</span>
+        </Button>
+      </div>
     </div>
     <p :id="`${id}-error`" class="field-error" role="alert">{{ error || refusal }}</p>
   </div>

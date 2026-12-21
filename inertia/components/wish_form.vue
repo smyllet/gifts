@@ -209,15 +209,16 @@ defineExpose({ open })
             :error="errorOf(`variants.${index}.price`)"
             inputmode="decimal"
           />
-          <WishField
-            v-model="variant.url"
-            class="variant-wide"
-            :label="wishLabels.link!"
-            :error="errorOf(`variants.${index}.url`)"
-            inputmode="url"
-            autocapitalize="none"
-            :placeholder="wishLabels.link_placeholder"
-          />
+          <div class="variant-wide">
+            <WishField
+              v-model="variant.url"
+              :label="wishLabels.link!"
+              :error="errorOf(`variants.${index}.url`)"
+              inputmode="url"
+              autocapitalize="none"
+              :placeholder="wishLabels.link_placeholder"
+            />
+          </div>
           <PhotoField
             v-model="variant.image"
             class="variant-wide"

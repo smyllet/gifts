@@ -1887,6 +1887,13 @@ a[href],
   gap: 14px;
 }
 
+.photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1 1 10rem;
+  gap: 4px 8px;
+}
+
 .photo-preview {
   display: grid;
   place-items: center;
@@ -1899,7 +1906,7 @@ a[href],
   color: var(--color-muted-foreground);
 }
 
-.photo-field input:focus-visible + .ui-button {
+.photo-field input:focus-visible + .photo-actions label {
   outline: 3px solid var(--color-primary);
   outline-offset: 2px;
 }

@@ -26,7 +26,6 @@ function trigger(id: string) {
         edit.values.isFavorite ? wishLabels.favorite_remove : wishLabels.favorite_add
       }}
     </DropdownMenuItem>
-    <div class="ui-menu-separator" role="separator" />
     <DropdownMenuItem destructive @select="emit('remove', trigger(triggerId))">
       <Trash2 aria-hidden="true" />{{ wishLabels.remove }}
     </DropdownMenuItem>
