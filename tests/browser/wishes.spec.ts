@@ -271,3 +271,55 @@ test('The keyboard alone adds, reorders, edits and removes a Wish at 360px and 2
   await page.locator('#main-content:focus').waitFor()
   assert.deepEqual(errors, [])
 })
+
+test('A photo on its way says so next to its button, and the handle to drag is 48px wide', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, panel, errors } = await openNewList(assert, browserContext, 'Pervenchelle')
+  await addWishes(page, ['Lanterne', 'Carnet'])
+  await openOrder(page)
+  for (const handle of await panel.locator('.order-handle').all()) {
+    const box = (await handle.boundingBox())!
+    assert.isAtLeast(box.width, 48)
+    assert.isAtLeast(box.height, 48)
+  }
+  await panel.getByRole('button', { name: 'Annuler' }).click()
+
+  let arrive = () => {}
+  const held = new Promise<void>((resolve) => (arrive = resolve))
+  await page.route('**/images', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.getByRole('button', { name: 'Ajouter un souhait', exact: true }).click()
+  await panel.getByLabel('Titre').fill('Boussole')
+  await panel.getByRole('button', { name: 'Ajouter une version' }).click()
+  const second = panel.getByRole('group', { name: 'Version 2', exact: true })
+  await panel.getByRole('group', { name: 'Version 1', exact: true }).getByLabel('Nom').fill('Laiton')
+  await second.getByLabel('Nom').fill('Cuivre')
+  const buffer = await sharp({
+    create: { width: 60, height: 40, channels: 3, background: '#4a7c59' },
+  })
+    .jpeg()
+    .toBuffer()
+  await second
+    .getByLabel(/Ajouter une photo/)
+    .setInputFiles({ name: 'cuivre.jpg', mimeType: 'image/jpeg', buffer })
+  const message = panel.getByText('Envoi de la photo…')
+  await second.getByText('Envoi de la photo…').waitFor()
+  assert.equal(await message.count(), 1)
+  const [said, button] = [
+    (await message.boundingBox())!,
+    (await second.locator('.photo-field').boundingBox())!,
+  ]
+  assert.isBelow(said.y - (button.y + button.height), 24)
+  const add = panel.getByRole('button', { name: 'Ajouter', exact: true })
+  assert.equal(await add.getAttribute('aria-disabled'), 'true')
+  arrive()
+  await second.getByRole('button', { name: /Retirer la photo/ }).waitFor()
+  assert.equal(await message.count(), 0)
+  await add.click()
+  await page.getByText('Souhait ajouté.').waitFor()
+  assert.deepEqual(errors, [])
+})

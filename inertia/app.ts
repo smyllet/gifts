@@ -22,5 +22,8 @@ if (document.querySelector('meta[name=clear-guest-history]')) {
         .use(plugin)
         .mount(el)
     },
+  }).then(() => {
+    // The first page's data would stay in the HTML after a sign-out.
+    document.querySelector('script[data-page="app"]')?.remove()
   })
 }
