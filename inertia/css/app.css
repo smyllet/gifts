@@ -1429,6 +1429,31 @@ a[href],
   margin-top: 2px;
 }
 
+.photo-stack {
+  display: flex;
+}
+
+.photo-dot {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border: 2.5px solid var(--color-card);
+  border-radius: 50%;
+  background: var(--color-background);
+  box-shadow: 0 1px 3px rgb(20 33 61 / 12%);
+  object-fit: cover;
+}
+
+.photo-dot + .photo-dot {
+  margin-inline-start: -13px;
+}
+
+.list-pill-count {
+  color: var(--color-muted-foreground);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
 .photo-dot-empty {
   display: grid;
   place-items: center;
@@ -1555,5 +1580,453 @@ a[href],
 
   .list-hero .page-title {
     font-size: 2.25rem;
+  }
+}
+
+.list-hero-action {
+  flex: 1 1 100%;
+}
+
+.wish-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.wish-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border: 1.5px solid rgb(20 33 61 / 8%);
+  border-radius: 1.75rem;
+  background: var(--color-card);
+  box-shadow: 0 4px 16px rgb(20 33 61 / 5%);
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+
+.wish-card:hover {
+  border-color: var(--avatar-line);
+  box-shadow: 0 6px 20px rgb(20 33 61 / 10%);
+}
+
+.wish-card:hover .wish-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.wish-card.no-photo {
+  padding: 14px;
+}
+
+.wish-media,
+.detail-media {
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  border: 1px solid rgb(20 33 61 / 8%);
+  border-radius: 1.25rem;
+  background: var(--avatar-background);
+}
+
+.wish-media img,
+.detail-media img,
+.photo-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.is-blank {
+  display: grid;
+  place-items: center;
+  color: var(--avatar-line);
+}
+
+.is-blank svg {
+  width: 56px;
+  height: 56px;
+  stroke-width: 1.5;
+}
+
+.wish-media.is-blank {
+  display: none;
+}
+
+.wish-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 4px 4px;
+}
+
+.no-photo .wish-body {
+  padding: 0;
+}
+
+.fav-pill,
+.pref-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fde2ec;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.pref-pill {
+  align-self: center;
+  background: var(--color-accent);
+  color: var(--color-accent-foreground);
+}
+
+.fav-pill svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  color: #a61e52;
+  fill: currentcolor;
+}
+
+.wish-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wish-card-head > .action-menu-trigger {
+  z-index: 2;
+  margin: -4px -4px 0 0;
+}
+
+.wish-heading {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wish-title {
+  display: flow-root;
+  font: 700 1.25rem / 1.25 var(--font-display);
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
+.wish-link {
+  display: block;
+  margin-block: -12px;
+  padding-block: 12px;
+  color: inherit;
+  text-decoration: inherit;
+}
+
+/* The whole card opens the Wish, except its menu. */
+.wish-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.wish-price {
+  color: var(--color-muted-foreground);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.detail,
+.detail-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.detail-media {
+  border-width: 1.5px;
+  border-radius: 1.75rem;
+  box-shadow: 0 4px 16px rgb(20 33 61 / 6%);
+}
+
+.detail-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.detail-context {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-muted-foreground);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.detail-context .person-avatar {
+  width: 30px;
+  height: 30px;
+}
+
+.detail-price {
+  color: var(--color-muted-foreground);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.detail-note {
+  padding: 14px 16px;
+  border: 1.5px solid rgb(20 33 61 / 10%);
+  border-radius: 1.25rem;
+  background: var(--color-card);
+  white-space: pre-line;
+}
+
+.variant-list {
+  display: grid;
+  gap: 10px;
+}
+
+.variant-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 14px 16px;
+  border: 1.5px solid rgb(20 33 61 / 14%);
+  border-radius: 1.25rem;
+  background: var(--color-card);
+}
+
+.variant-photo {
+  width: 84px;
+  height: 64px;
+  flex: none;
+  border-radius: 1rem;
+  object-fit: cover;
+}
+
+.variant-info {
+  display: grid;
+  flex: 1 1 10rem;
+  gap: 2px;
+  min-width: 0;
+}
+
+.variant-photo + .variant-info {
+  flex-basis: 7rem;
+}
+
+.variant-name {
+  font: 700 1.125rem / 1.25 var(--font-display);
+  hyphens: auto;
+}
+
+.detail-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.detail-links > *,
+.variant-card .wish-visit {
+  flex: 1 1 100%;
+}
+
+.field-error {
+  color: var(--color-destructive);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.photo-field + .field-error:not(:empty) {
+  margin-top: 6px;
+}
+
+.ui-input[aria-invalid] {
+  border-color: var(--color-destructive);
+}
+
+.device-fields textarea {
+  padding: 12px 14px;
+  border-radius: 1rem;
+  font-weight: 600;
+  resize: vertical;
+}
+
+.device-fields .account-notice svg,
+.device-fields .admin-choice > svg {
+  flex: none;
+}
+
+.field-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.photo-field {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.photo-preview {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 64px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: #eef3fb;
+  color: var(--color-muted-foreground);
+}
+
+.photo-field input:focus-visible + .ui-button {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.photo-field label {
+  cursor: pointer;
+}
+
+.variant-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6.5rem;
+  align-items: start;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 14px;
+  border: 1.5px solid var(--color-border);
+  border-radius: 1.25rem;
+}
+
+.variant-wide {
+  grid-column: 1 / -1;
+}
+
+.variant-preferred {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.variant-preferred input {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  accent-color: var(--color-primary);
+}
+
+.variant-add {
+  margin: 8px 0 0 -14px;
+}
+
+.order {
+  display: grid;
+  gap: 6px;
+}
+
+.order li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 6px 6px 12px;
+  border: 1.5px solid var(--color-border);
+  border-radius: 1rem;
+  background: var(--color-card);
+  cursor: grab;
+  user-select: none;
+}
+
+.order [data-held] {
+  border-color: var(--color-primary);
+  opacity: 0.5;
+}
+
+.order-handle {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  flex: none;
+  margin: -6px -6px -6px -12px;
+  padding-inline: 12px 6px;
+  color: var(--color-muted-foreground);
+  touch-action: none;
+}
+
+.order-title {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 6px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.order .ui-button:disabled {
+  opacity: 0.3;
+}
+
+@media (width >= 48rem) {
+  .list-hero-action {
+    flex: none;
+  }
+
+  .wish-stack {
+    grid-template-columns: repeat(auto-fill, minmax(min(16.5rem, 100%), 1fr));
+    gap: 16px;
+  }
+
+  .wish-media.is-blank {
+    display: grid;
+  }
+
+  .wish-card.no-photo {
+    padding: 12px;
+  }
+
+  .no-photo .wish-body {
+    padding: 0 4px 4px;
+  }
+
+  .detail {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 36px;
+  }
+
+  .detail-media {
+    position: sticky;
+    top: 22px;
+    aspect-ratio: 4 / 3;
+  }
+
+  .detail .page-title {
+    font-size: 2.25rem;
+  }
+
+  .detail-links > *,
+  .variant-card .wish-visit {
+    flex: none;
   }
 }

@@ -13,7 +13,9 @@ export function priceCents(typed: string) {
 }
 
 /** A typed link as it is saved, or what is wrong with it. */
-export function readLink(typed: string): { url: string } | { issue: 'https' | 'link' | 'maxLength' } {
+export function readLink(
+  typed: string
+): { url: string } | { issue: 'https' | 'link' | 'maxLength' } {
   const text = typed.trim()
   if (/[\s\p{Cc}]/u.test(text)) return { issue: 'link' }
   const host = '[^/?#:@]+\\.[^/?#:@]+'

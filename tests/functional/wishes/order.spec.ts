@@ -55,9 +55,8 @@ test.group('Order of the Wishes', (group) => {
     accepted.assertStatus(200)
     assert.equal(accepted.body().message, 'Ordre enregistré.')
     assert.deepEqual(await titles(list), ['C', 'A', 'B'])
-    assert.deepEqual(await titles((await db.from('wishes').where('id', other).firstOrFail()).list_id), [
-      'Ailleurs',
-    ])
+    const elsewhere = await db.from('wishes').where('id', other).firstOrFail()
+    assert.deepEqual(await titles(elsewhere.list_id), ['Ailleurs'])
   })
 
   test('Two orders sent together leave one of them whole', async ({ assert, client }) => {
@@ -73,7 +72,8 @@ test.group('Order of the Wishes', (group) => {
       ].map((wishIds) => send('put', `/lists/${list}/order`, { wishIds }))
     )
     for (const response of responses) response.assertStatus(200)
-    assert.include(['DCBA', 'BADC'], (await titles(list)).join(''))
+    const ordered = await titles(list)
+    assert.include(['DCBA', 'BADC'], ordered.join(''))
   })
 
   test('A Wish added while another device reorders is never lost nor misplaced', async ({
@@ -91,9 +91,9 @@ test.group('Order of the Wishes', (group) => {
     added.assertStatus(201)
     assert.include([200, 409], ordered.status())
     const expected = { 200: 'BAC', 409: 'ABC' }[ordered.status()]
-    assert.equal((await titles(list)).join(''), expected)
+    assert.deepEqual(await titles(list), [...expected!])
     const late = await send('put', `/lists/${list}/order`, { wishIds: [b, a] })
     late.assertStatus(409)
-    assert.equal((await titles(list)).join(''), expected)
+    assert.deepEqual(await titles(list), [...expected!])
   })
 })

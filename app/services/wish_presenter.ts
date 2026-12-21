@@ -29,7 +29,7 @@ export function priceRange(ctx: HttpContext, wish: Wish, variants: Variant[]) {
 }
 
 export function shownLink(url: string | null) {
-  return url && { url, domain: new URL(url).hostname.replace(/^www\./, '') }
+  return url === null ? null : { url, domain: new URL(url).hostname.replace(/^www\./, '') }
 }
 
 /** What the form of a Wish starts from. */
@@ -107,6 +107,7 @@ const labels = [
   'favorite',
   'favorite_add',
   'favorite_remove',
+  'photo',
   'photo_add',
   'photo_change',
   'photo_remove',
@@ -114,6 +115,7 @@ const labels = [
   'photo_failure',
   'variants',
   'variants_help',
+  'variant',
   'variant_name',
   'variant_preferred',
   'variant_add',
@@ -128,11 +130,11 @@ const labels = [
   'move_up',
   'move_down',
   'order_position',
-  'reload',
 ] as const
 
 export function wishLabels({ i18n }: HttpContext) {
-  return Object.fromEntries(
-    labels.map((label) => [label, i18n.t(`wishes.${label}`)])
-  ) as Record<(typeof labels)[number], string>
+  return Object.fromEntries(labels.map((label) => [label, i18n.t(`wishes.${label}`)])) as Record<
+    (typeof labels)[number],
+    string
+  >
 }

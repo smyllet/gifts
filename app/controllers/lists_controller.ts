@@ -52,15 +52,14 @@ export default class ListsController {
       owner: i18n.t('lists.owner', { person: ofPerson(person.name) }),
       // Someone else's reader learns nothing about the Groups of this List.
       sharing: manages ? await sharing() : null,
-      edit:
-        editable
-          ? {
-              url: url.urlFor('lists.update', { id: list.id }),
-              occasionOn: list.occasion_on,
-              groups: await groupsOf(client, person.id),
-              selectedGroups: groups.map((group) => group.id),
-            }
-          : null,
+      edit: editable
+        ? {
+            url: url.urlFor('lists.update', { id: list.id }),
+            occasionOn: list.occasion_on,
+            groups: await groupsOf(client, person.id),
+            selectedGroups: groups.map((group) => group.id),
+          }
+        : null,
       removal: manages
         ? {
             url: url.urlFor('lists.destroy', { id: list.id }),
@@ -75,6 +74,7 @@ export default class ListsController {
             warning: await wishWarning(ctx, client, person),
           }
         : null,
+      imagesUrl: url.urlFor('images.store'),
       labels: listLabels(ctx),
       wishLabels: wishLabels(ctx),
     })

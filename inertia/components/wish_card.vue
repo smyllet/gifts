@@ -1,0 +1,30 @@
+<script setup lang="ts">
+import { Link } from '@adonisjs/inertia/vue'
+import { Gift, Heart } from 'lucide-vue-next'
+import type { WishCard } from '~/types'
+
+defineProps<{ wish: WishCard; wishLabels: Record<string, string> }>()
+</script>
+
+<template>
+  <li class="wish-card" :class="{ 'no-photo': !wish.image }">
+    <div v-if="wish.image" class="wish-media"><img :src="wish.image" alt="" loading="lazy" /></div>
+    <div v-else class="wish-media is-blank" aria-hidden="true"><Gift /></div>
+    <div class="wish-body">
+      <span v-if="wish.favorite" class="fav-pill">
+        <Heart aria-hidden="true" />{{ wishLabels.favorite }}
+      </span>
+      <div class="wish-card-head">
+        <div class="wish-heading">
+          <h3 class="wish-title">
+            <Link class="wish-link" :href="wish.href">
+              <bdi>{{ wish.title }}</bdi>
+            </Link>
+          </h3>
+          <p v-if="wish.price" class="wish-price">{{ wish.price }}</p>
+        </div>
+        <slot />
+      </div>
+    </div>
+  </li>
+</template>

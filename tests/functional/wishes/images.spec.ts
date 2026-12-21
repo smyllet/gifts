@@ -49,7 +49,10 @@ async function watchTemporaryFolder() {
   const { mtimeNs } = await stat(folder, { bigint: true })
   process.env.TMPDIR = folder
   return {
-    untouched: async () => (await stat(folder, { bigint: true })).mtimeNs === mtimeNs,
+    async untouched() {
+      const now = await stat(folder, { bigint: true })
+      return now.mtimeNs === mtimeNs
+    },
     async stop() {
       if (previous === undefined) delete process.env.TMPDIR
       else process.env.TMPDIR = previous
@@ -164,11 +167,18 @@ test.group('Images', (group) => {
         sharp({ create: { width, height, channels: 3, background: '#fff' } })
       const contents: Record<typeof kind, () => Promise<Buffer>> = {
         'text': async () => Buffer.from('<script>alert(1)</script>'),
-        'svg': async () => Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>'),
+        'svg': async () =>
+          Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>'),
         'gif': () => flat(9, 9).gif().toBuffer(),
         'tiff': () => flat(9, 9).tiff().toBuffer(),
-        'broken': async () => Buffer.concat([(await picture()).subarray(0, 4), randomBytes(500)]),
-        'truncated': async () => (await picture(600, 400)).subarray(0, 2500),
+        'broken': async () => {
+          const whole = await picture()
+          return Buffer.concat([whole.subarray(0, 4), randomBytes(500)])
+        },
+        'truncated': async () => {
+          const whole = await picture(600, 400)
+          return whole.subarray(0, Math.floor(whole.length / 2))
+        },
         'heavy': async () => Buffer.concat([await picture(), Buffer.alloc(15 * 1024 * 1024)]),
         'heavier than a request': async () =>
           Buffer.concat([await picture(), Buffer.alloc(21 * 1024 * 1024)]),
@@ -388,6 +398,7 @@ test.group('Images', (group) => {
       const headers = { ...response.headers() }
       delete headers['set-cookie']
       delete headers.date
+      delete headers['x-request-id']
       delete headers['content-security-policy']
       answers.push({ body: response.body(), headers })
     }
@@ -439,7 +450,8 @@ test.group('Images', (group) => {
       wishForm({ imageId: image, variants })
     )
     refused.assertStatus(422)
-    assert.isNull((await db.from('images').where('id', image).firstOrFail()).attached_at)
+    const free = await db.from('images').where('id', image).firstOrFail()
+    assert.isNull(free.attached_at)
     assert.lengthOf(await db.from('wishes'), 0)
     assert.equal(await imageStatus(client, cookies, image), 200)
   })
@@ -479,11 +491,10 @@ test.group('Images', (group) => {
       })
     )
     kept.assertStatus(200)
-    assert.equal((await db.from('wishes').firstOrFail()).image_id, onWish)
-    assert.equal(
-      (await db.from('wish_variants').where('id', a.id).firstOrFail()).image_id,
-      onVariant
-    )
+    const wishRow = await db.from('wishes').firstOrFail()
+    const variantRow = await db.from('wish_variants').where('id', a.id).firstOrFail()
+    assert.equal(wishRow.image_id, onWish)
+    assert.equal(variantRow.image_id, onVariant)
     assert.deepEqual(await db.from('images').orderBy('id'), attached)
   })
 
@@ -495,9 +506,7 @@ test.group('Images', (group) => {
     const list = await makeList(lea.id)
     const imageId = await uploadImage(client, cookies)
     const responses = await Promise.all(
-      ['A', 'B'].map((title) =>
-        send('post', `/lists/${list}/wishes`, wishForm({ title, imageId }))
-      )
+      ['A', 'B'].map((title) => send('post', `/lists/${list}/wishes`, wishForm({ title, imageId })))
     )
     assert.sameMembers(
       responses.map((response) => response.status()),
@@ -530,8 +539,7 @@ test.group('Images', (group) => {
       const { attached_at: attachedAt } = await db.from('images').firstOrFail()
       assert.isNotNull(attachedAt)
       assert.equal(await imageStatus(client, member.cookies, image), 200)
-      const imageId =
-        change === 'replaced image' ? await uploadImage(client, cookies) : null
+      const imageId = change === 'replaced image' ? await uploadImage(client, cookies) : null
       const done =
         change === 'removed Wish'
           ? await send('delete', `/wishes/${id}`)
@@ -568,7 +576,8 @@ test.group('Images', (group) => {
       })
     )
     moved.assertStatus(422)
-    assert.equal((await db.from('wishes').firstOrFail()).image_id, image)
+    const kept = await db.from('wishes').firstOrFail()
+    assert.equal(kept.image_id, image)
     const page = await visit(client, cookies, `/wishes/${wish}`)
     assert.deepEqual(page.body().props.image, {
       url: `/images/${image}/1200`,

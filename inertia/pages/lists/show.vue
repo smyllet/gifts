@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@adonisjs/inertia/vue'
 import { Head } from '@inertiajs/vue3'
-import { ArrowLeft, Pencil, Trash2 } from 'lucide-vue-next'
+import { ArrowLeft, ArrowUpDown, Pencil, Plus, Trash2 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import ActionMenu from '~/components/action_menu.vue'
 import AdminAction from '~/components/admin_action.vue'
@@ -10,10 +10,14 @@ import { Button } from '~/components/ui/button'
 import Card from '~/components/ui/card.vue'
 import DropdownMenuItem from '~/components/ui/dropdown-menu/dropdown_menu_item.vue'
 import Status from '~/components/ui/status.vue'
+import WishCard from '~/components/wish_card.vue'
+import WishMenu from '~/components/wish_menu.vue'
+import WishOrder from '~/components/wish_order.vue'
+import WishPanels from '~/components/wish_panels.vue'
 import { appShell } from '~/composables/app_shell'
 import { useFlashStatus } from '~/composables/flash_status'
 import AppLayout from '~/layouts/app_layout.vue'
-import type { PageShell, PersonAppearance } from '~/types'
+import type { PageShell, PersonAppearance, WishCard as Wish } from '~/types'
 
 const props = defineProps<
   PageShell & {
@@ -32,12 +36,18 @@ const props = defineProps<
       selectedGroups: string[]
     } | null
     removal: { url: string; title: string } | null
+    wishes: Wish[]
+    wishActions: { storeUrl: string; orderUrl: string; warning: string | null } | null
+    imagesUrl: string
     labels: Record<string, string>
+    wishLabels: Record<string, string>
   }
 >()
 const status = useFlashStatus()
 const edition = ref<InstanceType<typeof AdminAction>>()
 const deletion = ref<InstanceType<typeof AdminAction>>()
+const panels = ref<InstanceType<typeof WishPanels>>()
+const order = ref<InstanceType<typeof WishOrder>>()
 const back = computed(() =>
   props.manages
     ? { href: props.myListsUrl, label: props.myListsLabel }
@@ -67,6 +77,12 @@ function menuTrigger(id: string) {
         <DropdownMenuItem v-if="edit" @select="edition?.open(menuTrigger(triggerId))">
           <Pencil aria-hidden="true" />{{ labels.edit }}
         </DropdownMenuItem>
+        <DropdownMenuItem
+          v-if="wishActions && wishes.length > 1"
+          @select="order?.open(menuTrigger(triggerId))"
+        >
+          <ArrowUpDown aria-hidden="true" />{{ wishLabels.order }}
+        </DropdownMenuItem>
         <div v-if="edit" class="ui-menu-separator" role="separator" />
         <DropdownMenuItem destructive @select="deletion?.open(menuTrigger(triggerId))">
           <Trash2 aria-hidden="true" />{{ labels.delete }}
@@ -87,15 +103,57 @@ function menuTrigger(id: string) {
           </p>
           <p v-if="sharing" class="list-eyebrow">{{ sharing }}</p>
         </div>
+        <Button
+          v-if="wishActions"
+          class="list-hero-action"
+          type="button"
+          @click="panels?.add($event.currentTarget as HTMLElement)"
+        >
+          <Plus aria-hidden="true" />{{ wishLabels.add }}
+        </Button>
       </div>
     </template>
     <div class="page-sections">
       <Status v-model="status" />
       <section class="list-group" aria-labelledby="wishes">
         <h2 id="wishes" :class="own ? 'sr-only' : 'group-title'">{{ labels.wishes }}</h2>
-        <Card class="empty-card">{{ labels.no_wishes }}</Card>
+        <ul v-if="wishes.length" class="wish-stack">
+          <WishCard v-for="wish in wishes" :key="wish.id" :wish="wish" :wish-labels="wishLabels">
+            <WishMenu
+              v-if="wish.edit"
+              :edit="wish.edit"
+              :wish-labels="wishLabels"
+              @edit="panels?.edit(wish.edit, $event)"
+              @favorite="panels?.favorite(wish.edit)"
+              @remove="panels?.remove(wish.edit, $event)"
+            />
+          </WishCard>
+        </ul>
+        <Card v-else class="empty-card">
+          {{ labels.no_wishes }}
+          <template v-if="wishActions">{{ labels.no_wishes_help }}</template>
+        </Card>
       </section>
     </div>
+    <template v-if="wishActions">
+      <WishPanels
+        ref="panels"
+        :labels="labels"
+        :wish-labels="wishLabels"
+        :warning="wishActions.warning"
+        :store-url="wishActions.storeUrl"
+        :images-url="imagesUrl"
+        :announce="(message) => (status = message)"
+      />
+      <WishOrder
+        ref="order"
+        :labels="labels"
+        :wish-labels="wishLabels"
+        :wishes="wishes"
+        :url="wishActions.orderUrl"
+        :announce="(message) => (status = message)"
+      />
+    </template>
     <AdminAction
       v-if="edit"
       ref="edition"

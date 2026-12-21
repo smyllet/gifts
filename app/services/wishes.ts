@@ -143,7 +143,8 @@ async function saveVariants(
   wishId: string,
   variants: VariantInput[]
 ) {
-  const current = new Map((await variantsOf(trx, [wishId])).map((row) => [row.id, row]))
+  const rows = await variantsOf(trx, [wishId])
+  const current = new Map(rows.map((row) => [row.id, row]))
   const kept = variants.flatMap(({ id }) => id ?? [])
   if (new Set(kept).size !== kept.length || kept.some((id) => !current.has(id)))
     throw new WishRefusal('variants', 'variants')

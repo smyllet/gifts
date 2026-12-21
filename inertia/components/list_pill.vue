@@ -18,7 +18,11 @@ defineProps<{ list: ListCard; heading: 'h2' | 'h4'; of?: string }>()
       <span v-if="list.badge" class="account-badge account-badge-warning">{{ list.badge }}</span>
     </span>
     <span class="list-pill-foot">
-      <span class="photo-dot-empty" aria-hidden="true"><Gift /></span>
+      <span v-if="list.photos.length" class="photo-stack" aria-hidden="true">
+        <img v-for="photo in list.photos" :key="photo" class="photo-dot" :src="photo" alt="" />
+      </span>
+      <span v-else class="photo-dot-empty" aria-hidden="true"><Gift /></span>
+      <span class="list-pill-count">{{ list.count }}</span>
       <ChevronRight class="list-pill-arrow" aria-hidden="true" />
     </span>
   </Link>

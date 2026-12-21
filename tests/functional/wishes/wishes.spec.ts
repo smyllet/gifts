@@ -284,10 +284,7 @@ test.group('Wishes', (group) => {
         ]),
         variants.map(({ name, isPreferred }) => [name, isPreferred])
       )
-      assert.equal(
-        page.price.replaceAll(/\s/g, ' '),
-        count ? 'de 42 à 59 €' : 'environ 12 €'
-      )
+      assert.equal(page.price.replaceAll(/\s/g, ' '), count ? 'de 42 à 59 €' : 'environ 12 €')
     })
 
   test('A Variant needs a visible name of 80 characters at most', async ({ assert, client }) => {
@@ -394,11 +391,18 @@ test.group('Wishes', (group) => {
       added.assertStatus(201)
       const favored = await send('put', `/wishes/${wish}/favorite`, { isFavorite: true })
       favored.assertStatus(200)
-      const changed = await send('put', `/wishes/${wish}`, wishForm({ title: 'Changé', isFavorite: true }))
+      const changed = await send(
+        'put',
+        `/wishes/${wish}`,
+        wishForm({ title: 'Changé', isFavorite: true })
+      )
       changed.assertStatus(200)
       const page = await pageProps(client, cookies, `/lists/${list}`)
       assert.deepEqual(
-        page.wishes.map((card: { title: string; favorite: boolean }) => [card.title, card.favorite]),
+        page.wishes.map((card: { title: string; favorite: boolean }) => [
+          card.title,
+          card.favorite,
+        ]),
         [
           ['Changé', true],
           ['Second', false],
@@ -433,7 +437,8 @@ test.group('Wishes', (group) => {
         refused.assertStatus(expected)
       }
       assert.deepEqual(await titles(list), ['Avant', 'Après'])
-      assert.equal((await db.from('wishes').where('id', wish).firstOrFail()).is_favorite, 0)
+      const kept = await db.from('wishes').where('id', wish).firstOrFail()
+      assert.equal(kept.is_favorite, 0)
       const page = await visit(client, cookies, `/wishes/${other}`)
       page.assertStatus(expected === 403 ? 200 : 404)
     })
@@ -510,7 +515,8 @@ test.group('Wishes', (group) => {
       [['Avant', null]]
     )
     assert.isNull(page.wishActions)
-    assert.isNull((await pageProps(client, cookies, `/wishes/${wish}`)).edit)
+    const shown = await pageProps(client, cookies, `/wishes/${wish}`)
+    assert.isNull(shown.edit)
     const outside = await visit(client, reader.cookies, `/wishes/${wish}`)
     outside.assertStatus(404)
     assert.deepEqual(await titles(list), ['Avant'])
@@ -544,13 +550,15 @@ test.group('Wishes', (group) => {
     const papy = await makePerson('Papy')
     await appoint(lea.id, papy)
     const list = await makeList(papy)
-    const warning = async (id: string) =>
-      (await pageProps(client, cookies, `/lists/${id}`)).wishActions.warning
+    const warning = async (id: string) => {
+      const page = await pageProps(client, cookies, `/lists/${id}`)
+      return page.wishActions.warning
+    }
     assert.isNull(await warning(list))
     await openAccount(papy)
     assert.equal(
       await warning(list),
-      'Papy verra ce souhait. Pour une surprise, utilise Proposer une surprise.'
+      'Papy verra ce souhait. Pour une surprise, utilise « Proposer une surprise ».'
     )
     assert.isNull(await warning(await makeList(lea.id)))
   })
@@ -583,7 +591,8 @@ test.group('Wishes', (group) => {
         const refused = await send(method, path, body)
         refused.assertStatus(404)
         assert.deepEqual(await titles(list), ['Avant'])
-        assert.equal((await db.from('wishes').firstOrFail()).is_favorite, 0)
+        const kept = await db.from('wishes').firstOrFail()
+        assert.equal(kept.is_favorite, 0)
       } finally {
         mock.restoreAll()
       }
@@ -597,7 +606,7 @@ test.group('Wishes', (group) => {
     const reader = await signIn(client, paul)
     const family = await makeGroup('Famille', lea.id, paul.id)
     const list = await makeList(lea.id, [family])
-    const images = []
+    const images: string[] = []
     for (const position of [5, 3, 1, 4]) {
       const image = await uploadImage(client, cookies)
       images.push(image)

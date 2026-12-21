@@ -1,3 +1,4 @@
+import { Exception } from '@adonisjs/core/exceptions'
 import { randomUUIDv7 } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import logger from '@adonisjs/core/services/logger'
@@ -39,7 +40,8 @@ export async function readUpload({ request }: HttpContext): Promise<Buffer | Ima
   try {
     await request.multipart.process()
   } catch (error) {
-    if (error.code === 'E_REQUEST_ENTITY_TOO_LARGE') return 'too_heavy'
+    if (error instanceof Exception && error.code === 'E_REQUEST_ENTITY_TOO_LARGE')
+      return 'too_heavy'
     throw error
   }
   if (heavy) return 'too_heavy'
@@ -58,10 +60,11 @@ function isPicture(content: Buffer) {
 /** Turns the picture upright, reduces it and drops its metadata. The original is not kept. */
 export async function convertImage(content: Buffer) {
   if (!isPicture(content)) return 'invalid' satisfies ImageProblem
-  const image = sharp(content, { limitInputPixels: maxPixels, failOn: 'error' })
   try {
-    const { width, height } = await image.metadata()
+    // Only the header is read here: the limit below still guards the decoding.
+    const { width, height } = await sharp(content, { limitInputPixels: false }).metadata()
     if (width * height > maxPixels) return 'too_large' satisfies ImageProblem
+    const image = sharp(content, { limitInputPixels: maxPixels, failOn: 'error' })
     const resized = async (size: ImageSize) =>
       image
         .clone()
