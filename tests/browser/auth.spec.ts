@@ -1034,7 +1034,7 @@ for (const viewport of [
       administration.getByRole('link', { name: 'Groupes' }),
     ]
     const seen = new Set<string>()
-    for (let tab = 0; tab < 8; tab++) {
+    for (let tab = 0; tab < 9; tab++) {
       await page.keyboard.press('Tab')
       for (const link of links) {
         if (await link.evaluate((element) => element.matches(':focus-visible'))) {
@@ -1044,7 +1044,7 @@ for (const viewport of [
       if (seen.size === links.length) break
     }
     assert.deepEqual([...seen], ['Personnes', 'Groupes'])
-    for (let tab = 0; tab < 8; tab++) {
+    for (let tab = 0; tab < 9; tab++) {
       await page.keyboard.press('Tab')
       if (await trigger.evaluate((element) => element.matches(':focus-visible'))) break
     }
@@ -1496,6 +1496,7 @@ async function interfaceScreens(assert: Assert, context: BrowserContext, name: s
   const db = new DatabaseSync(production.databasePath)
   const groupName = 'Rivébrumes'.repeat(6)
   const groupId = `interface-${name}`
+  const listId = `list-${name}`
   let personId: string
   try {
     personId = db
@@ -1542,6 +1543,29 @@ async function interfaceScreens(assert: Assert, context: BrowserContext, name: s
       'Brumeraies'.repeat(6),
       availableGroup
     )
+    const managedId = `${personId}-managed`
+    db.prepare('INSERT INTO people (id, name, color, shape) VALUES (?, ?, ?, ?)').run(
+      managedId,
+      'Roselières'.repeat(6),
+      'mint',
+      'flower'
+    )
+    db.prepare(
+      'INSERT INTO managers (id, manager_person_id, managed_person_id) VALUES (?, ?, ?)'
+    ).run(managedId, personId, managedId)
+    const insertList = db.prepare(
+      'INSERT INTO lists (id, person_id, name, occasion_on, archived_at) VALUES (?, ?, ?, ?, ?)'
+    )
+    const share = db.prepare('INSERT INTO list_groups (list_id, group_id) VALUES (?, ?)')
+    for (const [id, owner, occasion, archived] of [
+      [listId, personId, '2099-12-25', null],
+      [`${listId}-managed`, managedId, null, null],
+      [`${listId}-archived`, managedId, null, '2026-01-01'],
+      [`${listId}-other`, candidateId, '2099-12-25', null],
+    ] as const)
+      insertList.run(id, owner, 'Chandeleurs'.repeat(7), occasion, archived)
+    share.run(listId, groupId)
+    share.run(`${listId}-other`, outsideGroup)
   } finally {
     db.close()
   }
@@ -1556,6 +1580,8 @@ async function interfaceScreens(assert: Assert, context: BrowserContext, name: s
   const guestPage = await preparePasskey(guest)
   const screens = [
     { page, label: 'accueil', url: '/' },
+    { page, label: 'mes-listes', url: '/my-lists' },
+    { page, label: 'liste', url: `/lists/${encodeURIComponent(listId)}` },
     { page, label: 'moi', url: '/me' },
     { page, label: 'personnes', url: '/admin/people' },
     { page, label: 'personne', url: `/admin/people/${personId}` },
@@ -1581,6 +1607,9 @@ async function interfaceScreens(assert: Assert, context: BrowserContext, name: s
 }
 
 const changedPanels = [
+  { screen: 'mes-listes', button: 'Créer une liste' },
+  { screen: 'liste', button: 'Actions de la liste', menu: 'Modifier la liste' },
+  { screen: 'liste', button: 'Actions de la liste', menu: 'Supprimer la liste' },
   { screen: 'moi', button: 'Modifier mon nom et mon avatar' },
   { screen: 'moi', button: 'Ajouter des Managers' },
   { screen: 'personne', button: 'Autres actions', menu: 'Modifier' },
@@ -2096,4 +2125,136 @@ test('MGR-12 appoints two Managers in Moi with avatars and explains their rights
   for (const name of ['Aurétoile', 'Rivétoile']) {
     await page.locator('.manager-row').filter({ hasText: name }).locator('.person-avatar').waitFor()
   }
+})
+
+test('LST-11 a List shared with Famille reaches the home of its members and of nobody else', async ({
+  assert,
+  browserContext,
+}) => {
+  const browser = browserContext.browser()!
+  await using paulContext = await browser.newContext({ ignoreHTTPSErrors: true })
+  await using zoeContext = await browser.newContext({ ignoreHTTPSErrors: true })
+  const lea = await enrollForDeviceTest(assert, browserContext, 'Léaline')
+  const paul = await enrollForDeviceTest(assert, paulContext, 'Paulin')
+  const zoe = await enrollForDeviceTest(assert, zoeContext, 'Zoélie')
+  for (const page of [lea, paul, zoe]) page.setDefaultTimeout(5000)
+  using fixture = new DatabaseSync(production.databasePath)
+  fixture.exec(`
+    INSERT INTO groups (id, name, name_key) VALUES
+      ('019b3f42-8500-7010-8000-0000000000a1', 'Famille', 'famille'),
+      ('019b3f42-8500-7010-8000-0000000000a2', 'Chorale', 'chorale');
+    INSERT INTO group_people (group_id, person_id)
+    SELECT '019b3f42-8500-7010-8000-0000000000a1', id FROM people WHERE name IN ('Léaline', 'Paulin');
+    INSERT INTO group_people (group_id, person_id)
+    SELECT '019b3f42-8500-7010-8000-0000000000a2', id FROM people WHERE name IN ('Léaline', 'Zoélie');
+  `)
+
+  await lea.goto(production.httpsUrl)
+  await lea.getByRole('link', { name: 'Mes listes', exact: true }).click()
+  await lea.getByRole('button', { name: 'Créer une liste', exact: true }).click()
+  const panel = lea.getByRole('dialog')
+  await panel.getByLabel('Nom', { exact: true }).fill('Noël enchanté')
+  await panel.getByLabel('Date de l’occasion (facultative)').fill('2099-12-25')
+  assert.isTrue(await panel.getByRole('checkbox', { name: 'Famille', exact: true }).isChecked())
+  await panel.getByRole('checkbox', { name: 'Chorale', exact: true }).uncheck()
+  await panel.getByRole('button', { name: 'Créer', exact: true }).click()
+  await lea.waitForURL('**/lists/*')
+  await lea.getByRole('heading', { name: 'Noël enchanté', level: 1 }).waitFor()
+  await lea.getByText('Partagée avec Famille', { exact: true }).waitFor()
+
+  await paul.goto(production.httpsUrl)
+  await paul.getByRole('heading', { name: 'Léaline', exact: true }).waitFor()
+  await paul.getByRole('link', { name: 'Noël enchanté' }).click()
+  await paul.getByRole('heading', { name: 'Noël enchanté', level: 1 }).waitFor()
+  assert.equal(await paul.getByRole('button', { name: 'Actions de la liste' }).count(), 0)
+
+  await zoe.goto(production.httpsUrl)
+  await zoe.getByRole('heading', { name: 'Léaline', exact: true }).waitFor()
+  await zoe.getByText('Pas encore de liste').waitFor()
+  assert.notInclude(await zoe.content(), 'Noël enchanté')
+  const hidden = await zoe.goto(lea.url())
+  assert.equal(hidden!.status(), 404)
+})
+
+test('The keyboard alone creates, edits and deletes a List and returns focus to its trigger', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enrollForDeviceTest(assert, browserContext, 'Clavélune')
+  page.setDefaultTimeout(5000)
+  const focused = (target: ReturnType<Page['locator']>) =>
+    target.and(page.locator(':focus-visible')).waitFor()
+  const tabTo = async (target: ReturnType<Page['locator']>) => {
+    for (let tab = 0; tab < 15; tab++) {
+      await page.keyboard.press('Tab')
+      if (await target.evaluate((element) => element.matches(':focus-visible'))) break
+    }
+    await focused(target)
+  }
+  await page.goto(`${production.httpsUrl}/my-lists`)
+  const create = page.getByRole('button', { name: 'Créer une liste', exact: true })
+  await tabTo(create)
+  await page.keyboard.press('Enter')
+  const panel = page.getByRole('dialog')
+  const name = panel.getByLabel('Nom', { exact: true })
+  await focused(name)
+  await page.keyboard.press('Escape')
+  await focused(create)
+  await page.keyboard.press('Enter')
+  await focused(name)
+  await page.keyboard.insertText('Solstice')
+  await page.keyboard.press('Enter')
+  await page.getByRole('heading', { name: 'Solstice', level: 1 }).waitFor()
+  await page.getByText('Brouillon : personne d’autre que toi ne la voit').waitFor()
+
+  const actions = page.getByRole('button', { name: 'Actions de la liste' })
+  await tabTo(actions)
+  await page.keyboard.press('Enter')
+  await focused(page.getByRole('menuitem', { name: 'Modifier la liste' }))
+  await page.keyboard.press('Enter')
+  await focused(name)
+  await page.keyboard.press('Control+A')
+  await page.keyboard.insertText('Équinoxe')
+  await page.keyboard.press('Enter')
+  await page.getByRole('heading', { name: 'Équinoxe', level: 1 }).waitFor()
+  await panel.waitFor({ state: 'hidden' })
+  await focused(actions)
+
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('ArrowDown')
+  await focused(page.getByRole('menuitem', { name: 'Supprimer la liste' }))
+  await page.keyboard.press('Enter')
+  await panel.getByRole('heading', { name: 'Supprimer « Équinoxe » ?' }).waitFor()
+  await tabTo(panel.getByRole('button', { name: 'Supprimer', exact: true }))
+  await page.keyboard.press('Enter')
+  await page.waitForURL('**/my-lists')
+  await page.getByText('Liste supprimée.').waitFor()
+  assert.equal(await page.getByRole('link', { name: 'Équinoxe' }).count(), 0)
+})
+
+test('The chosen avatar shape is blue and the others stay grey', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enrollForDeviceTest(assert, browserContext, 'Teintélune')
+  page.setDefaultTimeout(5000)
+  await page.goto(`${production.httpsUrl}/me`)
+  await page.getByRole('button', { name: /Modifier mon nom/ }).click()
+  const panel = page.getByRole('dialog')
+  const colors = async (checked: boolean) => {
+    const shapes = panel.locator(
+      `.avatar-option:has(.person-avatar)${checked ? ':has(:checked)' : ':not(:has(:checked))'} .person-avatar`
+    )
+    const found = await shapes.evaluateAll((icons) =>
+      icons.map((icon) => getComputedStyle(icon).color)
+    )
+    return [...new Set(found)]
+  }
+  await panel.getByTitle('Écusson', { exact: true }).click()
+  await page.assertExists(
+    panel.locator('.avatar-option:has(:checked)').filter({ has: page.locator('.person-avatar') })
+  )
+  assert.isTrue(await panel.getByRole('radio', { name: 'Écusson', exact: true }).isChecked())
+  assert.deepEqual(await colors(true), ['rgb(30, 58, 138)'])
+  assert.deepEqual(await colors(false), ['rgb(59, 75, 107)'])
 })

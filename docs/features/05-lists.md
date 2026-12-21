@@ -46,7 +46,7 @@ Un Manager du Destinataire, ou tout membre qui voit la Liste, peut choisir « Vu
 ## Routes et pages
 | Méthode | Route | Action | Page |
 |---|---|---|---|
-| GET | `/` | `home.index` | `home` |
+| GET | `/` | `home` | `home` |
 | GET | `/my-lists` | `my_lists.index` | `lists/mine` |
 | POST | `/lists` | `lists.store` | — |
 | GET | `/lists/:id` | `lists.show` | `lists/show` |

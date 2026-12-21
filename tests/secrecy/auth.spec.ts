@@ -17,17 +17,21 @@ test('SEC-9 protects the signed-in home for an Admin and another Account')
   .with([demoPeople[0], demoPeople[1]])
   .run(async ({ assert, client }, person) => {
     const groupId = '019b3f42-8500-7010-8000-000000000022'
+    const listId = '019b3f42-8500-7010-8000-000000000030'
     const worlds = await observeTwoWorlds(
       async () => {
         await db.table('groups').insert({ id: groupId, name: 'Rives', name_key: 'rives' })
+        await db.table('people').insert(person).onConflict('id').ignore()
+        await db.table('lists').insert({ id: listId, person_id: person.id, name: 'Brumefête' })
         return async () => {
+          await db.from('lists').where('id', listId).delete()
           await db.from('groups').where('id', groupId).delete()
         }
       },
       async () => {
         const session = await demoSession(client, person)
         session.assertStatus(302)
-        const paths = ['/', '/me']
+        const paths = ['/', '/my-lists', `/lists/${listId}`, '/me']
         if (person === demoPeople[0])
           paths.push(
             '/admin/people',

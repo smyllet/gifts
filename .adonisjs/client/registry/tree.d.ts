@@ -26,6 +26,15 @@ export interface ApiDefinition {
     accept: typeof routes['one_time_links.accept']
   }
   home: typeof routes['home']
+  myLists: {
+    index: typeof routes['my_lists.index']
+  }
+  lists: {
+    store: typeof routes['lists.store']
+    show: typeof routes['lists.show']
+    update: typeof routes['lists.update']
+    destroy: typeof routes['lists.destroy']
+  }
   me: {
     show: typeof routes['me.show']
     update: typeof routes['me.update']

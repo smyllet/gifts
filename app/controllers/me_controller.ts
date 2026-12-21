@@ -7,8 +7,7 @@ import type { Avatar } from '../../inertia/avatar_palette.js'
 import { avatarLabels } from '#services/person_appearance'
 import { accountSessionIsActive, accountTransaction } from '#services/account_session'
 import { managedBy, managerChoices, managersFor } from '#services/managers'
-import { adminNavigation } from '#services/admin_page'
-import { instanceBrand } from '#services/instance_brand'
+import { pageShell } from '#services/page_shell'
 import { revokeOtherSessions } from '#services/revoke_sessions'
 
 export default class MeController {
@@ -69,7 +68,7 @@ export default class MeController {
     const managedPeople = await managedBy(account.personId)
     const choices = await managerChoices(account.personId, true)
     return inertia.render('me/show', {
-      ...instanceBrand(),
+      ...pageShell(ctx),
       managers: managers.map((manager) => ({
         ...manager,
         deleteUrl: url.urlFor('me.managers.destroy', { managerId: manager.id }),
@@ -100,13 +99,7 @@ export default class MeController {
       title: i18n.t('auth.me'),
       person,
       avatarLabels: avatarLabels(ctx),
-      homeLabel: i18n.t('auth.home'),
-      homeUrl: url.urlFor('home'),
-      meUrl: url.urlFor('me.show'),
-      navigationLabel: i18n.t('auth.navigation'),
-      skipLabel: i18n.t('auth.skip'),
       logoutLabel: i18n.t('auth.sign_out'),
-      ...(account.isAdmin ? { adminNavigation: adminNavigation(ctx) } : {}),
       updateUrl: url.urlFor('me.update'),
       addUrl: url.urlFor('me.devices.store'),
       sessionsUrl: url.urlFor('me.sessions.destroy'),

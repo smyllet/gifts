@@ -60,4 +60,4 @@ Les deux routes d'ajout reçoivent `personIds`, de 1 à 100 identifiants distinc
 
 ## Disponibilité
 
-L06b permet d’en nommer plusieurs à la fois. L06 gère les nominations, le retrait et le renoncement dans Moi et sur la fiche d’administration. Les effets sur les Listes, les cadeaux et les notifications arrivent avec leurs lots. L’avertissement « un seul Manager » est déjà visible sur la fiche d’administration.
+L06b permet d’en nommer plusieurs à la fois. L06 gère les nominations, le retrait et le renoncement dans Moi et sur la fiche d’administration. L07 ajoute les Listes des Personnes gérées. Les effets sur les cadeaux et les notifications arrivent avec leurs lots. L’avertissement « un seul Manager » est déjà visible sur la fiche d’administration.

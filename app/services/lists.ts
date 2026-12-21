@@ -1,0 +1,89 @@
+import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import type { Avatar } from '../../inertia/avatar_palette.js'
+
+export type Person = Avatar & { id: string; name: string }
+export type Group = { id: string; name: string }
+export type List = {
+  id: string
+  person_id: string
+  name: string
+  occasion_on: string | null
+  archived_at: string | null
+}
+
+/**
+ * The People an Account acts for: its own Person and those it manages directly.
+ * Being an Admin gives nothing here.
+ */
+export function peopleActedFor(client: QueryClientContract, me: string) {
+  return client
+    .query<Person>()
+    .from('people')
+    .where((query) =>
+      query
+        .where('people.id', me)
+        .orWhereIn(
+          'people.id',
+          client.from('managers').where('manager_person_id', me).select('managed_person_id')
+        )
+    )
+}
+
+/**
+ * The visibility rule of docs/features/05-lists.md. Every route and the home go through it.
+ * Changing a List only takes acting for its Recipient: see `peopleActedFor`.
+ */
+export function visibleLists(client: QueryClientContract, me: string) {
+  const readers = () => peopleActedFor(client, me).select('people.id')
+  const sharedWithReader = client
+    .from('list_groups')
+    .join('group_people as recipient', 'recipient.group_id', 'list_groups.group_id')
+    .join('group_people as reader', 'reader.group_id', 'list_groups.group_id')
+    .whereColumn('list_groups.list_id', 'lists.id')
+    .whereColumn('recipient.person_id', 'lists.person_id')
+    .whereIn('reader.person_id', readers())
+    .select('list_groups.list_id')
+  return client
+    .query<List>()
+    .from('lists')
+    .where((query) =>
+      query
+        .whereIn('lists.person_id', readers())
+        .orWhere((shared) => shared.whereNull('lists.archived_at').whereExists(sharedWithReader))
+    )
+    .select('lists.id', 'lists.person_id', 'lists.name', 'lists.occasion_on', 'lists.archived_at')
+}
+
+/** The Groups each List is shared with. One the Recipient has left no longer counts. */
+export async function sharedGroups(client: QueryClientContract, listIds: string[]) {
+  const rows = await client
+    .query<Group & { list_id: string }>()
+    .from('list_groups')
+    .join('lists', 'lists.id', 'list_groups.list_id')
+    .join('group_people', (join) =>
+      join
+        .on('group_people.group_id', 'list_groups.group_id')
+        .andOn('group_people.person_id', 'lists.person_id')
+    )
+    .join('groups', 'groups.id', 'list_groups.group_id')
+    .whereIn('list_groups.list_id', listIds)
+    .select('list_groups.list_id', 'groups.id', 'groups.name')
+  const byList = new Map<string, Group[]>()
+  for (const { list_id: listId, id, name } of rows.sort(byName))
+    byList.set(listId, [...(byList.get(listId) ?? []), { id, name }])
+  return byList
+}
+
+export async function groupsOf(client: QueryClientContract, personId: string) {
+  const groups = await client
+    .query<Group>()
+    .from('groups')
+    .join('group_people', 'group_people.group_id', 'groups.id')
+    .where('group_people.person_id', personId)
+    .select('groups.id', 'groups.name')
+  return groups.sort(byName)
+}
+
+export function byName(a: { name: string; id: string }, b: { name: string; id: string }) {
+  return a.name.localeCompare(b.name, 'fr') || a.id.localeCompare(b.id)
+}

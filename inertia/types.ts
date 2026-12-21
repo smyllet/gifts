@@ -21,21 +21,37 @@ export type AdminNavigation = {
   groups: { href: string; label: string }
 }
 
-export type AdminPage = {
+export type PageShell = {
   brand: string
   brandInitial: string
-  title: string
   homeUrl: string
   homeLabel: string
+  myListsUrl: string
+  myListsLabel: string
   meUrl: string
   meLabel: string
   navigationLabel: string
   skipLabel: string
+  adminNavigation?: AdminNavigation
+}
+
+export type AdminPage = PageShell & {
+  title: string
   adminNavigation: AdminNavigation
   labels: Record<string, string>
 }
 
+export type ListCard = {
+  id: string
+  href: string
+  name: string
+  date: string
+  countdown: string | null
+  badge: string | null
+}
+
 export type PersonAppearance = Avatar & { name: string }
+export type PersonLists = PersonAppearance & { id: string; ofPerson: string; lists: ListCard[] }
 export type AvatarLabels = {
   color: string
   shape: string

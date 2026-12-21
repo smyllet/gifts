@@ -49,6 +49,12 @@ export default class GroupPeopleController {
         .where({ group_id: id, person_id: personId })
         .delete()
       if (!removed) return ctx.response.notFound({ message: ctx.i18n.t('interface.not_found') })
+      // Coming back later must not share these Lists again.
+      await trx
+        .from('list_groups')
+        .where('group_id', id)
+        .whereIn('list_id', trx.from('lists').where('person_id', personId).select('id'))
+        .delete()
       return { message: ctx.i18n.t('admin.done') }
     })
   }

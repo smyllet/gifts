@@ -50,6 +50,22 @@ export function managedBy(personId: string) {
     .orderBy(['people.name', 'people.id'])
 }
 
+/** The People this Manager is alone to act for: no other Manager and no Account of their own. */
+export async function loneManagedPeople(managerId: string) {
+  const people = await db
+    .query<{ id: string }>()
+    .from('managers')
+    .leftJoin('accounts', 'accounts.person_id', 'managers.managed_person_id')
+    .where('managers.manager_person_id', managerId)
+    .whereNull('accounts.id')
+    .whereNotIn(
+      'managers.managed_person_id',
+      db.from('managers').whereNot('manager_person_id', managerId).select('managed_person_id')
+    )
+    .select('managers.managed_person_id as id')
+  return new Set(people.map((person) => person.id))
+}
+
 export async function appointManagers(
   trx: TransactionClientContract,
   managedId: string,

@@ -18,6 +18,8 @@ declare module '@adonisjs/inertia/types' {
     'auth/login': ExtractProps<(typeof import('../../inertia/pages/auth/login.vue'))['default']>
     'error': ExtractProps<(typeof import('../../inertia/pages/error.vue'))['default']>
     'home': ExtractProps<(typeof import('../../inertia/pages/home.vue'))['default']>
+    'lists/mine': ExtractProps<(typeof import('../../inertia/pages/lists/mine.vue'))['default']>
+    'lists/show': ExtractProps<(typeof import('../../inertia/pages/lists/show.vue'))['default']>
     'me/show': ExtractProps<(typeof import('../../inertia/pages/me/show.vue'))['default']>
   }
 }

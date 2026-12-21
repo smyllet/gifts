@@ -11,26 +11,25 @@ import { Form, Link } from '@adonisjs/inertia/vue'
 import { Head, router, usePage } from '@inertiajs/vue3'
 import {
   ChevronRight,
-  House,
   LogOut,
   MonitorOff,
   MonitorSmartphone,
   Pencil,
   Plus,
   Trash2,
-  UserRound,
   UserRoundCog,
 } from 'lucide-vue-next'
 import { nextTick, ref } from 'vue'
 import { jsonRequest } from '~/composables/json_request'
+import { appShell } from '~/composables/app_shell'
 import PersonAvatar from '~/components/person_avatar.vue'
 import AdminAction from '~/components/admin_action.vue'
 import ManagerList from '~/components/manager_list.vue'
 import type {
-  AdminNavigation,
   ManagerChoice,
   ManagerEntry,
   AvatarLabels,
+  PageShell,
   PersonAppearance,
 } from '~/types'
 import AppLayout from '~/layouts/app_layout.vue'
@@ -47,30 +46,24 @@ type Device = {
 type DeviceLink = { address: string; code: string; qr: { size: number; path: string } }
 type Action = 'add' | 'rename' | 'remove' | 'disconnect'
 
-const props = defineProps<{
-  brand: string
-  brandInitial: string
-  title: string
-  person: PersonAppearance
-  avatarLabels: AvatarLabels
-  homeLabel: string
-  homeUrl: string
-  meUrl: string
-  navigationLabel: string
-  skipLabel: string
-  logoutLabel: string
-  adminNavigation?: AdminNavigation
-  updateUrl: string
-  addUrl: string
-  sessionsUrl: string
-  devices: Device[]
-  managers: ManagerEntry[]
-  managedPeople: ManagerEntry[]
-  managerChoices: ManagerChoice[]
-  managerStoreUrl: string
-  managerLabels: Record<string, string>
-  labels: Record<string, string>
-}>()
+const props = defineProps<
+  PageShell & {
+    title: string
+    person: PersonAppearance
+    avatarLabels: AvatarLabels
+    logoutLabel: string
+    updateUrl: string
+    addUrl: string
+    sessionsUrl: string
+    devices: Device[]
+    managers: ManagerEntry[]
+    managedPeople: ManagerEntry[]
+    managerChoices: ManagerChoice[]
+    managerStoreUrl: string
+    managerLabels: Record<string, string>
+    labels: Record<string, string>
+  }
+>()
 
 const dialog = ref<InstanceType<typeof DialogContent>>()
 const dialogTitle = ref<InstanceType<typeof DialogTitle>>()
@@ -212,18 +205,7 @@ async function submit() {
 
 <template>
   <Head :title="`${title} - ${brand}`" />
-  <AppLayout
-    :title="title"
-    :brand="brand"
-    :brand-initial="brandInitial"
-    :admin-navigation="adminNavigation"
-    :navigation-label="navigationLabel"
-    :skip-label="skipLabel"
-    :items="[
-      { href: homeUrl, label: homeLabel, icon: House },
-      { href: meUrl, label: title, icon: UserRound, current: true },
-    ]"
-  >
+  <AppLayout :title="title" v-bind="appShell(props, 'me')">
     <div class="me-page">
       <div class="account-identity" :class="`avatar-${person.color}`">
         <PersonAvatar v-bind="person" />

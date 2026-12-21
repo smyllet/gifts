@@ -142,3 +142,18 @@ Les panneaux d’administration et de Moi réutilisent le sélecteur natif des G
 - La migration attribue les combinaisons par ordre de création, avec l’identifiant pour départager. Les opérations natives de SQLite ajoutent, copient, retirent et renomment les colonnes sur place. Les Comptes, appartenances, Managers, appareils, sessions et liens conservent leurs lignes.
 - Les nominations et les appartenances vérifient toute la sélection dans la transaction avant d’écrire. Dans Moi, une Personne hors des Groupes communs reste indiscernable d’un identifiant inconnu, y compris si un autre choix est refusé.
 - L’ouverture d’un menu au clavier place le focus sur la première action à partir de la touche reçue par le bouton. Un mouvement de pointeur pendant le montage ne change pas cette destination.
+
+## 2026-12-20 — Code d'ajout d'appareil et fermeture des accès
+Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres appareils annule aussi le code d'ajout en cours. Se déconnecter simplement ne l'annule pas.
+
+## L07 — Listes, visibilité et accueil
+
+- La règle « voir » et la règle « modifier » sont dans `app/services/lists.ts`. Toutes les routes des Listes, « Mes listes » et l'accueil les appellent. Une appartenance perdue ferme l'accès même si une ligne de partage subsistait.
+- La spec classe les prochaines occasions, puis les Listes sans date. Les occasions passées viennent ensuite, la plus récente d'abord. Les Personnes d'un Groupe suivent l'ordre de leur première Liste, puis leur nom.
+- L'année n'est écrite que si la date n'est ni dans l'année en cours ni dans les douze mois à venir.
+- Une Liste archivée ne se modifie pas : le serveur répond 409 à ceux qui auraient le droit de la modifier. Elle peut être supprimée. L'archivage lui-même arrive en L14.
+- Seuls le Destinataire et ses Managers voient avec quels Groupes une Liste est partagée. Un autre lecteur apprendrait sinon l'existence d'un Groupe dont il ne fait pas partie.
+- Le texte d'un Brouillon mentionne les Managers seulement s'il y en a. Un Manager lit « seuls Papy et ses Managers la voient ».
+- Créer une Liste pour une Personne que l'on ne gère pas répond 404, que cette Personne existe ou non. Un Groupe refusé donne le même message, qu'il existe ou non.
+- Retirer une Personne d'un Groupe supprime les partages de ses Listes avec ce Groupe dans la même transaction. L'y remettre ne les rétablit pas.
+- La route de l'accueil garde son nom `home`, déjà employé par la connexion et les retours. Le tableau de la spec est aligné.

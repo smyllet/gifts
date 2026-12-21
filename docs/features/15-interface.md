@@ -13,7 +13,7 @@ L'apparence est dans la [maquette](../mockups/README.md), les règles d'écritur
 
 ### Navigation
 - Une barre en bas sur téléphone, une barre latérale à partir de 48 rem de large. Les deux viennent de la même liste de liens et signalent la page courante.
-- Un lien n'apparaît que si sa page existe. Accueil et Moi d'abord ; Mes listes, Mes cadeaux et Notifications arrivent avec leurs lots.
+- Un lien n'apparaît que si sa page existe. Accueil, Mes listes et Moi sont là ; Mes cadeaux et Notifications arrivent avec leurs lots.
 - Personnes et Groupes sont dans la barre latérale, sous « Administration ». Sur téléphone, on y entre par Moi, puis deux onglets mènent de l'un à l'autre. Un Compte non Admin ne reçoit aucun de ces liens, même masqué.
 - Le retour d'une fiche mène à sa liste, à la position de défilement d'avant.
 
