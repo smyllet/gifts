@@ -134,7 +134,7 @@ test('WSH-12 a Wish with a photo and two Variants is added, moved up, then remov
   await page.getByText('Souhait retiré.').waitFor()
   await waitForOrder(page, '.wish-title', ['Lanterne'])
   assert.deepEqual(errors, [])
-}).timeout(60000)
+})
 
 test('WSH-13 dragging a Wish changes the order, which a reload keeps', async ({
   assert,
@@ -160,7 +160,7 @@ test('WSH-13 dragging a Wish changes the order, which a reload keeps', async ({
   await page.reload()
   await waitForOrder(page, '.wish-title', ['Théière', 'Lanterne', 'Carnet'])
   assert.deepEqual(errors, [])
-}).timeout(60000)
+})
 
 test('WSH-1 and WSH-3 a refused Wish keeps what was typed and points at the field', async ({
   assert,
@@ -189,7 +189,7 @@ test('WSH-1 and WSH-3 a refused Wish keeps what was typed and points at the fiel
   assert.equal(await visit.getAttribute('rel'), 'noopener noreferrer')
   assert.equal(await visit.getAttribute('target'), '_blank')
   assert.deepEqual(errors, [])
-}).timeout(60000)
+})
 
 test('The keyboard alone adds, reorders, edits and removes a Wish at 360px and 200% text', async ({
   assert,
@@ -270,4 +270,4 @@ test('The keyboard alone adds, reorders, edits and removes a Wish at 360px and 2
   await page.getByText('Souhait retiré.').waitFor()
   await page.locator('#main-content:focus').waitFor()
   assert.deepEqual(errors, [])
-}).timeout(90000)
+})

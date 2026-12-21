@@ -92,14 +92,14 @@ test.group('Wishes', (group) => {
 
   test('WSH-1 length, price and link limits are refused on their field and create nothing')
     .with([
-      ['title', ''],
-      ['title', '   '],
-      ['title', 'é'.repeat(141)],
-      ['note', 'é'.repeat(1001)],
-      ['price', '100000,01'],
-      ['url', `https://exemple.fr/${'a'.repeat(1982)}`],
-      ['url', 'http://exemple.fr'],
-    ] as const)
+      ['title', ''] as const,
+      ['title', '   '] as const,
+      ['title', 'é'.repeat(141)] as const,
+      ['note', 'é'.repeat(1001)] as const,
+      ['price', '100000,01'] as const,
+      ['url', `https://exemple.fr/${'a'.repeat(1982)}`] as const,
+      ['url', 'http://exemple.fr'] as const,
+    ])
     .run(async ({ assert, client }, [field, value]) => {
       const { send } = await signIn(client, lea)
       const list = await makeList(lea.id)
@@ -139,13 +139,13 @@ test.group('Wishes', (group) => {
 
   test('WSH-2 a comma or a point gives the same price')
     .with([
-      ['49,90', 4990, 'environ 49,90 €'],
-      ['49.90', 4990, 'environ 49,90 €'],
-      ['19.99', 1999, 'environ 19,99 €'],
-      ['0', 0, 'environ 0 €'],
-      ['42', 4200, 'environ 42 €'],
-      ['1 250,5 €', 125_050, 'environ 1 250,50 €'],
-    ] as const)
+      ['49,90', 4990, 'environ 49,90 €'] as const,
+      ['49.90', 4990, 'environ 49,90 €'] as const,
+      ['19.99', 1999, 'environ 19,99 €'] as const,
+      ['0', 0, 'environ 0 €'] as const,
+      ['42', 4200, 'environ 42 €'] as const,
+      ['1 250,5 €', 125_050, 'environ 1 250,50 €'] as const,
+    ])
     .run(async ({ assert, client }, [typed, cents, shown]) => {
       const { cookies, send } = await signIn(client, lea)
       const list = await makeList(lea.id)
@@ -210,11 +210,11 @@ test.group('Wishes', (group) => {
 
   test('WSH-3 a link without a protocol receives https and shows its domain')
     .with([
-      ['fnac.com/x', 'https://fnac.com/x', 'fnac.com'],
-      ['www.fnac.com/x?a=1#b', 'https://www.fnac.com/x?a=1#b', 'fnac.com'],
-      ['HTTPS://Fnac.com/X', 'https://fnac.com/X', 'fnac.com'],
-      ['fnac.com:8443/x', 'https://fnac.com:8443/x', 'fnac.com'],
-    ] as const)
+      ['fnac.com/x', 'https://fnac.com/x', 'fnac.com'] as const,
+      ['www.fnac.com/x?a=1#b', 'https://www.fnac.com/x?a=1#b', 'fnac.com'] as const,
+      ['HTTPS://Fnac.com/X', 'https://fnac.com/X', 'fnac.com'] as const,
+      ['fnac.com:8443/x', 'https://fnac.com:8443/x', 'fnac.com'] as const,
+    ])
     .run(async ({ assert, client }, [typed, saved, domain]) => {
       const { cookies, send } = await signIn(client, lea)
       const list = await makeList(lea.id)
@@ -441,11 +441,7 @@ test.group('Wishes', (group) => {
     })
 
   test('WSH-6 another member receives 403 and an Account that does not see the List 404')
-    .with([
-      [paul, 403],
-      [zoe, 404],
-      [admin, 404],
-    ] as const)
+    .with([[paul, 403] as const, [zoe, 404] as const, [admin, 404] as const])
     .run(async ({ assert, client }, [actor, expected]) => {
       for (const person of [admin, lea, paul, zoe]) await signIn(client, person)
       const { cookies, send } = await signIn(client, actor)

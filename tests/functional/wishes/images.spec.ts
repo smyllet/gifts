@@ -140,7 +140,7 @@ test.group('Images', (group) => {
   })
 
   test('WSH-8 a small picture keeps its size')
-    .with(['jpeg', 'png', 'webp'] as const)
+    .with(['jpeg' as const, 'png' as const, 'webp' as const])
     .run(async ({ assert, client }, format) => {
       const { cookies } = await signIn(client, lea)
       const sent = await sendImage(client, cookies, await picture(60, 40, format))
@@ -161,12 +161,12 @@ test.group('Images', (group) => {
       'oversized',
       'other field',
       'nothing',
-    ] as const)
+    ])
     .run(async ({ assert, client }, kind) => {
       const { cookies } = await signIn(client, lea)
       const flat = (width: number, height: number) =>
         sharp({ create: { width, height, channels: 3, background: '#fff' } })
-      const contents: Record<typeof kind, () => Promise<Buffer>> = {
+      const contents: Record<string, () => Promise<Buffer>> = {
         'text': async () => Buffer.from('<script>alert(1)</script>'),
         'svg': async () =>
           Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>'),
