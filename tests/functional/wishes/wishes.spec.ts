@@ -287,6 +287,28 @@ test.group('Wishes', (group) => {
       assert.equal(page.price.replaceAll(/\s/g, ' '), count ? 'de 42 à 59 €' : 'environ 12 €')
     })
 
+  test('The page of a List follows the saved order and shows equal Variant prices as one', async ({
+    assert,
+    client,
+  }) => {
+    const { cookies, send } = await signIn(client, lea)
+    const list = await makeList(lea.id)
+    const first = await makeWish(list, 'A')
+    const second = await makeWish(list, 'B')
+    await makeVariants(second, ['Rouge', 'Bleu'], { price_cents: 3000 })
+    const ordered = await send('put', `/lists/${list}/order`, { wishIds: [second, first] })
+    ordered.assertStatus(200)
+    const page = await pageProps(client, cookies, `/lists/${list}`)
+    const shown = page.wishes.map((wish: { title: string; price: string | null }) => [
+      wish.title,
+      wish.price?.replaceAll(/\s/g, ' ') ?? null,
+    ])
+    assert.deepEqual(shown, [
+      ['B', 'environ 30 €'],
+      ['A', null],
+    ])
+  })
+
   test('A Variant needs a visible name of 80 characters at most', async ({ assert, client }) => {
     const { send } = await signIn(client, lea)
     const list = await makeList(lea.id)

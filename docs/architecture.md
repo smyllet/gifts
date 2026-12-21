@@ -105,7 +105,7 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 - `sharp` les redresse, retire leurs métadonnées (dont la position GPS) et produit deux WebP : 1200 px et 400 px de côté au plus. L'original n'est pas gardé. Le nombre de pixels décodés est limité.
 - Une image ne change jamais : en choisir une autre crée un nouvel identifiant.
 - Elle est servie par un contrôleur qui vérifie les droits ([06](features/06-wishes.md#images)).
-- Seule `POST /images` lit le multipart. Le fichier est lu **en mémoire**, après le contrôle de la session et du CSRF : rien n'est écrit dans le dossier temporaire, quelle que soit l'issue. `multipart.autoProcess` reste vide dans `config/bodyparser.ts`, car AdonisJS y écrit le fichier avant ces contrôles et ne l'efface pas. Une nouvelle route qui attend un fichier entre dans `multipart.processManually` et reprend `readUpload`.
+- Seule `POST /images` lit le multipart. Le fichier est lu **en mémoire**, après le contrôle de la session et du CSRF : rien n'est écrit dans le dossier temporaire, quelle que soit l'issue. `multipart.autoProcess` reste vide dans `config/bodyparser.ts`, car AdonisJS y écrit le fichier avant ces contrôles et ne l'efface pas. Une nouvelle route qui attend un fichier reprend `readUpload`, sans changer cette configuration.
 - Le type est lu dans les premiers octets, jamais dans le nom ni dans le type annoncé. Au-delà de 50 millions de pixels, l'image est refusée d'après son en-tête, avant décodage.
 - Les deux WebP sont écrits avant l'insertion de la ligne, hors transaction, et effacés si elle échoue.
 
