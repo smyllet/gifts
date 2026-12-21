@@ -1,3 +1,4 @@
+import { randomUUIDv7 } from 'node:crypto'
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { avatarColors, avatarShapes } from '../../../inertia/avatar_palette.js'
@@ -114,6 +115,65 @@ test('ADM-18 migrates 144 distinct avatars and preserves dependent rows in both 
     assert.deepEqual(await snapshot(), before)
     assert.lengthOf(await trx.from('people').select('color'), 144)
     assert.notProperty(await trx.from('people').first(), 'shape')
+  } finally {
+    await trx.rollback()
+  }
+})
+
+test('The Wish tables go down and up again, and their limits hold in the database', async ({
+  assert,
+}) => {
+  const file = '1797732000005_create_wishes'
+  const { default: Migration } = await import(`../../../database/migrations/${file}.js`)
+  const trx = await db.transaction()
+  try {
+    const schema = () =>
+      trx.from('sqlite_master').whereNotNull('sql').orderBy('name').select('name', 'sql')
+    const before = await schema()
+    await new Migration(trx, file).execDown()
+    const remaining = await schema()
+    const names = remaining.map((row) => row.name)
+    for (const table of ['images', 'wishes', 'wish_variants']) assert.notInclude(names, table)
+    await new Migration(trx, file).execUp()
+    assert.deepEqual(await schema(), before)
+
+    const person = { id: randomUUIDv7(), name: 'Brumétoile', color: 'mint' }
+    const list = { id: randomUUIDv7(), person_id: person.id, name: 'Noël' }
+    const image = { id: randomUUIDv7(), uploaded_by_id: person.id, width: 10, height: 10 }
+    const wish = { id: randomUUIDv7(), list_id: list.id, title: 'Théière', position: 0 }
+    const variant = { id: randomUUIDv7(), wish_id: wish.id, name: 'Bleue', position: 0 }
+    await trx.table('people').insert(person)
+    await trx.table('lists').insert(list)
+    await trx.table('images').insert(image)
+    await trx.table('wishes').insert({ ...wish, image_id: image.id })
+    await trx.table('wish_variants').insert({ ...variant, is_preferred: true })
+    const refused = (table: string, row: object, expected: RegExp) =>
+      assert.rejects(() => trx.table(table).insert({ ...row, id: randomUUIDv7() }), expected)
+    await refused('images', { ...image, width: 0 }, /CHECK/)
+    for (const change of [
+      { title: '' },
+      { title: 'a'.repeat(141) },
+      { note: 'a'.repeat(1001) },
+      { url: 'http://exemple.test' },
+      { url: `https://${'a'.repeat(2000)}` },
+      { price_cents: -1 },
+      { is_favorite: 2 },
+    ])
+      await refused('wishes', { ...wish, ...change }, /CHECK/)
+    for (const change of [
+      { name: '' },
+      { name: 'a'.repeat(81) },
+      { url: 'http://exemple.test' },
+      { price_cents: -1 },
+      { is_preferred: 2 },
+    ])
+      await refused('wish_variants', { ...variant, ...change }, /CHECK/)
+    await refused('wish_variants', { ...variant, is_preferred: true }, /UNIQUE/)
+    await assert.rejects(() => trx.from('images').where('id', image.id).delete(), /FOREIGN KEY/)
+    await trx.from('people').where('id', person.id).delete()
+    assert.isEmpty(await trx.from('wish_variants').select('id'))
+    const kept = await trx.from('images').where('id', image.id).firstOrFail()
+    assert.isNull(kept.uploaded_by_id)
   } finally {
     await trx.rollback()
   }

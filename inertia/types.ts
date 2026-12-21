@@ -48,6 +48,8 @@ export type ListCard = {
   date: string
   countdown: string | null
   badge: string | null
+  photos: string[]
+  count: string
 }
 
 export type PersonAppearance = Avatar & { name: string }
@@ -60,3 +62,30 @@ export type AvatarLabels = {
 }
 export type ManagerEntry = PersonAppearance & { id: string; action: string; deleteUrl: string }
 export type ManagerChoice = PersonAppearance & { id: string }
+
+export type WishImage = { id: string; url: string }
+export type WishFields = { price: string; url: string; image: WishImage | null }
+export type WishValues = WishFields & {
+  title: string
+  note: string
+  isFavorite: boolean
+  variants: Array<WishFields & { id?: string; name: string; isPreferred: boolean }>
+}
+export type WishEdit = {
+  url: string
+  favoriteUrl: string
+  removalTitle: string
+  actionsLabel: string
+  values: WishValues
+}
+export type WishCard = {
+  id: string
+  href: string
+  title: string
+  price: string | null
+  favorite: boolean
+  image: string | null
+  edit: WishEdit | null
+}
+export type WishLink = { url: string; domain: string }
+export type FieldError = { field: string; message: string }

@@ -40,7 +40,7 @@ Consignes :
 | Lot | Contenu | Niveau | Dépend de | Critères | Statut |
 |---|---|---|---|---|---|
 | L07 | Listes, visibilité, accueil | surveillé | L06b | LST-1, LST-2, LST-3, LST-4, LST-5, LST-6, LST-7, LST-8, LST-11, LST-12, LST-14, ADM-11, ADM-12, MGR-2, MGR-5 | fait |
-| L08 | Souhaits, variantes, ordre, images | ordinaire | L07 | WSH-1, WSH-2, WSH-3, WSH-4, WSH-5, WSH-6, WSH-7, WSH-8, WSH-9, WSH-12, WSH-13 | à faire |
+| L08 | Souhaits, variantes, ordre, images | ordinaire | L07 | WSH-1, WSH-2, WSH-3, WSH-4, WSH-5, WSH-6, WSH-7, WSH-8, WSH-9, WSH-12, WSH-13 | fait |
 | L09 | `SecrecyService`, réserver pour soi, copie et retrait, suite anti-spoil | sensible | L08 | RSV-1, RSV-2, RSV-5, RSV-6, RSV-10, RSV-11, RSV-13, WSH-10, SEC-2, SEC-3, SEC-5, SEC-6, SEC-7 | à faire |
 | L10 | Réserver au nom de quelqu'un, libération par un Admin, perte d'accès, suppressions, Vue neutre | sensible | L09 | RSV-3, RSV-4, RSV-7, RSV-8, RSV-9, RSV-12, RSV-14, MGR-10, LST-9, ADM-8, ADM-9, ADM-10, SEC-8 | à faire |
 | L11 | Surprises | sensible | L10 | SUR-1, SUR-2, SUR-3, SUR-4, SUR-5, SUR-6, SUR-7, SUR-9, ADM-3, LST-13 | à faire |
@@ -61,7 +61,6 @@ _Aucune._
 
 ## Constats reportés
 - **I3** → L17 (Notifications) : en Vue neutre, ni nombre ni indication de nouveauté, pas même une pastille. L'écrire dans `docs/features/13-notifications.md` et étendre le scénario SEC-4 à un membre qui a une Notification non lue.
-- **A69** → L08 (images) : les fichiers temporaires d'un envoi restent sur le disque, même si la requête est refusée. Les supprimer dans tous les cas, refuser une requête sans session avant d'écrire, et corriger `docs/architecture.md`.
 - **A70** → L09 (suite anti-spoil) : prouver qu'un scénario appelle bien la route qu'il couvre.
 - **A72** → L09 (suite anti-spoil) : déclarer le statut attendu de chaque observation, pour que deux erreurs ou deux redirections identiques ne passent pas pour une preuve.
 - **A83** → L09 (suite anti-spoil) : le scénario de SEC-9 compare deux mondes presque identiques. Leur donner une vraie différence de données secrètes dès que les premières tables secrètes existent.

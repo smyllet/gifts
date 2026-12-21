@@ -513,7 +513,16 @@ test.group('Lists', (group) => {
     const { groups } = await pageProps(client, cookies, '/')
     const card = groups[1].people[1].lists[0]
     assert.equal(card.countdown, 'dans 5 jours')
-    assert.sameMembers(Object.keys(card), ['id', 'href', 'name', 'date', 'countdown', 'badge'])
+    assert.sameMembers(Object.keys(card), [
+      'id',
+      'href',
+      'name',
+      'date',
+      'countdown',
+      'badge',
+      'photos',
+      'count',
+    ])
   })
 
   test('LST-8 the other Groups of managed People follow under their name', async ({

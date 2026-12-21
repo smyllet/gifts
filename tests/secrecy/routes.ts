@@ -136,6 +136,30 @@ export const routeCoverage: Record<string, Coverage> = {
   'lists.destroy': {
     scenario: 'Hidden Lists change neither the home nor any List route for a member',
   },
+  'wishes.store': {
+    scenario: 'Hidden Wishes and images change no Wish, order or image route for a member',
+  },
+  'wishes.show': {
+    scenario: 'Hidden Wishes and images change no Wish, order or image route for a member',
+  },
+  'wishes.update': {
+    scenario: 'Hidden Wishes and images change no Wish, order or image route for a member',
+  },
+  'wishes.destroy': {
+    scenario: 'Hidden Wishes and images change no Wish, order or image route for a member',
+  },
+  'wishes.favorite': {
+    scenario: 'Hidden Wishes and images change no Wish, order or image route for a member',
+  },
+  'list_orders.update': {
+    scenario: 'Hidden Wishes and images change no Wish, order or image route for a member',
+  },
+  'images.store': {
+    scenario: 'Hidden Wishes and images change no Wish, order or image route for a member',
+  },
+  'images.show': {
+    scenario: 'Hidden Wishes and images change no Wish, order or image route for a member',
+  },
   'health_checks.live': { exemption: 'The stateless probe returns a constant response.' },
 }
 

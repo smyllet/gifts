@@ -15,7 +15,9 @@ export const controllers = {
   Devices: () => import('#controllers/devices_controller'),
   HealthChecks: () => import('#controllers/health_checks_controller'),
   Home: () => import('#controllers/home_controller'),
+  Images: () => import('#controllers/images_controller'),
   Invitations: () => import('#controllers/invitations_controller'),
+  ListOrders: () => import('#controllers/list_orders_controller'),
   Lists: () => import('#controllers/lists_controller'),
   Managers: () => import('#controllers/managers_controller'),
   Me: () => import('#controllers/me_controller'),
@@ -23,4 +25,5 @@ export const controllers = {
   MyLists: () => import('#controllers/my_lists_controller'),
   OneTimeLinks: () => import('#controllers/one_time_links_controller'),
   Sessions: () => import('#controllers/sessions_controller'),
+  Wishes: () => import('#controllers/wishes_controller'),
 }

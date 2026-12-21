@@ -1,0 +1,129 @@
+<script setup lang="ts">
+import { router } from '@inertiajs/vue3'
+import { DialogDescription } from 'reka-ui'
+import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { Button } from '~/components/ui/button'
+import DialogContent from '~/components/ui/dialog/dialog_content.vue'
+import DialogTitle from '~/components/ui/dialog/dialog_title.vue'
+import { jsonRequest } from '~/composables/json_request'
+import type { FieldError } from '~/types'
+
+/** A form in a panel: what was typed stays there until the server has accepted it. */
+const props = defineProps<{
+  title: string
+  labels: Record<string, string>
+  submitLabel: string
+  waiting?: string | false
+  announce: (message: string) => void
+  request: () => { method: 'POST' | 'PUT'; url: string; body: unknown }
+}>()
+const emit = defineEmits<{ refused: [errors: FieldError[]]; close: [] }>()
+
+const dialog = ref<InstanceType<typeof DialogContent>>()
+const form = ref<HTMLFormElement>()
+const busy = ref(false)
+const error = ref('')
+let opener: HTMLElement | null = null
+let opening = 0
+
+async function open(trigger: HTMLElement | null) {
+  opening++
+  opener = trigger
+  busy.value = false
+  error.value = ''
+  props.announce('')
+  const current = opening
+  await nextTick()
+  if (current !== opening) return
+  dialog.value?.show()
+  form.value?.querySelector<HTMLElement>('[data-first-field]')?.focus()
+}
+
+function close() {
+  dialog.value?.close()
+  onClose()
+}
+
+function onClose() {
+  if (dialog.value?.element?.open) return
+  opening++
+  busy.value = false
+  emit('close')
+  const focused = document.activeElement
+  if (focused && focused !== document.body && !dialog.value?.element?.contains(focused)) return
+  if (opener?.isConnected) opener.focus()
+  else document.getElementById('main-content')?.focus()
+}
+
+function onPageHide() {
+  if (dialog.value?.element?.open) close()
+}
+
+onMounted(() => window.addEventListener('pagehide', onPageHide))
+onUnmounted(() => {
+  opening++
+  window.removeEventListener('pagehide', onPageHide)
+})
+
+async function submit() {
+  if (busy.value || props.waiting) return
+  const current = opening
+  const stillOpen = () => current === opening && dialog.value?.element?.open
+  busy.value = true
+  error.value = ''
+  emit('refused', [])
+  try {
+    const { method, url, body } = props.request()
+    const response = await jsonRequest(method, url, body)
+    if (response.redirected) {
+      if (stillOpen()) window.location.assign(response.url)
+      return
+    }
+    const result = await response.json()
+    if (!dialog.value?.element?.isConnected) return
+    if (response.ok) {
+      if (stillOpen()) close()
+      props.announce(result.message)
+      router.reload()
+    } else if (stillOpen()) {
+      if (result.errors) emit('refused', result.errors)
+      else error.value = result.message ?? props.labels.failure
+    }
+  } catch {
+    if (stillOpen()) error.value = props.labels.failure!
+  } finally {
+    if (stillOpen()) {
+      busy.value = false
+      await nextTick()
+      const refused = form.value?.querySelector<HTMLElement>('[aria-invalid="true"]')
+      if (stillOpen())
+        (refused ?? form.value?.querySelector<HTMLElement>('[type="submit"]'))?.focus()
+    }
+  }
+}
+
+defineExpose({ open })
+</script>
+
+<template>
+  <DialogContent
+    ref="dialog"
+    v-bind="$slots.help ? {} : { 'aria-describedby': undefined }"
+    :close-label="labels.close!"
+    @close="onClose"
+  >
+    <form ref="form" class="device-fields" @submit.prevent="submit">
+      <DialogTitle tabindex="-1">{{ title }}</DialogTitle>
+      <p class="device-status" role="status">{{ busy ? labels.busy : waiting || '' }}</p>
+      <p class="device-status" role="alert">{{ error }}</p>
+      <DialogDescription v-if="$slots.help" as="div"><slot name="help" /></DialogDescription>
+      <slot :busy="busy" />
+      <div class="device-actions panel-footer">
+        <Button variant="secondary" type="button" @click="close">{{ labels.cancel }}</Button>
+        <Button type="submit" :aria-busy="busy" :aria-disabled="busy || Boolean(waiting)">
+          {{ busy ? labels.busy : submitLabel }}
+        </Button>
+      </div>
+    </form>
+  </DialogContent>
+</template>

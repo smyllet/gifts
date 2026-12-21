@@ -11,6 +11,7 @@ import {
   sessionCookies,
   withSessionCookies,
 } from '../helpers/auth.js'
+import { makeImage, makeVariants, makeWish } from '../helpers/wishes.js'
 import { observeTwoWorlds } from './two_worlds.js'
 
 test('SEC-9 protects the signed-in home for an Admin and another Account')
@@ -18,20 +19,45 @@ test('SEC-9 protects the signed-in home for an Admin and another Account')
   .run(async ({ assert, client }, person) => {
     const groupId = '019b3f42-8500-7010-8000-000000000022'
     const listId = '019b3f42-8500-7010-8000-000000000030'
+    const wishId = '019b3f42-8500-7010-8000-000000000050'
+    const imageIds = [
+      '019b3f42-8500-7010-8000-000000000060',
+      '019b3f42-8500-7010-8000-000000000061',
+    ] as const
     const worlds = await observeTwoWorlds(
       async () => {
         await db.table('groups').insert({ id: groupId, name: 'Rives', name_key: 'rives' })
         await db.table('people').insert(person).onConflict('id').ignore()
         await db.table('lists').insert({ id: listId, person_id: person.id, name: 'Brumefête' })
+        for (const id of imageIds) await makeImage(person.id, id)
+        await makeWish(listId, 'Théière', {
+          id: wishId,
+          image_id: imageIds[0],
+          price_cents: 1200,
+          url: 'https://exemple.test/theiere',
+          note: 'Une note',
+        })
+        await makeVariants(wishId, ['Bleue', 'Verte'], {}, [
+          '019b3f42-8500-7010-8000-000000000070',
+          '019b3f42-8500-7010-8000-000000000071',
+        ])
+        await db
+          .from('wish_variants')
+          .where({ wish_id: wishId, position: 0 })
+          .update({ image_id: imageIds[1] })
         return async () => {
           await db.from('lists').where('id', listId).delete()
+          await db
+            .from('images')
+            .whereIn('id', [...imageIds])
+            .delete()
           await db.from('groups').where('id', groupId).delete()
         }
       },
       async () => {
         const session = await demoSession(client, person)
         session.assertStatus(302)
-        const paths = ['/', '/my-lists', `/lists/${listId}`, '/me']
+        const paths = ['/', '/my-lists', `/lists/${listId}`, `/wishes/${wishId}`, '/me']
         if (person === demoPeople[0])
           paths.push(
             '/admin/people',
@@ -50,6 +76,16 @@ test('SEC-9 protects the signed-in home for an Admin and another Account')
             status: response.status(),
             headers: response.headers(),
             body: response.text(),
+          })
+        }
+        for (const path of imageIds.flatMap((id) => [`/images/${id}/400`, `/images/${id}/1200`])) {
+          const response = await client.get(path).cookies(sessionCookies(session))
+          response.assertStatus(200)
+          response.assertHeader('cache-control', 'private, no-store')
+          observations.push({
+            status: response.status(),
+            headers: response.headers(),
+            body: response.body().toString('base64'),
           })
         }
         return observations

@@ -216,6 +216,110 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/lists_controller').default['destroy']>>>
     }
   }
+  'list_orders.update': {
+    methods: ["PUT"]
+    pattern: '/lists/:id/order'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/wish').orderValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/wish').orderValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/list_orders_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/list_orders_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/list_orders_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'wishes.store': {
+    methods: ["POST"]
+    pattern: '/lists/:id/wishes'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/wish').createWishValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/wish').createWishValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'wishes.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/wishes/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['show']>>>
+    }
+  }
+  'wishes.update': {
+    methods: ["PUT"]
+    pattern: '/wishes/:id'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/wish').updateWishValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/wish').updateWishValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'wishes.destroy': {
+    methods: ["DELETE"]
+    pattern: '/wishes/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['destroy']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['destroy']>>>
+    }
+  }
+  'wishes.favorite': {
+    methods: ["PUT"]
+    pattern: '/wishes/:id/favorite'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/wish').favoriteValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/wish').favoriteValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['favorite']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['favorite']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['favorite']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'images.store': {
+    methods: ["POST"]
+    pattern: '/images'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/images_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/images_controller').default['store']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/images_controller').default['store']>>>
+    }
+  }
+  'images.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/images/:id/:size'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { id: ParamValue; size: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/images_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/images_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/images_controller').default['show']>>>
+    }
+  }
   'me.show': {
     methods: ["GET","HEAD"]
     pattern: '/me'

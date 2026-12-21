@@ -27,11 +27,11 @@ Décrire ce qui ferait plaisir, assez précisément pour qu'on ne se trompe pas 
 ### Coup de cœur et ordre
 - Coup de cœur : un cœur, sans limite de nombre. Il ne change pas l'ordre.
 - L'ordre est choisi par le Destinataire ou ses Managers, dans un panneau « Changer l'ordre », en glissant ou avec « Monter » et « Descendre ». Tout le monde voit le même.
-- Un envoi d'ordre qui ne contient pas exactement les Souhaits actuels de la Liste est refusé, avec « La liste a changé, recharge la page ».
+- Un envoi d'ordre qui ne contient pas exactement les Souhaits actuels de la Liste est refusé (409), avec « La liste a changé, recharge la page ».
 
 ### Images
 - Une par Souhait et une par Variante, depuis le téléphone (photo ou fichier) ou le pré-remplissage ([11](11-link-preview.md)). Formats et traitement : [architecture](../architecture.md#images).
-- Elle est envoyée dès qu'on la choisit, avec un aperçu, puis rattachée à l'enregistrement du formulaire. On ne peut rattacher que l'image qu'on a envoyée soi-même, ou celle déjà en place.
+- Elle est envoyée dès qu'on la choisit, avec un aperçu, puis rattachée à l'enregistrement du formulaire. On ne peut rattacher que l'image qu'on a envoyée soi-même, ou celle déjà en place. Une image sert à un seul emplacement. Le refus est le même pour une image inexistante, déjà rattachée ou envoyée par un autre.
 - **Droit de la voir** : il se déduit de ce qui la référence *pour ce lecteur* : un Souhait ou une Variante d'une Liste qu'il voit, une Surprise qu'il a le droit de voir, la copie d'une Réservation qu'il peut lire, ou un envoi qu'il a fait et qui n'a **jamais** été rattaché (`attached_at` vide). Sinon, 404.
 - Pour le Destinataire, seuls les Souhaits et Variantes actuels comptent. Après avoir retiré un Souhait, il reçoit 404 pour son image, réservée ou non, même s'il l'avait envoyée.
 - Un Invité voit les images par une adresse liée au lien de partage ([10](10-share-links.md)).

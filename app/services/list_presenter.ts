@@ -1,6 +1,8 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import router from '@adonisjs/core/services/router'
+import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import env from '#start/env'
+import { imageUrl } from '#services/images'
 import { byName, type List } from '#services/lists'
 
 export type ListCard = ReturnType<typeof listCard>
@@ -45,12 +47,34 @@ export function occasion({ i18n }: HttpContext, day: string | null) {
   return { date, countdown: left < 0 ? null : i18n.t('lists.countdown', { days: left }) }
 }
 
-export function listCard(ctx: HttpContext, list: List, draft = false) {
+/** The first three pictures and the number of Wishes of each List, the same for every reader. */
+export async function wishSummaries(client: QueryClientContract, listIds: string[]) {
+  const wishes = await client
+    .from('wishes')
+    .whereIn('list_id', listIds)
+    .orderBy(['position', 'id'])
+    .select('list_id', 'image_id')
+  const summaries = new Map<string, WishSummary>()
+  for (const { list_id: listId, image_id: image } of wishes) {
+    const { photos, count } = summaries.get(listId) ?? { photos: [], count: 0 }
+    summaries.set(listId, {
+      count: count + 1,
+      photos: image && photos.length < 3 ? [...photos, imageUrl(image, 400)] : photos,
+    })
+  }
+  return summaries
+}
+
+type WishSummary = { photos: string[]; count: number }
+
+export function listCard(ctx: HttpContext, list: List, wishes?: WishSummary, draft = false) {
   return {
     id: list.id,
     href: router.urlBuilder.urlFor('lists.show', { id: list.id }),
     name: list.name,
     ...occasion(ctx, list.occasion_on),
+    photos: wishes?.photos ?? [],
+    count: ctx.i18n.t('lists.wish_count', { count: wishes?.count ?? 0 }),
     badge: draft ? ctx.i18n.t('lists.draft') : null,
   }
 }
@@ -74,6 +98,7 @@ const labels = [
   'archived',
   'wishes',
   'no_wishes',
+  'no_wishes_help',
   'cancel',
   'close',
   'busy',
