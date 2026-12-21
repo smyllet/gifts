@@ -2,6 +2,7 @@ import { randomUUIDv7 } from 'node:crypto'
 import type { ApiClient } from '@japa/api-client'
 import db from '@adonisjs/lucid/services/db'
 import sharp from 'sharp'
+import { convertImage, storeImage } from '#services/images'
 import { withSessionCookies } from './auth.js'
 
 /** A plain picture. Its left half is red and its right half blue, to follow its orientation. */
@@ -56,8 +57,12 @@ export async function makeWish(listId: string, title = 'Théière', columns = {}
   return id
 }
 
-export async function makeVariants(wishId: string, names: string[], columns = {}) {
-  const ids = names.map(() => randomUUIDv7())
+export async function makeVariants(
+  wishId: string,
+  names: string[],
+  columns = {},
+  ids = names.map(() => randomUUIDv7())
+) {
   await db.table('wish_variants').multiInsert(
     names.map((name, position) => ({
       id: ids[position],
@@ -73,6 +78,21 @@ export async function makeVariants(wishId: string, names: string[], columns = {}
 export async function titles(listId: string) {
   const rows = await db.from('wishes').where('list_id', listId).orderBy(['position', 'id'])
   return rows.map((row) => row.title as string)
+}
+
+/** Stores a picture without a request, already attached as a Wish or a Variant would leave it. */
+export async function makeImage(uploadedById: string, id: string = randomUUIDv7()) {
+  const image = await convertImage(await picture())
+  if (typeof image === 'string') throw new Error(image)
+  await storeImage(
+    image,
+    (row) =>
+      db
+        .table('images')
+        .insert({ ...row, uploaded_by_id: uploadedById, attached_at: new Date().toISOString() }),
+    id
+  )
+  return id
 }
 
 /** Everything a Wish form sends. */

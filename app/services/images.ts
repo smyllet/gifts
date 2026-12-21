@@ -89,9 +89,9 @@ export type ConvertedImage = Exclude<Awaited<ReturnType<typeof convertImage>>, I
 /** Writes the files, then the row. The files go away when the row cannot be written. */
 export async function storeImage(
   image: ConvertedImage,
-  insert: (row: { id: string; width: number; height: number }) => Promise<unknown>
+  insert: (row: { id: string; width: number; height: number }) => Promise<unknown>,
+  id: string = randomUUIDv7()
 ) {
-  const id = randomUUIDv7()
   try {
     for (const size of imageSizes) await drive.use().put(file(id, size), image.contents[size])
     await insert({ id, width: image.width, height: image.height })

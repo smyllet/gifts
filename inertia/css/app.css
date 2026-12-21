@@ -54,6 +54,7 @@
   --color-input: #5b6e94;
   --color-primary: #1d4ed8;
   --color-primary-foreground: #ffffff;
+  --color-destructive: #a8251c;
   --color-accent: #dbeafe;
   --color-accent-foreground: #1e3a8a;
   --font-display: 'Bricolage Grotesque', 'Nunito', system-ui, sans-serif;
@@ -431,7 +432,7 @@ section.device-fields > h2 {
 }
 
 .ui-button-destructive {
-  background: #a8251c;
+  background: var(--color-destructive);
   color: white;
 }
 
@@ -522,7 +523,7 @@ a[href],
 }
 
 .ui-menu-item[data-destructive] {
-  color: #a8251c;
+  color: var(--color-destructive);
 }
 
 .ui-menu-item[data-disabled] {

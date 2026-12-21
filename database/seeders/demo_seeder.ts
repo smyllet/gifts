@@ -1,11 +1,15 @@
 import { randomBytes, randomUUIDv7 } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { BaseSeeder } from '@adonisjs/lucid/seeders'
 import db from '@adonisjs/lucid/services/db'
 import { demoPeople } from '#services/demo_account'
 import { createInvitation } from '#services/one_time_link_service'
+import app from '@adonisjs/core/services/app'
 import router from '@adonisjs/core/services/router'
+import { convertImage, storeImage } from '#services/images'
 import { today } from '#services/list_presenter'
 import env from '#start/env'
+import { demoWishes } from '../demo_wishes.js'
 
 const demoInvitee = {
   id: '019b3f42-8500-7010-8000-000000000003',
@@ -20,6 +24,8 @@ const demoGroups = {
   clearing: '019b3f42-8500-7010-8000-000000000022',
   workshop: '019b3f42-8500-7010-8000-000000000023',
 }
+const demoId = (kind: string, rank: number) =>
+  `019b3f42-8500-7010-8000-0000000${kind}${String(rank).padStart(3, '0')}`
 const managedPersonId = '019b3f42-8500-7010-8000-000000000004'
 
 /** Ondéliane has no List and « Idées en vrac » is a draft: both states show without a click. */
@@ -167,9 +173,54 @@ export default class DemoSeeder extends BaseSeeder {
       }
       return person ? createInvitation(trx, person.id, false) : null
     })
+    for (const [rank, wish] of demoWishes.entries()) await this.addWish(rank, wish)
     if (token) {
       const path = router.urlBuilder.urlFor('invitations.show', { token })
       process.stdout.write(`${new URL(path, env.get('APP_URL')).href}\n`)
     }
+  }
+
+  private async addWish(rank: number, wish: (typeof demoWishes)[number]) {
+    const id = demoId('10', rank)
+    const list = demoLists()[wish.list]!
+    if (await db.from('wishes').where('id', id).first()) return
+    const imageId = await this.addImage(rank * 10, list.person.id, wish.image)
+    const variantImageIds: Array<string | null> = []
+    for (const [index, { image }] of (wish.variants ?? []).entries())
+      variantImageIds.push(await this.addImage(rank * 10 + index + 1, list.person.id, image))
+    await db.transaction(async (trx) => {
+      await trx.table('wishes').insert({
+        id,
+        list_id: list.id,
+        title: wish.title,
+        note: wish.note ?? null,
+        url: wish.url ?? null,
+        price_cents: wish.price ?? null,
+        image_id: imageId,
+        is_favorite: wish.favorite ?? false,
+        position: rank,
+      })
+      for (const [position, variant] of (wish.variants ?? []).entries())
+        await trx.table('wish_variants').insert({
+          id: demoId('30', rank * 10 + position),
+          wish_id: id,
+          name: variant.name,
+          price_cents: variant.price ?? null,
+          image_id: variantImageIds[position],
+          is_preferred: variant.preferred ?? false,
+          position,
+        })
+    })
+  }
+
+  private async addImage(rank: number, personId: string, name?: string) {
+    if (!name) return null
+    const id = demoId('20', rank)
+    if (await db.from('images').where('id', id).first()) return id
+    const image = await convertImage(await readFile(app.makePath(`docs/mockups/img/${name}.jpg`)))
+    if (typeof image === 'string') throw new Error(`Unreadable demo picture: ${name}`)
+    const now = new Date().toISOString()
+    const row = { uploaded_by_id: personId, attached_at: now }
+    return storeImage(image, (file) => db.table('images').insert({ ...file, ...row }), id)
   }
 }

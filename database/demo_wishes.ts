@@ -1,0 +1,52 @@
+type DemoWish = {
+  list: number
+  title: string
+  price?: number
+  note?: string
+  url?: string
+  image?: string
+  favorite?: boolean
+  variants?: Array<{ name: string; price?: number; image?: string; preferred?: boolean }>
+}
+
+/**
+ * Free pictures shared with the mockups, whose README gives their licences. `list` is the rank of a
+ * demo List. One List keeps no Wish: the empty state shows too.
+ */
+export const demoWishes: DemoWish[] = [
+  {
+    list: 0,
+    title: 'Casque audio sans fil',
+    note: 'Pour écouter de la musique dans le train. Noir de préférence, et confortable avec des lunettes.',
+    url: 'https://exemple.test/casque',
+    image: 'casque',
+    favorite: true,
+    variants: [
+      { name: 'Avec réduction de bruit', price: 14900, image: 'casque', preferred: true },
+      { name: 'Modèle simple', price: 7900 },
+    ],
+  },
+  { list: 0, title: 'Écharpe en laine', price: 3500, image: 'echarpe' },
+  { list: 0, title: 'Jeu de société pour les soirées à plusieurs', price: 2990, image: 'jeu' },
+  { list: 0, title: 'Un abonnement à la médiathèque', note: 'Un an suffit.' },
+  { list: 1, title: 'Appareil photo d’occasion', price: 12000, image: 'appareil' },
+  {
+    list: 3,
+    title: 'Théière en céramique',
+    note: 'Assez grande pour quatre tasses.',
+    url: 'https://exemple.test/theiere',
+    image: 'theiere',
+    favorite: true,
+    variants: [
+      { name: 'Émaillée bleue', price: 4200, image: 'theiere', preferred: true },
+      { name: 'Ancienne, chinée', price: 6000, image: 'theiere-ancienne' },
+    ],
+  },
+  { list: 3, title: 'Assiettes dépareillées', price: 2400, image: 'assiettes' },
+  { list: 3, title: 'Lampes de chevet', price: 5500, image: 'lampes' },
+  { list: 3, title: 'Un atelier de poterie', price: 6500 },
+  { list: 4, title: 'Un roman policier qui se passe en montagne', price: 990 },
+  { list: 5, title: 'Lampe de lecture', price: 2500, image: 'lampes' },
+  { list: 6, title: 'Écharpe bien chaude', price: 3000, image: 'echarpe', favorite: true },
+  { list: 6, title: 'Service à thé', image: 'theiere-ancienne' },
+]
