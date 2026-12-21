@@ -6,6 +6,8 @@ import router from '@adonisjs/core/services/router'
 import drive from '@adonisjs/drive/services/main'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import sharp from 'sharp'
+import { SecrecyService } from '#secrecy/secrecy_service'
+import { personViewer } from '#secrecy/viewer'
 import { visibleWishes } from '#services/wishes'
 
 export const imageSizes = [1200, 400] as const
@@ -104,7 +106,7 @@ export async function storeImage(
 
 /**
  * The right to see an image comes from what references it for this reader: a Wish or a Variant of a
- * List they see, or their own upload that was never attached.
+ * List they see, their own upload that was never attached, or a description they reserved.
  */
 export async function readImage(client: QueryClientContract, me: string, id: string, size: string) {
   const known = imageSizes.find((value) => String(value) === size)
@@ -125,7 +127,7 @@ export async function readImage(client: QueryClientContract, me: string, id: str
     )
     .select('images.id')
     .first()
-  if (!image) return null
+  if (!image && !(await SecrecyService.keepsImage(client, personViewer(me), id))) return null
   try {
     return Buffer.from(await drive.use().getBytes(file(id, known)))
   } catch (error) {

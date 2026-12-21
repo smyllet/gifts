@@ -134,6 +134,24 @@ const routes = {
     tokens: [[0,"wishes"],[1,"id"]],
     types: placeholder as Registry['wishes.destroy']['types'],
   },
+  'wish_reservations.store': {
+    methods: ["POST"],
+    pattern: '/wishes/:id/reservation',
+    tokens: [[0,"wishes"],[1,"id"],[0,"reservation"]],
+    types: placeholder as Registry['wish_reservations.store']['types'],
+  },
+  'reservations.update': {
+    methods: ["PUT"],
+    pattern: '/reservations/:id',
+    tokens: [[0,"reservations"],[1,"id"]],
+    types: placeholder as Registry['reservations.update']['types'],
+  },
+  'reservations.destroy': {
+    methods: ["DELETE"],
+    pattern: '/reservations/:id',
+    tokens: [[0,"reservations"],[1,"id"]],
+    types: placeholder as Registry['reservations.destroy']['types'],
+  },
   'wishes.favorite': {
     methods: ["PUT"],
     pattern: '/wishes/:id/favorite',

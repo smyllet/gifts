@@ -11,6 +11,12 @@ export default class HttpExceptionHandler extends ExceptionHandler {
   protected debug = false
 
   async report(error: unknown, ctx: HttpContext) {
+    const { code } = error as { code?: unknown }
+    if (typeof code === 'string' && code.startsWith('SQLITE_')) {
+      // The message of a database error repeats the values of the query: names, titles, notes.
+      ctx.logger.error({ code, route: ctx.route?.name }, 'Database request failed')
+      return
+    }
     if (!isPrivateLinkPath(ctx.request.url())) return super.report(error, ctx)
     const httpError = this.toHttpError(error)
     if (httpError.status >= 500) {

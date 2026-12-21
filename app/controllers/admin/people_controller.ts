@@ -2,6 +2,7 @@ import { randomUUIDv7 } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
+import { SecrecyService } from '#secrecy/secrecy_service'
 import { adminTransaction } from '#services/admin_transaction'
 import { revokeOtherSessions } from '#services/revoke_sessions'
 import {
@@ -270,6 +271,7 @@ export default class PeopleController {
       const account = await trx.from('accounts').where('person_id', id).select('id').first()
       if (account)
         await revokeOtherSessions(trx, { id: account.id, personId: id }, ctx.session.sessionId)
+      await SecrecyService.withdrawPerson(trx, id)
       await trx.from('people').where({ id }).delete()
       return { href: adminUrl.urlFor('admin/people.index'), message: ctx.i18n.t('admin.done') }
     })

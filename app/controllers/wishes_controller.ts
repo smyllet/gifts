@@ -1,11 +1,13 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import router from '@adonisjs/core/services/router'
 import db from '@adonisjs/lucid/services/db'
+import { SecrecyService } from '#secrecy/secrecy_service'
 import { imageUrl } from '#services/images'
 import { actedFor, changeList, changeListOfWish } from '#services/list_change'
 import { listLabels, ofPerson } from '#services/list_presenter'
 import { visibleLists, type Person } from '#services/lists'
 import { pageShell } from '#services/page_shell'
+import { giftSecrets } from '#services/reservation_presenter'
 import {
   priceRange,
   shownLink,
@@ -61,6 +63,7 @@ export default class WishesController {
             ? list.name
             : i18n.t('wishes.list_of', { list: list.name, person: ofPerson(person.name) }),
       },
+      id: wish.id,
       title: wish.title,
       note: wish.note,
       favorite: Boolean(wish.is_favorite),
@@ -80,6 +83,7 @@ export default class WishesController {
       })),
       edit: editable ? wishEdit(ctx, wish, variants) : null,
       warning: editable ? await wishWarning(ctx, client, person) : null,
+      secrets: await giftSecrets(ctx, client, list, person, wish.id),
       imagesUrl: router.urlBuilder.urlFor('images.store'),
       labels: listLabels(ctx),
       wishLabels: wishLabels(ctx),
@@ -118,6 +122,7 @@ export default class WishesController {
 
   destroy(ctx: HttpContext) {
     return changeListOfWish(ctx, async (trx, wish) => {
+      await SecrecyService.withdrawWish(trx, wish.id)
       await trx.from('wishes').where('id', wish.id).delete()
       return {
         href: router.urlBuilder.urlFor('lists.show', { id: wish.list_id }),
