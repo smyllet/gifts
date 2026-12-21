@@ -11,14 +11,17 @@ import app from '@adonisjs/core/services/app'
 import type { Config, PluginFn } from '@japa/runner/types'
 import { pluginAdonisJS } from '@japa/plugin-adonisjs'
 import { dbAssertions } from '@adonisjs/lucid/plugins/db'
+import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { scenarioCoverageErrors, type ScenarioRun } from './secrecy/routes.js'
+import { calledRoutes } from './helpers/called_routes.js'
 import { startProductionServer } from './browser/production_server.js'
 
 export let productionBaseUrl: string
 export let production: Awaited<ReturnType<typeof startProductionServer>>
 
 const successfulSecrecyTests: ScenarioRun[] = []
+let secrecyRoutesInstalled = false
 
 function executionReportPlugin(): PluginFn {
   return ({ emitter }) => {
@@ -40,6 +43,8 @@ function executionReportPlugin(): PluginFn {
       successfulSecrecyTests.length = 0
     })
 
+    emitter.on('test:start', () => calledRoutes.clear())
+
     emitter.on('test:end', (payload) => {
       if (
         currentSuite === 'secrecy' &&
@@ -49,7 +54,11 @@ function executionReportPlugin(): PluginFn {
         !payload.isFailing &&
         !payload.isPinned
       ) {
-        successfulSecrecyTests.push({ title: payload.title.original, dataset: payload.dataset })
+        successfulSecrecyTests.push({
+          title: payload.title.original,
+          dataset: payload.dataset,
+          routes: [...calledRoutes],
+        })
       }
       suiteTests.push({
         title: payload.title.original,
@@ -108,6 +117,20 @@ export const functionalFixtureCoverage = Object.create(null) as Record<
 
 export const configureSuite: Config['configureSuite'] = (suite) => {
   if (suite.name === 'secrecy') {
+    if (!secrecyRoutesInstalled) {
+      server.use([() => import('./helpers/called_routes_middleware.js')])
+      const leak = router
+        .get('/test/leaked-counter/:id', async ({ params, response }) => {
+          response.header('cache-control', 'private, no-store')
+          const row = await db.from('reservations').where('list_id', params.id).count('* as gifts')
+          return { list: params.id, hidden: row[0].gifts }
+        })
+        .as('fixtures.leaked_counter')
+      functionalFixtureCoverage[leak.getName()!] = {
+        exemption: 'Registered by the test runner only: it leaks on purpose.',
+      }
+      secrecyRoutesInstalled = true
+    }
     suite.setup(() => testUtils.httpServer().start())
     return suite.teardown(() => {
       const errors = scenarioCoverageErrors(successfulSecrecyTests)

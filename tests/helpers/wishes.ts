@@ -48,8 +48,11 @@ export async function imageStatus(
   return response.status()
 }
 
-export async function makeWish(listId: string, title = 'Théière', columns = {}) {
-  const id = randomUUIDv7()
+export async function makeWish(
+  listId: string,
+  title = 'Théière',
+  { id = randomUUIDv7(), ...columns }: Record<string, unknown> & { id?: string } = {}
+) {
   const last = await db.from('wishes').where('list_id', listId).max('position as position').first()
   await db
     .table('wishes')

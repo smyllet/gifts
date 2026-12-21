@@ -58,18 +58,26 @@ test('A54 requires one successful execution per registered scenario', ({ assert 
     health: { exemption: 'Stateless' },
   }
   assert.deepEqual(scenarioCoverageErrors([], coverage), ['Unverified scenario: home'])
-  assert.deepEqual(scenarioCoverageErrors(['Exercise the home page'], coverage), [])
-  assert.deepEqual(
-    scenarioCoverageErrors(['Exercise the home page', 'Exercise the home page'], coverage),
-    ['Unverified scenario: home']
-  )
+  const run = { title: 'Exercise the home page', routes: ['home'] }
+  assert.deepEqual(scenarioCoverageErrors([run], coverage), [])
+  assert.deepEqual(scenarioCoverageErrors([run, run], coverage), ['Unverified scenario: home'])
 })
 
 test('A68 accepts only a complete successful dataset for a scenario', ({ assert }) => {
   const coverage = { home: { scenario: 'Exercise the home page' } }
-  const first = { title: 'Exercise the home page', dataset: { index: 0, size: 2 } }
-  const second = { title: 'Exercise the home page', dataset: { index: 1, size: 2 } }
+  const run = { title: 'Exercise the home page', routes: ['home'] }
+  const first = { ...run, dataset: { index: 0, size: 2 } }
+  const second = { ...run, dataset: { index: 1, size: 2 } }
   assert.deepEqual(scenarioCoverageErrors([first, second], coverage), [])
   assert.deepEqual(scenarioCoverageErrors([first], coverage), ['Unverified scenario: home'])
   assert.deepEqual(scenarioCoverageErrors([first, first], coverage), ['Unverified scenario: home'])
+})
+
+test('A70 requires a scenario to call the route it covers', ({ assert }) => {
+  const coverage = { home: { scenario: 'Exercise the home page' } }
+  const run = { title: 'Exercise the home page', routes: ['health'] }
+  assert.deepEqual(scenarioCoverageErrors([run], coverage), ['Uncalled route: home'])
+  const rows = [0, 1].map((index) => ({ ...run, dataset: { index, size: 2 } }))
+  assert.deepEqual(scenarioCoverageErrors(rows, coverage), ['Uncalled route: home'])
+  assert.deepEqual(scenarioCoverageErrors([rows[0], { ...rows[1], routes: ['home'] }], coverage), [])
 })

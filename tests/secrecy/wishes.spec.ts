@@ -14,9 +14,7 @@ import {
   variantForm,
   wishForm,
 } from '#tests/helpers/wishes'
-import { observeTwoWorlds } from './two_worlds.js'
-
-type Answer = Awaited<ReturnType<typeof sendImage>>
+import { observer, observeTwoWorlds } from './two_worlds.js'
 
 const newIds = () => ({
   list: randomUUIDv7(),
@@ -75,21 +73,7 @@ test('Hidden Wishes and images change no Wish, order or image route for a member
           }
         },
         async () => {
-          const observations: Array<{
-            status: number
-            headers: Record<string, string>
-            body: string
-          }> = []
-          const inspect = (response: Answer, status: number, createdId = '') => {
-            response.assertStatus(status)
-            response.assertHeader('cache-control', 'private, no-store')
-            const text = Buffer.isBuffer(response.body())
-              ? response.body().toString('base64')
-              : response.text()
-            assert.notInclude(text, 'CANARY-')
-            const body = createdId ? text.replaceAll(createdId, 'created') : text
-            observations.push({ status, headers: response.headers(), body })
-          }
+          const { observations, inspect } = observer(assert)
           const read = (path: string) => client.get(path).cookies(cookies).accept('html')
           const form = wishForm({ title: 'Changé' })
           for (const page of ['/', `/lists/${visible}`, `/wishes/${seen}`])

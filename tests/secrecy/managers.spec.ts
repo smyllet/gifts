@@ -1,3 +1,4 @@
+import { randomUUIDv7 } from 'node:crypto'
 import { mock } from 'node:test'
 import { test } from '@japa/runner'
 import limiter from '@adonisjs/limiter/services/main'
@@ -10,7 +11,10 @@ import {
   managerRows,
   managerSession,
 } from '#tests/helpers/managers'
-import { observeTwoWorlds } from './two_worlds.js'
+import { makeList } from '#tests/helpers/lists'
+import { makeReservation } from '#tests/helpers/reservations'
+import { makeWish } from '#tests/helpers/wishes'
+import { observer, observeTwoWorlds } from './two_worlds.js'
 
 test('Manager writes and subsequent protected pages expose only relationship data', async ({
   assert,
@@ -22,29 +26,33 @@ test('Manager writes and subsequent protected pages expose only relationship dat
   const admin = managerApi(client, adminCookies)
   const member = managerApi(client, memberCookies)
   const groupId = await managerGroup(adminPerson.id, memberPerson.id)
+  const listIds = [randomUUIDv7(), randomUUIDv7()]
+  const wishIds = [randomUUIDv7(), randomUUIDv7()]
   const personPage = `/admin/people/${memberPerson.id}`
   const groupPage = `/admin/groups/${groupId}`
   mock.timers.enable({ apis: ['Date'], now: new Date() })
   try {
     const worlds = await observeTwoWorlds(
-      async () => {
-        // There are no persisted gift Secrets until the Lists and Reservations lots.
+      async (world) => {
+        // Each of the two gives to the other, so that both read pages about their own secrets.
+        const witnesses = { title: 'CANARY-TITLE', variant: { name: 'CANARY-VARIANT' } }
+        for (const [index, [recipient, giver]] of [
+          [memberPerson, adminPerson],
+          [adminPerson, memberPerson],
+        ].entries()) {
+          await makeList(recipient.id, [groupId], { id: listIds[index] })
+          const wishId = await makeWish(listIds[index], 'Théière', { id: wishIds[index] })
+          const status = index ? 'bought' : 'reserved'
+          if (world === 'B') await makeReservation(giver.id, wishId, { status }, witnesses)
+        }
         return async () => {
+          await db.from('reservations').delete()
+          await db.from('lists').whereIn('id', listIds).delete()
           await managerRows(memberPerson.id).delete()
         }
       },
       async () => {
-        const observations: Array<{
-          status: number
-          headers: Record<string, string>
-          body: string
-        }> = []
-        const inspect = (response: Awaited<ReturnType<typeof admin>>, status: number) => {
-          response.assertStatus(status)
-          response.assertHeader('cache-control', 'private, no-store')
-          assert.notInclude(response.text(), 'CANARY-')
-          observations.push({ status, headers: response.headers(), body: response.text() })
-        }
+        const { observations, inspect } = observer(assert)
         for (const [write, method, path, body, exists] of [
           [admin, 'post', `${personPage}/managers`, { personIds: [adminPerson.id] }, true],
           [admin, 'delete', `${personPage}/managers/${adminPerson.id}`, {}, false],
@@ -59,6 +67,8 @@ test('Manager writes and subsequent protected pages expose only relationship dat
           for (const page of [
             '/',
             '/me',
+            '/my-lists',
+            `/lists/${listIds[1]}`,
             '/admin/people',
             '/admin/groups',
             personPage,
@@ -66,7 +76,7 @@ test('Manager writes and subsequent protected pages expose only relationship dat
           ]) {
             inspect(await client.get(page).cookies(adminCookies).accept('html'), 200)
           }
-          for (const page of ['/', '/me']) {
+          for (const page of ['/', '/me', '/my-lists', `/lists/${listIds[0]}`]) {
             inspect(await client.get(page).cookies(memberCookies).accept('html'), 200)
           }
         }

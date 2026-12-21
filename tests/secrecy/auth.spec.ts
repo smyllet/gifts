@@ -11,8 +11,9 @@ import {
   sessionCookies,
   withSessionCookies,
 } from '../helpers/auth.js'
+import { makeReservation } from '../helpers/reservations.js'
 import { makeImage, makeVariants, makeWish } from '../helpers/wishes.js'
-import { observeTwoWorlds } from './two_worlds.js'
+import { observer, observeTwoWorlds } from './two_worlds.js'
 
 test('SEC-9 protects the signed-in home for an Admin and another Account')
   .with([demoPeople[0], demoPeople[1]])
@@ -20,12 +21,13 @@ test('SEC-9 protects the signed-in home for an Admin and another Account')
     const groupId = '019b3f42-8500-7010-8000-000000000022'
     const listId = '019b3f42-8500-7010-8000-000000000030'
     const wishId = '019b3f42-8500-7010-8000-000000000050'
+    const boughtId = '019b3f42-8500-7010-8000-000000000051'
     const imageIds = [
       '019b3f42-8500-7010-8000-000000000060',
       '019b3f42-8500-7010-8000-000000000061',
     ] as const
     const worlds = await observeTwoWorlds(
-      async () => {
+      async (world) => {
         await db.table('groups').insert({ id: groupId, name: 'Rives', name_key: 'rives' })
         await db.table('people').insert(person).onConflict('id').ignore()
         await db.table('lists').insert({ id: listId, person_id: person.id, name: 'Brumefête' })
@@ -45,7 +47,16 @@ test('SEC-9 protects the signed-in home for an Admin and another Account')
           .from('wish_variants')
           .where({ wish_id: wishId, position: 0 })
           .update({ image_id: imageIds[1] })
+        await makeWish(listId, 'Bouilloire', { id: boughtId })
+        const giver = demoPeople[2]
+        await db.table('people').insert(giver).onConflict('id').ignore()
+        if (world === 'B') {
+          const witnesses = { title: 'CANARY-TITLE', variant: { name: 'CANARY-VARIANT' } }
+          await makeReservation(giver.id, wishId, {}, witnesses)
+          await makeReservation(giver.id, boughtId, { status: 'bought' }, witnesses)
+        }
         return async () => {
+          await db.from('reservations').delete()
           await db.from('lists').where('id', listId).delete()
           await db
             .from('images')
@@ -57,7 +68,7 @@ test('SEC-9 protects the signed-in home for an Admin and another Account')
       async () => {
         const session = await demoSession(client, person)
         session.assertStatus(302)
-        const paths = ['/', '/my-lists', `/lists/${listId}`, `/wishes/${wishId}`, '/me']
+        const paths = ['/', '/my-lists', `/lists/${listId}`, `/wishes/${wishId}`, `/wishes/${boughtId}`, '/me']
         if (person === demoPeople[0])
           paths.push(
             '/admin/people',
@@ -65,29 +76,14 @@ test('SEC-9 protects the signed-in home for an Admin and another Account')
             `/admin/people/${person.id}`,
             `/admin/groups/${groupId}`
           )
-        const observations = []
+        const { observations, inspect } = observer(assert)
         for (const path of paths) {
           const response = await client.get(path).cookies(sessionCookies(session)).accept('html')
-          response.assertStatus(200)
-          response.assertHeader('cache-control', 'private, no-store')
+          inspect(response, 200)
           if (path === '/') response.assertTextIncludes(`Bonjour ${person.name}`)
-          assert.notInclude(response.text(), 'CANARY-')
-          observations.push({
-            status: response.status(),
-            headers: response.headers(),
-            body: response.text(),
-          })
         }
-        for (const path of imageIds.flatMap((id) => [`/images/${id}/400`, `/images/${id}/1200`])) {
-          const response = await client.get(path).cookies(sessionCookies(session))
-          response.assertStatus(200)
-          response.assertHeader('cache-control', 'private, no-store')
-          observations.push({
-            status: response.status(),
-            headers: response.headers(),
-            body: response.body().toString('base64'),
-          })
-        }
+        for (const path of imageIds.flatMap((id) => [`/images/${id}/400`, `/images/${id}/1200`]))
+          inspect(await client.get(path).cookies(sessionCookies(session)), 200)
         return observations
       }
     )
