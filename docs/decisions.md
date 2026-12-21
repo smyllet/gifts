@@ -157,3 +157,18 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - Créer une Liste pour une Personne que l'on ne gère pas répond 404, que cette Personne existe ou non. Un Groupe refusé donne le même message, qu'il existe ou non.
 - Retirer une Personne d'un Groupe supprime les partages de ses Listes avec ce Groupe dans la même transaction. L'y remettre ne les rétablit pas.
 - La route de l'accueil garde son nom `home`, déjà employé par la connexion et les retours. Le tableau de la spec est aligné.
+
+## L08 — Souhaits, variantes, ordre et images
+
+- Le fichier envoyé est lu en mémoire, après le contrôle de la session et du CSRF. `multipart.autoProcess` d'AdonisJS écrivait un fichier temporaire avant ces contrôles et ne l'effaçait pas (A69). Aucun fichier temporaire n'est créé, même si l'envoi est interrompu.
+- Une image sert à un seul emplacement et ne se redéplace pas, même entre un Souhait et sa Variante. Le premier rattachement pose `attached_at` dans la transaction : de deux rattachements simultanés, un seul réussit.
+- Les images sans référence restent sur le disque jusqu'à l'entretien de L12, qui posera aussi `unreferenced_at`. Un arrêt brutal entre l'écriture des fichiers et l'insertion de la ligne peut laisser deux fichiers que rien ne sert.
+- Une image dont le fichier manque répond 404 comme une image cachée. L'erreur est écrite dans le journal du serveur.
+- `vue-draggable-plus`, prévu par la stack, n'est pas ajouté. Quelques gestionnaires `pointer` suffisent pour une liste d'un seul niveau. Au doigt, seule la poignée déplace une ligne, pour laisser le panneau défiler.
+- « Changer l'ordre » n'apparaît qu'à partir de deux Souhaits. Un ordre qui ne contient pas exactement les Souhaits actuels répond 409, comme les autres conflits.
+- Ajouter une première version en ouvre deux, et en retirer une de deux retire les deux : une Variante seule n'est pas un choix.
+- « Préférée » est une case à cocher exclusive et non un bouton radio, pour pouvoir n'en préférer aucune.
+- Le formulaire propose le lien et la photo de chaque Variante, comme la spec, alors que la maquette ne montre que le nom et le prix. Il ajoute aussi « Retirer la photo ».
+- Quand toutes les Variantes ont le même prix, la fourchette devient « environ 30 € ».
+- L'avertissement du Manager cite « Proposer une surprise », texte fixé par la spec, avant que ce bouton existe (L11).
+- La démo reprend les photos libres de la maquette, dont l'origine et la licence sont dans `docs/mockups/README.md`.

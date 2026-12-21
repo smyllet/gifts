@@ -104,7 +104,7 @@ Unique (`manager_person_id`, `managed_person_id`). Index sur `managed_person_id`
 | `note` | texte, 0–1000, null | |
 | `url` | texte, 0–2000, null | `https` seulement |
 | `price_cents` | entier ≥ 0, null | Euros, indicatif |
-| `image_id` | → `images`, null | |
+| `image_id` | → `images`, null | Une image ne sert qu'à un emplacement |
 | `is_favorite` | booléen, faux | |
 | `position` | entier | Dans la Liste. Les trous sont permis |
 | `received_at` | date, null | |

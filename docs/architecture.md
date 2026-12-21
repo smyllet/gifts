@@ -9,7 +9,7 @@ Les conventions viennent d'AquaTracking. Ce document se suffit à lui-même : un
 | Framework | AdonisJS 7, starter kit Inertia + Vue | [ADR 0001](adr/0001-monolithe-adonis-inertia-sqlite.md) |
 | Rendu | Inertia 3, Vue 3, SSR activé | |
 | Interface | Tailwind 4, shadcn-vue, icônes Lucide | Composants copiés dans `inertia/components/ui/` |
-| Ordre par glisser | `vue-draggable-plus` | Toujours doublé de boutons « monter » et « descendre » |
+| Ordre par glisser | Événements `pointer` du navigateur | Aucun paquet. Toujours doublé de boutons « monter » et « descendre » |
 | Base | SQLite via Lucid, client `better-sqlite3` | Version que Lucid teste (13.x) |
 | Passkeys | `@simplewebauthn/server` et `@simplewebauthn/browser` | Aucun paquet Adonis officiel |
 | Images | `@adonisjs/drive` (disque local), `sharp` | |
@@ -105,7 +105,9 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 - `sharp` les redresse, retire leurs métadonnées (dont la position GPS) et produit deux WebP : 1200 px et 400 px de côté au plus. L'original n'est pas gardé. Le nombre de pixels décodés est limité.
 - Une image ne change jamais : en choisir une autre crée un nouvel identifiant.
 - Elle est servie par un contrôleur qui vérifie les droits ([06](features/06-wishes.md#images)).
-- Seules les routes qui attendent un fichier lisent le multipart. Ajouter le motif complet du routeur (par exemple `/lists/:id/images`) à `multipart.autoProcess` dans `config/bodyparser.ts`. La liste est vide en L02. Les fichiers temporaires sont supprimés à la fin de la requête, quelle que soit l'issue.
+- Seule `POST /images` lit le multipart. Le fichier est lu **en mémoire**, après le contrôle de la session et du CSRF : rien n'est écrit dans le dossier temporaire, quelle que soit l'issue. `multipart.autoProcess` reste vide dans `config/bodyparser.ts`, car AdonisJS y écrit le fichier avant ces contrôles et ne l'efface pas. Une nouvelle route qui attend un fichier entre dans `multipart.processManually` et reprend `readUpload`.
+- Le type est lu dans les premiers octets, jamais dans le nom ni dans le type annoncé. Au-delà de 50 millions de pixels, l'image est refusée d'après son en-tête, avant décodage.
+- Les deux WebP sont écrits avant l'insertion de la ligne, hors transaction, et effacés si elle échoue.
 
 ## Entretien
 `node ace maintenance:run` supprime les liens à usage unique expirés, les sessions expirées, les notifications lues de plus de 90 jours et les images que plus rien ne référence depuis 24 heures (`unreferenced_at`, ou date d'envoi si elle n'a jamais été rattachée). Chaque lot y ajoute le nettoyage de ses propres tables. La commande est sans risque si on la relance. Le conteneur l'exécute au démarrage, puis le serveur l'exécute chaque jour.
