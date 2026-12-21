@@ -107,7 +107,6 @@ const labels = [
   'favorite',
   'favorite_add',
   'favorite_remove',
-  'photo',
   'photo_add',
   'photo_change',
   'photo_remove',
