@@ -6,7 +6,7 @@ interface Observation {
   /** The status this answer must have: two identical errors would prove nothing. */
   expected: number
   status: number
-  headers: Parameters<typeof neutralizeHeaders>[0]
+  headers: Record<string, string | readonly string[]>
   body: string
 }
 type Answer = Awaited<ReturnType<ApiClient['get']>>
@@ -54,7 +54,7 @@ export function observer(assert: Assert, clean = (text: string) => text) {
     observations.push({
       expected,
       status: response.status(),
-      headers: response.headers(),
+      headers: { ...response.headers() },
       body: clean(createdId ? text.replaceAll(createdId, 'created') : text),
     })
   }

@@ -1,4 +1,4 @@
-import { randomUUIDv7 } from 'node:crypto'
+import { randomUUIDv7, type UUID } from 'node:crypto'
 import db from '@adonisjs/lucid/services/db'
 import { demoPeople } from '#services/demo_account'
 import { appoint, joinGroup, makeList, openAccount } from './lists.js'
@@ -38,7 +38,7 @@ const names = [
   'lostGift',
   'withdrawnGift',
 ] as const
-export type GiftIds = Record<(typeof names)[number], string>
+export type GiftIds = Record<(typeof names)[number], UUID>
 
 /** The same identifiers serve both worlds. */
 export const giftIds = () =>

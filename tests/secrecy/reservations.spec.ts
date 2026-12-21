@@ -14,13 +14,6 @@ import { giftIds, prepareGifts, type GiftIds } from '#tests/helpers/two_worlds_g
 import { picture, sendImage, variantForm, wishForm } from '#tests/helpers/wishes'
 import { observer, observeTwoWorlds } from './two_worlds.js'
 
-/** The Recipients of docs/secrecy.md. The one with a sharing link comes with those links. */
-const readers = [
-  { who: 'the Recipient', person: memberPerson },
-  { who: 'an Admin', person: adminPerson, admin: true },
-  { who: 'the Manager of a giver', person: memberPerson, managed: true },
-  { who: 'the Manager of a giver with an Account', person: memberPerson, managed: true, account: true },
-]
 // Another Account of the same Group.
 const member = demoPeople[2]
 const unknown = '019b3f42-8500-7010-8000-00000000dead'
@@ -72,23 +65,29 @@ function pagesOf(ids: GiftIds, reader: string, admin = false) {
 }
 
 /** Freezes the clock of both worlds, so that no date can differ on its own. */
-async function withFrozenClock(run: () => Promise<void>) {
+async function withFrozenClock<T>(run: () => Promise<T>) {
   mock.timers.enable({ apis: ['Date'], now: new Date() })
   try {
-    await run()
+    return await run()
   } finally {
     mock.timers.reset()
   }
 }
 
+// The Recipients of docs/secrecy.md. The one with a sharing link comes with those links.
 test('SEC-2 every page of {who} is the same whether gifts are reserved or not')
-  .with(readers)
+  .with([
+  { who: 'the Recipient', person: memberPerson },
+  { who: 'an Admin', person: adminPerson, admin: true },
+  { who: 'the Manager of a giver', person: memberPerson, managed: true },
+  { who: 'the Manager of a giver with an Account', person: memberPerson, managed: true, account: true },
+])
   .run(async ({ assert, client }, { person, ...reader }) => {
     const ids = giftIds()
     await managerSession(client, person)
     await managerSession(client, member)
-    await withFrozenClock(async () => {
-      const worlds = await observeTwoWorlds(
+    const worlds = await withFrozenClock(() =>
+      observeTwoWorlds(
         (world) => prepareGifts(world, ids, person.id, member.id, reader),
         async () => {
           const { observations, inspect } = observer(assert)
@@ -100,19 +99,24 @@ test('SEC-2 every page of {who} is the same whether gifts are reserved or not')
           return observations
         }
       )
-      assert.deepEqual(worlds.withoutSecrets, worlds.withSecrets)
-    })
+    )
+    assert.deepEqual(worlds.withoutSecrets, worlds.withSecrets)
     assert.deepEqual(missedRoutes(true, reader.admin), [])
   })
 
 test('SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not')
-  .with(readers)
+  .with([
+  { who: 'the Recipient', person: memberPerson },
+  { who: 'an Admin', person: adminPerson, admin: true },
+  { who: 'the Manager of a giver', person: memberPerson, managed: true },
+  { who: 'the Manager of a giver with an Account', person: memberPerson, managed: true, account: true },
+])
   .run(async ({ assert, client }, { person, ...reader }) => {
     const ids = giftIds()
     await managerSession(client, person)
     await managerSession(client, member)
-    await withFrozenClock(async () => {
-      const worlds = await observeTwoWorlds(
+    const worlds = await withFrozenClock(() =>
+      observeTwoWorlds(
         async (world) => {
           await limiter.clear()
           const clear = await prepareGifts(world, ids, person.id, member.id, reader)
@@ -121,11 +125,10 @@ test('SEC-3 every write of {who} answers and leaves the same pages whether gifts
         },
         () => writeEverything(assert, client, ids, person, reader)
       )
-      assert.deepEqual(worlds.withoutSecrets, worlds.withSecrets)
-    })
+    )
+    assert.deepEqual(worlds.withoutSecrets, worlds.withSecrets)
     assert.deepEqual(missedRoutes(false, reader.admin), [])
   })
-  .timeout(120_000)
 
 async function addDevices(personId: string) {
   const account = await db.from('accounts').where('person_id', personId).firstOrFail()
@@ -297,9 +300,8 @@ test('SEC-5 the witnesses reach another member of the Group and never the Recipi
   await managerSession(client, memberPerson)
   await managerSession(client, member)
   const shared = [`/lists/${ids.list}`, `/wishes/${ids.reserved}`, `/wishes/${ids.bought}`]
-  await withFrozenClock(async () => {
-    const observe = (person: typeof memberPerson, witnessed: boolean) =>
-      observeTwoWorlds(
+  const observe = (person: typeof memberPerson, witnessed: boolean) =>
+      withFrozenClock(() => observeTwoWorlds(
         (world) => prepareGifts(world, ids, memberPerson.id, member.id),
         async () => {
           const session = sessionCookies(await client.get('/').cookies(await managerSession(client, person)))
@@ -318,7 +320,7 @@ test('SEC-5 the witnesses reach another member of the Group and never the Recipi
           }
           return observations
         }
-      )
+      ))
     const recipient = await observe(memberPerson, false)
     assert.deepEqual(recipient.withoutSecrets, recipient.withSecrets)
     const other = await observe(member, true)
@@ -329,16 +331,14 @@ test('SEC-5 the witnesses reach another member of the Group and never the Recipi
     assert.include(list, 'CANARY-VARIANT')
     assert.include(reserved, 'CANARY-VARIANT')
     assert.include(bought, 'CANARY-GIVER')
-  })
 })
 
 test('SEC-6 the comparison fails on a route that leaks a counter', async ({ assert, client }) => {
   const ids = giftIds()
   await managerSession(client, memberPerson)
   await managerSession(client, member)
-  await withFrozenClock(async () => {
-    const observe = (path: string) =>
-      observeTwoWorlds(
+  const observe = (path: string) =>
+      withFrozenClock(() => observeTwoWorlds(
         (world) => prepareGifts(world, ids, memberPerson.id, member.id),
         async () => {
           const { observations, inspect } = observer(assert)
@@ -346,10 +346,9 @@ test('SEC-6 the comparison fails on a route that leaks a counter', async ({ asse
           inspect(await visit(client, session, path), 200)
           return observations
         }
-      )
+      ))
     const leaked = await observe(`/test/leaked-counter/${ids.list}`)
     assert.throws(() => assert.deepEqual(leaked.withoutSecrets, leaked.withSecrets))
     const honest = await observe(`/lists/${ids.list}`)
     assert.deepEqual(honest.withoutSecrets, honest.withSecrets)
-  })
 })

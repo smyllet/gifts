@@ -1,0 +1,248 @@
+/// <reference lib="dom" />
+import { DatabaseSync } from 'node:sqlite'
+import AxeBuilder from '@axe-core/playwright'
+import type { Assert } from '@japa/assert'
+import { test } from '@japa/runner'
+import type { BrowserContext, Locator, Page } from 'playwright'
+import { production } from '../bootstrap.js'
+import { enroll } from './enroll.js'
+
+const phone = { ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 } }
+
+/** Signs in and collects what the console reports, except the refusals a test expects. */
+async function member(assert: Assert, context: BrowserContext, name: string) {
+  using fixture = new DatabaseSync(production.databasePath)
+  // These independent scenarios share the production fixture's IP and rate limit counters.
+  fixture.exec('DELETE FROM rate_limits')
+  const page = await enroll(assert, context, name)
+  page.setDefaultTimeout(8000)
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (entry) => {
+    if (entry.type() === 'error' && !entry.text().includes('status of 409'))
+      errors.push(entry.text())
+  })
+  return { page, errors }
+}
+
+/** A List of `owner` shared with the Group `names`, holding « Lanterne » and « Écharpe » in two versions. */
+function shareList(key: string, owner: string, names: string[]) {
+  using fixture = new DatabaseSync(production.databasePath)
+  const id = (rank: number) => `019b3f42-8500-7010-8000-${key}0000000${rank}`
+  fixture.prepare('INSERT INTO groups (id, name, name_key) VALUES (?, ?, ?)').run(id(1), key, key)
+  const join = fixture.prepare(
+    'INSERT INTO group_people (group_id, person_id) SELECT ?, id FROM people WHERE name = ?'
+  )
+  for (const name of [owner, ...names]) join.run(id(1), name)
+  fixture
+    .prepare(
+      "INSERT INTO lists (id, person_id, name) SELECT ?, id, 'Solstice' FROM people WHERE name = ?"
+    )
+    .run(id(2), owner)
+  fixture.prepare('INSERT INTO list_groups (list_id, group_id) VALUES (?, ?)').run(id(2), id(1))
+  const wish = fixture.prepare(
+    'INSERT INTO wishes (id, list_id, title, position) VALUES (?, ?, ?, ?)'
+  )
+  wish.run(id(3), id(2), 'Lanterne', 0)
+  wish.run(id(4), id(2), 'Écharpe', 1)
+  const variant = fixture.prepare(
+    'INSERT INTO wish_variants (id, wish_id, name, is_preferred, position) VALUES (?, ?, ?, ?, ?)'
+  )
+  variant.run(id(5), id(4), 'Rouge', 0, 0)
+  variant.run(id(6), id(4), 'Bleue', 1, 1)
+  return {
+    list: `${production.httpsUrl}/lists/${id(2)}`,
+    lantern: `${production.httpsUrl}/wishes/${id(3)}`,
+    scarf: `${production.httpsUrl}/wishes/${id(4)}`,
+  }
+}
+
+const card = (page: Page, title: string) =>
+  page.locator('.wish-card').filter({ has: page.getByRole('heading', { name: title }) })
+const focused = (target: Locator) => target.and(target.page().locator(':focus-visible')).waitFor()
+
+async function tabTo(target: Locator) {
+  for (let tab = 0; tab < 30; tab++) {
+    await target.page().keyboard.press('Tab')
+    if (await target.evaluate((element) => element.matches(':focus-visible'))) break
+  }
+  await focused(target)
+}
+
+async function seriousViolations(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  return violations.filter(({ impact }) => impact === 'serious' || impact === 'critical')
+}
+
+/** What a page shows and holds, without the values drawn for each answer. */
+async function everythingIn(page: Page, url: string) {
+  const answer = await page.goto(url)
+  const html = (await answer!.text())
+    .replaceAll(/nonce="[^"]*"/g, '')
+    .replaceAll(/"csrfToken":"[^"]*"/g, '')
+  await page.locator('#main-content').waitFor()
+  return { status: answer!.status(), html, text: await page.locator('body').innerText() }
+}
+
+test('RSV-13 Paul reserves a Wish of Léa, Sophie sees it and Léa sees no difference', async ({
+  assert,
+  browserContext,
+}) => {
+  await using paulContext = await browserContext.browser()!.newContext(phone)
+  await using sophieContext = await browserContext.browser()!.newContext(phone)
+  const lea = await member(assert, browserContext, 'Léaurore')
+  const paul = await member(assert, paulContext, 'Paulune')
+  const sophie = await member(assert, sophieContext, 'Sophivent')
+  const { list, lantern } = shareList('aaaa', 'Léaurore', ['Paulune', 'Sophivent'])
+  const pages = [`${production.httpsUrl}/`, `${production.httpsUrl}/my-lists`, list, lantern]
+  const readPages = async () => {
+    const seen = []
+    for (const url of pages) seen.push(await everythingIn(lea.page, url))
+    return seen
+  }
+  const before = await readPages()
+  assert.deepEqual(
+    before.map(({ status }) => status),
+    [200, 200, 200, 200]
+  )
+
+  await sophie.page.goto(list)
+  await sophie.page.getByText('Léaurore ne voit pas ces informations').waitFor()
+  await sophie.page.getByRole('button', { name: 'Je l’offre : Lanterne' }).waitFor()
+  await paul.page.goto(list)
+  await paul.page.getByRole('button', { name: 'Je l’offre : Lanterne' }).click()
+  await paul.page.getByText('Réservé. Léaurore ne le voit pas.').waitFor()
+  await card(paul.page, 'Lanterne').getByText('Tu l’offres · Réservé').waitFor()
+  assert.deepEqual(await seriousViolations(paul.page), [])
+
+  // Sophie's page is out of date: the refusal names Paul and shows the new state.
+  await sophie.page.getByRole('button', { name: 'Je l’offre : Lanterne' }).click()
+  await sophie.page.getByText('Paulune vient de le réserver.').waitFor()
+  await card(sophie.page, 'Lanterne').getByText('Réservé par Paulune').waitFor()
+  assert.equal(await sophie.page.getByRole('button', { name: /Lanterne/ }).count(), 0)
+  assert.deepEqual(await seriousViolations(sophie.page), [])
+
+  assert.deepEqual(await readPages(), before)
+  assert.notInclude(JSON.stringify(before), 'Réserv')
+  for (const { errors } of [lea, paul, sophie]) assert.deepEqual(errors, [])
+})
+
+test('The giver chooses a version, buys, goes back, changes and releases', async ({
+  assert,
+  browserContext,
+}) => {
+  await using giverContext = await browserContext.browser()!.newContext(phone)
+  await member(assert, browserContext, 'Orébelle')
+  const { page, errors } = await member(assert, giverContext, 'Tilorée')
+  const { scarf } = shareList('bbbb', 'Orébelle', ['Tilorée'])
+  const panel = page.getByRole('dialog')
+  const menu = page.getByRole('button', { name: 'Actions pour Écharpe' })
+  const choose = (name: string) => page.getByRole('menuitem', { name, exact: true }).click()
+  await page.goto(scarf)
+
+  await page.getByRole('button', { name: 'Je l’offre : Écharpe' }).click()
+  await panel.getByRole('heading', { name: 'Offrir à Orébelle' }).waitFor()
+  await panel
+    .getByText('Les autres verront « Réservé par Tilorée ». Orébelle ne verra rien.')
+    .waitFor()
+  const submit = panel.getByRole('button', { name: 'Je l’offre', exact: true })
+  assert.equal(await submit.getAttribute('aria-disabled'), 'true')
+  assert.equal(await panel.getByRole('radio', { checked: true }).count(), 0)
+  assert.deepEqual(await seriousViolations(page), [])
+  await panel.getByRole('radio', { name: /Bleue/ }).check()
+  await submit.click()
+  await page.locator('.status-note').filter({ hasText: 'Tu l’offres · Réservé' }).waitFor()
+  await page.locator('.status-sub').getByText('Bleue').waitFor()
+
+  await page.getByRole('button', { name: 'Je l’ai acheté : Écharpe' }).click()
+  await page.locator('.status-note').filter({ hasText: 'Tu l’offres · Acheté' }).waitFor()
+  // The button is gone: the focus is not lost with it.
+  await page.locator('#main-content:focus').waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Je l’ai acheté : Écharpe' }).count(), 0)
+  await menu.click()
+  await choose('Revenir à « Réservé »')
+  await page.getByRole('button', { name: 'Je l’ai acheté : Écharpe' }).waitFor()
+
+  await menu.click()
+  await choose('Changer de version')
+  assert.isTrue(await panel.getByRole('radio', { name: /Bleue/ }).isChecked())
+  await panel.getByRole('radio', { name: /Rouge/ }).check()
+  await panel.getByRole('button', { name: 'Enregistrer' }).click()
+  await page.locator('.status-sub').getByText('Rouge').waitFor()
+
+  await menu.click()
+  await choose('Je ne l’offre plus')
+  await panel.getByRole('heading', { name: 'Ne plus offrir ce cadeau ?' }).waitFor()
+  await panel.getByText('« Écharpe » redeviendra libre. Personne n’est prévenu.').waitFor()
+  assert.deepEqual(await seriousViolations(page), [])
+  await panel.getByRole('button', { name: 'Ne plus l’offrir' }).click()
+  await page.getByRole('button', { name: 'Je l’offre : Écharpe' }).waitFor()
+  assert.equal(await page.locator('.status-note').count(), 0)
+  assert.equal(await menu.count(), 0)
+  assert.deepEqual(errors, [])
+})
+
+test('The keyboard alone reserves, buys and releases at 360px and 200% text', async ({
+  assert,
+  browserContext,
+}) => {
+  await using giverContext = await browserContext.browser()!.newContext(phone)
+  await member(assert, browserContext, 'Constellationnelle'.repeat(3))
+  const { page, errors } = await member(assert, giverContext, 'Violombre')
+  const { list } = shareList('cccc', 'Constellationnelle'.repeat(3), ['Violombre'])
+  const panel = page.getByRole('dialog')
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.goto(list)
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+  const fits = async () =>
+    assert.isTrue(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await fits()
+
+  await tabTo(page.getByRole('button', { name: 'Je l’offre : Écharpe' }))
+  await page.keyboard.press('Enter')
+  const red = panel.getByRole('radio', { name: /Rouge/ })
+  await red.and(page.locator(':focus')).waitFor()
+  await page.keyboard.press('Space')
+  await fits()
+  await page.keyboard.press('Enter')
+  const buy = page.getByRole('button', { name: 'Je l’ai acheté : Écharpe' })
+  await buy.waitFor()
+  await fits()
+  // The same place on the card now offers the next action, and the focus stayed there.
+  await focused(buy)
+  await page.keyboard.press('Enter')
+  await card(page, 'Écharpe').getByText('Tu l’offres · Acheté').waitFor()
+  await focused(page.getByRole('link', { name: 'Écharpe' }))
+  await tabTo(page.getByRole('button', { name: 'Actions pour Écharpe' }))
+  await page.keyboard.press('Enter')
+  const release = page.getByRole('menuitem', { name: 'Je ne l’offre plus' })
+  await focused(page.getByRole('menuitem', { name: 'Revenir à « Réservé »' }))
+  await page.keyboard.press('End')
+  await focused(release)
+  await page.keyboard.press('Enter')
+  await tabTo(panel.getByRole('button', { name: 'Ne plus l’offrir' }))
+  await fits()
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Je l’offre : Écharpe' }).waitFor()
+  await page.locator('#main-content:focus').waitFor()
+  assert.deepEqual(errors, [])
+})
+
+test('A94 signing out leaves nothing of the first page in the HTML', async ({
+  assert,
+  browserContext,
+}) => {
+  await using giverContext = await browserContext.browser()!.newContext(phone)
+  await member(assert, browserContext, 'Mirandoline')
+  const { page, errors } = await member(assert, giverContext, 'Fauvelune')
+  const { list } = shareList('dddd', 'Mirandoline', ['Fauvelune'])
+  const answer = await page.goto(list)
+  assert.include(await answer!.text(), 'Mirandoline ne voit pas ces informations')
+  await page.getByRole('link', { name: 'Moi', exact: true }).click()
+  await page.getByRole('button', { name: 'Se déconnecter' }).click()
+  await page.getByRole('button', { name: 'Se connecter' }).waitFor()
+  const html = await page.evaluate(() => document.documentElement.outerHTML)
+  assert.notInclude(html, 'Mirandoline')
+  assert.notInclude(html, 'Lanterne')
+  assert.deepEqual(errors, [])
+})

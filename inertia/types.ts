@@ -87,5 +87,28 @@ export type WishCard = {
   image: string | null
   edit: WishEdit | null
 }
+/** What a page knows of a Wish's Reservation. The Recipient never receives it. */
+export type GiftState = {
+  title: string
+  actionsLabel: string
+  reservation: {
+    bought: boolean
+    mine: boolean
+    label: string
+    variant: string | null
+    giver: PersonAppearance
+  } | null
+  give: { url: string; label: string } | null
+  change: { url: string; buyLabel: string; releaseHelp: string; variantId: string | null } | null
+  variants: Array<{ id: string; name: string; preferred: boolean; price: string | null }>
+}
+export type GiftSecrets = {
+  notice: string
+  giveTitle: string
+  giveHelp: string
+  labels: Record<string, string>
+  wishes: Record<string, GiftState>
+}
+export type GiftAction = 'give' | 'buy' | 'unbuy' | 'variant' | 'release'
 export type WishLink = { url: string; domain: string }
 export type FieldError = { field: string; message: string }

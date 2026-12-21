@@ -25,7 +25,7 @@ async function signIn(client: ApiClient, person: (typeof demoPeople)[number]) {
   return { cookies, send: managerApi(client, cookies) }
 }
 
-async function scene(client: ApiClient, columns: () => Promise<object> = async () => ({})) {
+async function scene(client: ApiClient, columns: () => Promise<Record<string, unknown>> = async () => ({})) {
   const owner = await signIn(client, lea)
   const giver = await signIn(client, paul)
   const boss = await signIn(client, admin)
@@ -54,7 +54,7 @@ test.group('Withdrawals', (group) => {
       'List by a Manager',
       'Recipient without an Account',
       'Recipient',
-    ] as const)
+    ])
     .run(async ({ assert, client }, deletion) => {
       const answers = []
       for (const status of [null, 'reserved', 'bought']) {
@@ -95,7 +95,7 @@ test.group('Withdrawals', (group) => {
     })
 
   test('Losing the Group, the sharing or the giver leaves the Wish and answers alike')
-    .with(['Group', 'membership', 'sharing', 'giver'] as const)
+    .with(['Group', 'membership', 'sharing', 'giver'])
     .run(async ({ assert, client }, change) => {
       const answers = []
       for (const status of [null, 'reserved', 'bought']) {
@@ -146,7 +146,7 @@ test.group('Withdrawals', (group) => {
   })
 
   test('A Reservation sent while the Recipient removes or unshares the Wish never gets in the way')
-    .with(['removal', 'sharing', 'Variants'] as const)
+    .with(['removal', 'sharing', 'Variants'])
     .run(async ({ assert, client }, change) => {
       const { owner, giver, group: rives } = await scene(client)
       for (let round = 0; round < 4; round++) {
@@ -170,7 +170,7 @@ test.group('Withdrawals', (group) => {
     })
 
   test('WSH-10 the image of a removed or changed Wish is lost to the Recipient who sent it, reserved or not, and kept by the giver')
-    .with(['removed', 'replaced', 'cleared', 'Variant', 'List'] as const)
+    .with(['removed', 'replaced', 'cleared', 'Variant', 'List'])
     .run(async ({ assert, client }, change) => {
       const refusals = []
       for (const reserved of [false, true]) {

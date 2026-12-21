@@ -240,6 +240,7 @@ test.group('Reservations', (group) => {
     await step(send('put', `/reservations/${id}`, { variantId: blue }))
     await step(send('put', `/reservations/${id}`, { status: 'reserved' }))
     await step(send('delete', `/reservations/${id}`))
+    assert.deepEqual(await rows(), before)
   })
 
   test('The copy holds the whole description, and a later change of the Wish leaves it alone', async ({
