@@ -1916,8 +1916,8 @@ a[href],
 }
 
 .variant-line {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 6.5rem;
+  display: flex;
+  flex-wrap: wrap;
   align-items: start;
   gap: 10px;
   margin-top: 10px;
@@ -1926,12 +1926,22 @@ a[href],
   border-radius: 1.25rem;
 }
 
-.variant-wide {
-  grid-column: 1 / -1;
+.variant-line > * {
+  flex: 0 1 6.5rem;
+  min-width: 0;
 }
 
-.variant-preferred {
+.variant-line > :first-child {
+  flex: 1 1 8rem;
+}
+
+.variant-line > .variant-wide {
+  flex-basis: 100%;
+}
+
+.variant-line > .variant-preferred {
   display: flex;
+  flex: 1 1 8rem;
   align-items: center;
   gap: 10px;
   min-height: 48px;
@@ -1957,6 +1967,8 @@ a[href],
 
 .order li {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 6px;
   padding: 6px 6px 6px 12px;
@@ -1984,7 +1996,7 @@ a[href],
 }
 
 .order-title {
-  flex: 1;
+  flex: 1 1 7rem;
   min-width: 0;
   padding-inline: 6px;
   font-weight: 800;
