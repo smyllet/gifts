@@ -1,0 +1,86 @@
+{
+  "messages": {
+    "title": {
+      "required": "Indique un titre.",
+      "string": "Indique un titre.",
+      "visibleName": "Indique un titre visible.",
+      "maxLength": "Indique un titre de 140 caractères maximum."
+    },
+    "note": {
+      "required": "Indique une note lisible.",
+      "string": "Indique une note lisible.",
+      "note": "Indique une note lisible.",
+      "maxLength": "Indique une note de 1000 caractères maximum."
+    },
+    "url": {
+      "required": "Indique un lien complet, par exemple exemple.fr/objet.",
+      "string": "Indique un lien complet, par exemple exemple.fr/objet.",
+      "link": "Indique un lien complet, par exemple exemple.fr/objet.",
+      "https": "Le lien doit commencer par https://",
+      "maxLength": "Indique un lien de 2000 caractères maximum."
+    },
+    "price": {
+      "required": "Indique un prix de 0 à 100 000 €, par exemple 49,90.",
+      "string": "Indique un prix de 0 à 100 000 €, par exemple 49,90.",
+      "price": "Indique un prix de 0 à 100 000 €, par exemple 49,90."
+    },
+    "imageId": {
+      "required": "Cette photo n’est plus disponible. Choisis-la à nouveau.",
+      "string": "Cette photo n’est plus disponible. Choisis-la à nouveau.",
+      "uuid": "Cette photo n’est plus disponible. Choisis-la à nouveau."
+    },
+    "isFavorite": {
+      "required": "Indique si c’est un coup de cœur.",
+      "boolean": "Indique si c’est un coup de cœur."
+    },
+    "variants": {
+      "required": "Indique de 2 à 10 versions, ou aucune.",
+      "array": "Indique de 2 à 10 versions, ou aucune.",
+      "count": "Indique de 2 à 10 versions, ou aucune.",
+      "preferred": "Une seule version peut être préférée.",
+      "*": {
+        "object": "Indique de 2 à 10 versions, ou aucune.",
+        "required": "Indique de 2 à 10 versions, ou aucune.",
+        "id": {
+          "string": "Les versions ont changé. Recharge la page.",
+          "uuid": "Les versions ont changé. Recharge la page."
+        },
+        "name": {
+          "required": "Indique un nom.",
+          "string": "Indique un nom.",
+          "visibleName": "Indique un nom visible.",
+          "maxLength": "Indique un nom de 80 caractères maximum."
+        },
+        "price": {
+          "required": "Indique un prix de 0 à 100 000 €, par exemple 49,90.",
+          "string": "Indique un prix de 0 à 100 000 €, par exemple 49,90.",
+          "price": "Indique un prix de 0 à 100 000 €, par exemple 49,90."
+        },
+        "url": {
+          "required": "Indique un lien complet, par exemple exemple.fr/objet.",
+          "string": "Indique un lien complet, par exemple exemple.fr/objet.",
+          "link": "Indique un lien complet, par exemple exemple.fr/objet.",
+          "https": "Le lien doit commencer par https://",
+          "maxLength": "Indique un lien de 2000 caractères maximum."
+        },
+        "imageId": {
+          "required": "Cette photo n’est plus disponible. Choisis-la à nouveau.",
+          "string": "Cette photo n’est plus disponible. Choisis-la à nouveau.",
+          "uuid": "Cette photo n’est plus disponible. Choisis-la à nouveau."
+        },
+        "isPreferred": {
+          "required": "Indique la version préférée.",
+          "boolean": "Indique la version préférée."
+        }
+      }
+    },
+    "wishIds": {
+      "required": "La liste a changé, recharge la page",
+      "array": "La liste a changé, recharge la page",
+      "*": {
+        "required": "La liste a changé, recharge la page",
+        "string": "La liste a changé, recharge la page"
+      }
+    }
+  }
+}

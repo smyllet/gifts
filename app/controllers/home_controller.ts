@@ -1,6 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import db from '@adonisjs/lucid/services/db'
-import { bySoonest, listCard, ofPerson } from '#services/list_presenter'
+import { bySoonest, listCard, ofPerson, wishSummaries } from '#services/list_presenter'
 import {
   byName,
   groupsOf,
@@ -52,10 +52,9 @@ export default class HomeController {
       .select('group_people.group_id', 'people.id', 'people.name', 'people.color', 'people.shape')
     const lists = await visibleLists(client, me).whereNull('lists.archived_at')
     lists.sort(bySoonest)
-    const shared = await sharedGroups(
-      client,
-      lists.map((list) => list.id)
-    )
+    const listIds = lists.map((list) => list.id)
+    const shared = await sharedGroups(client, listIds)
+    const wishes = await wishSummaries(client, listIds)
 
     return sections.map(({ group, owner }) => {
       const sharedHere = lists.filter((list) =>
@@ -82,7 +81,7 @@ export default class HomeController {
         people: people.map(({ person, lists: theirs }) => ({
           ...person,
           ofPerson: ofPerson(person.name),
-          lists: theirs.map((list) => listCard(ctx, list)),
+          lists: theirs.map((list) => listCard(ctx, list, wishes.get(list.id))),
         })),
       }
     })

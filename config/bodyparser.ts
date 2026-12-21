@@ -59,9 +59,9 @@ const bodyParserConfig = defineConfig({
     convertEmptyStringsToNull: true,
 
     /**
-     * Routes where multipart processing is handled manually.
+     * Routes that read the files themselves, in memory: nothing reaches the temporary folder.
      */
-    processManually: [],
+    processManually: ['/images'],
 
     /**
      * Maximum accepted payload size for multipart requests.

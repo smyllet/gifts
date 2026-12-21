@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import router from '@adonisjs/core/services/router'
 import db from '@adonisjs/lucid/services/db'
-import { bySoonest, listCard, listLabels, ofPerson } from '#services/list_presenter'
+import { bySoonest, listCard, listLabels, ofPerson, wishSummaries } from '#services/list_presenter'
 import {
   byName,
   groupsOf,
@@ -26,16 +26,15 @@ export default class MyListsController {
       people.map((person) => person.id)
     )
     lists.sort(bySoonest)
-    const shared = await sharedGroups(
-      client,
-      lists.map((list) => list.id)
-    )
+    const listIds = lists.map((list) => list.id)
+    const shared = await sharedGroups(client, listIds)
+    const wishes = await wishSummaries(client, listIds)
     const lone = await loneManagedPeople(me)
 
     const cards = (person: Person) =>
       lists
         .filter((list) => list.person_id === person.id && !list.archived_at)
-        .map((list) => listCard(ctx, list, !shared.has(list.id)))
+        .map((list) => listCard(ctx, list, wishes.get(list.id), !shared.has(list.id)))
     const creation = async (person: Person) => {
       const groups = await groupsOf(client, person.id)
       return {
@@ -69,7 +68,7 @@ export default class MyListsController {
         lists
           .filter((list) => list.person_id === person.id && list.archived_at)
           .map((list) => ({
-            ...listCard(ctx, list),
+            ...listCard(ctx, list, wishes.get(list.id)),
             owner: person.id === me ? null : person.name,
             ofOwner: person.id === me ? null : ofPerson(person.name),
           }))
