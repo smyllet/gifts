@@ -65,6 +65,10 @@ _Aucune._
 - **A72** → L09 (suite anti-spoil) : déclarer le statut attendu de chaque observation, pour que deux erreurs ou deux redirections identiques ne passent pas pour une preuve.
 - **A83** → L09 (suite anti-spoil) : le scénario de SEC-9 compare deux mondes presque identiques. Leur donner une vraie différence de données secrètes dès que les premières tables secrètes existent.
 - **A94** → L09 (secret) : après une déconnexion, les données initiales de la page restent dans son HTML jusqu'au rechargement, visibles avec les outils du navigateur. À traiter avant que des Secrets y figurent.
+- **V63** → L09 (écran Liste) : dans « Changer l'ordre », la poignée pour glisser fait 42 px de large au lieu des 48 px demandés par `docs/ui.md`.
+- **V64** → L09 (formulaire de Souhait) : pendant l'envoi de la photo d'une Variante, le message d'attente s'affiche en haut du panneau, souvent hors de l'écran. L'afficher près du bouton utilisé.
+- **V65** → L09 (textes) : employer des espaces insécables dans les guillemets français, pour qu'un « » » ne commence pas une ligne.
+- **A98** → L12 (entretien des images) : `POST /images` n'a pas de limite de débit et une image jamais rattachée reste sur le disque. Un Compte peut donc le remplir.
 - **B1** → L13, par une PR de portes au début du jalon 3 : un accord creux (« non nécessaire », « à obtenir ») ou sur un autre sujet passe encore. Exiger les identifiants touchés et lister dans la sortie les changements couverts.
 - **B2** → L13, par la même PR : permettre, avec accord, de corriger le texte d'un critère d'un lot fait, de le déplacer dans une autre spec, d'abandonner un critère ou un lot, de fusionner deux lots à faire.
 - **B3** → L13, par la même PR : une scission ne doit pas sortir un critère d'un lot « en attente » sans accord.
@@ -83,3 +87,4 @@ _Aucune._
 | L06a | #19 | 2 | 0 | Le premier passage s'écartait trop de la maquette et le premier contrôle visuel n'en avait vu qu'une partie ; mesurer les styles a réglé le reste. La première correction avait retiré d'un test le parcours par Tab, ce qui a demandé un second aller-retour. Une interruption d'agent pour limite d'usage, reprise sans perte. |
 | L06b | #21 | 1 | 1 | Le test d'ADM-15 restait vert quand `admin:invite` gardait l'avatar par défaut. Le contrôle visuel a fait corriger le survol, les virgules et les libellés ; la couleur de la forme choisie est reportée. L'auteur s'est arrêté faute de crédits après avoir poussé la PR, et la correction est passée à un autre fournisseur sans perte. Deux avis ont dû être remis en forme pour la porte 4. |
 | L07 | #23 | 0 | 0 | Aucun constat au premier passage, ni en relecture, ni en attaque, ni au contrôle visuel. L'auteur avait cassé chaque règle une à une pour vérifier ses tests et mesuré les écrans contre la maquette avant d'ouvrir la PR. |
+| L08 | #25 | 0 | 0 | Aucun constat en relecture. Le contrôle visuel a relevé trois défauts mineurs, reportés à L09 pour éviter un aller-retour. L'auteur avait cassé 53 règles une à une, ce qui lui a fait ajouter un test pour deux d'entre elles. |
