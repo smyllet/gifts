@@ -114,9 +114,11 @@ function menuTrigger(id: string) {
         >
           <Plus aria-hidden="true" />{{ wishLabels.add }}
         </Button>
-        <p v-if="secrets" class="secrecy-banner">
-          <EyeOff aria-hidden="true" /><span>{{ secrets.notice }}</span>
-        </p>
+        <div v-if="secrets" class="secrecy-line">
+          <p class="secrecy-banner">
+            <EyeOff aria-hidden="true" /><span>{{ secrets.notice }}</span>
+          </p>
+        </div>
       </div>
     </template>
     <div class="page-sections">

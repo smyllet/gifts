@@ -109,10 +109,12 @@ defineExpose({ run })
             :data-first-field="index === focused || undefined"
           />
           <span class="choice-name">
-            <bdi>{{ variant.name }}</bdi>
-            <span v-if="variant.price" class="choice-sub">{{ variant.price }}</span>
+            <span>
+              <bdi>{{ variant.name }}</bdi>
+              <span v-if="variant.price" class="choice-sub">{{ variant.price }}</span>
+            </span>
+            <span v-if="variant.preferred" class="pref-pill">{{ secrets.labels.preferred }}</span>
           </span>
-          <span v-if="variant.preferred" class="pref-pill">{{ secrets.labels.preferred }}</span>
         </label>
       </fieldset>
       <p v-if="giving" class="list-form-help">{{ secrets.giveHelp }}</p>

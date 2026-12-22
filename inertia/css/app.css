@@ -1841,9 +1841,15 @@ a[href],
   border: 1.5px solid var(--color-border);
 }
 
-.secrecy-banner {
+.secrecy-line {
   display: flex;
   flex: 1 1 100%;
+  min-width: 0;
+}
+
+.secrecy-banner {
+  display: flex;
+  flex: 1;
   align-items: center;
   gap: 10px;
   min-height: 52px;
@@ -1868,8 +1874,18 @@ a[href],
 }
 
 .choice-name {
+  display: flex;
   flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
   min-width: 0;
+}
+
+.choice-name > :first-child {
+  flex: 1 1 7em;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .choice-sub {
@@ -2199,8 +2215,7 @@ a[href],
   }
 
   .secrecy-banner {
-    flex: none;
-    max-width: 100%;
+    flex: 0 1 auto;
     padding-right: 18px;
   }
 
