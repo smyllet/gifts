@@ -4,6 +4,8 @@ import type { ApiClient } from '@japa/api-client'
 import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import { demoPeople } from '#services/demo_account'
+import { SecrecyService } from '#secrecy/secrecy_service'
+import { personViewer } from '#secrecy/viewer'
 import { managerApi, managerSession } from '#tests/helpers/managers'
 import { appoint, leaveGroup, makeGroup, makeList, pageProps } from '#tests/helpers/lists'
 import { makeImage, makeVariants, makeWish, variantForm, wishForm } from '#tests/helpers/wishes'
@@ -395,5 +397,36 @@ test.group('Reservations', (group) => {
     await assert.rejects(() => row.clone().update({ wish_id: null }), /CHECK/)
     await assert.rejects(() => row.clone().update({ surprise_id: randomUUIDv7() }), /CHECK/)
     await assert.rejects(() => row.clone().update({ status: 'lost' }), /CHECK/)
+  })
+
+  test('the service itself gives the Secrets of a List only to a member who sees it', async ({
+    assert,
+    client,
+  }) => {
+    const { list, wish } = await shared(client)
+    await makeReservation(paul.id, wish)
+    const read = (viewer: Parameters<typeof SecrecyService.forList>[1]) =>
+      SecrecyService.forList(db.connection(), viewer, list)
+
+    const seenByMember = await read(personViewer(zoe.id))
+    assert.equal(seenByMember?.size, 1)
+    assert.isNull(await read(personViewer(lea.id)))
+    // This account manages the instance, but belongs to no Group of this List.
+    assert.isNull(await read(personViewer(admin.id)))
+    assert.isNull(await read({ kind: 'guest', confirmedNotRecipient: true }))
+  })
+
+  test('a Reservation never opens an image to its Recipient, whoever is written as its giver', async ({
+    assert,
+    client,
+  }) => {
+    const { wish } = await shared(client)
+    const imageId = randomUUIDv7()
+    await makeReservation(lea.id, wish, {}, { imageId })
+    assert.isFalse(await SecrecyService.keepsImage(db.connection(), personViewer(lea.id), imageId))
+
+    await db.from('reservations').update({ giver_person_id: paul.id })
+    assert.isTrue(await SecrecyService.keepsImage(db.connection(), personViewer(paul.id), imageId))
+    assert.isFalse(await SecrecyService.keepsImage(db.connection(), personViewer(lea.id), imageId))
   })
 })
