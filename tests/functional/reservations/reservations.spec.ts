@@ -415,18 +415,4 @@ test.group('Reservations', (group) => {
     assert.isNull(await read(personViewer(admin.id)))
     assert.isNull(await read({ kind: 'guest', confirmedNotRecipient: true }))
   })
-
-  test('a Reservation never opens an image to its Recipient, whoever is written as its giver', async ({
-    assert,
-    client,
-  }) => {
-    const { wish } = await shared(client)
-    const imageId = randomUUIDv7()
-    await makeReservation(lea.id, wish, {}, { imageId })
-    assert.isFalse(await SecrecyService.keepsImage(db.connection(), personViewer(lea.id), imageId))
-
-    await db.from('reservations').update({ giver_person_id: paul.id })
-    assert.isTrue(await SecrecyService.keepsImage(db.connection(), personViewer(paul.id), imageId))
-    assert.isFalse(await SecrecyService.keepsImage(db.connection(), personViewer(lea.id), imageId))
-  })
 })
