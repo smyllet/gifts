@@ -44,5 +44,6 @@ test('A72 refuses an answer that does not have its expected status', async ({ as
   }
   await assert.rejects(() => answers({ A: 500, B: 500 }), /World A, observation 0: expected 200/)
   await assert.rejects(() => answers({ A: 200, B: 302 }), /World B, observation 0: expected 200/)
-  assert.lengthOf((await answers({ A: 200, B: 200 })).withSecrets, 1)
+  const { withSecrets } = await answers({ A: 200, B: 200 })
+  assert.lengthOf(withSecrets, 1)
 })

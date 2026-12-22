@@ -5,13 +5,7 @@ import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import { demoPeople } from '#services/demo_account'
 import { managerApi, managerSession } from '#tests/helpers/managers'
-import {
-  appoint,
-  leaveGroup,
-  makeGroup,
-  makeList,
-  pageProps,
-} from '#tests/helpers/lists'
+import { appoint, leaveGroup, makeGroup, makeList, pageProps } from '#tests/helpers/lists'
 import { makeImage, makeVariants, makeWish, variantForm, wishForm } from '#tests/helpers/wishes'
 import {
   clearPeople,
@@ -123,7 +117,8 @@ test.group('Reservations', (group) => {
       answer.assertStatus(404)
       assert.equal(answer.text(), answers[0].text())
     }
-    assert.equal((await onlyReservation()).status, 'reserved')
+    const statusSaved = await onlyReservation()
+    assert.equal(statusSaved.status, 'reserved')
   })
 
   test('RSV-5 two Reservations sent together leave one, and the other is told who made it', async ({
@@ -185,7 +180,8 @@ test.group('Reservations', (group) => {
     changed.assertStatus(200)
     assert.equal(changed.body().message, 'Version changée.')
     for (const shown of await seen(client, member, list, wish)) assert.equal(shown.variant, 'Bleue')
-    assert.equal((await onlyReservation()).snapshot.variant.name, 'Bleue')
+    const snapshotSaved = await onlyReservation()
+    assert.equal(snapshotSaved.snapshot.variant.name, 'Bleue')
 
     const plain = await makeWish(list, 'Sans version')
     await refused('post', `/wishes/${plain}/reservation`, [{ variantId: red }])
@@ -231,7 +227,8 @@ test.group('Reservations', (group) => {
     const before = await rows()
     const { send } = giver
     const step = async (answer: ReturnType<typeof send>) => {
-      assert.include([200, 201], (await answer).status())
+      const response = await answer
+      assert.include([200, 201], response.status())
       assert.deepEqual(await rows(), before)
     }
     await step(send('post', `/wishes/${wish}/reservation`, { variantId: red }))
@@ -278,7 +275,8 @@ test.group('Reservations', (group) => {
         { ...variant, name: 'Bleue', imageId: null },
       ],
     }
-    assert.deepEqual((await onlyReservation()).snapshot, copy)
+    const snapshotSaved = await onlyReservation()
+    assert.deepEqual(snapshotSaved.snapshot, copy)
     const saved = await owner.send('put', `/wishes/${wish}`, wishForm({ title: 'Bouilloire' }))
     saved.assertStatus(200)
     const kept = await onlyReservation()
@@ -331,7 +329,8 @@ test.group('Reservations', (group) => {
     const { secrets } = await pageProps(client, guest.cookies, `/wishes/${wish}`)
     assert.equal(secrets.wishes[wish].reservation.label, `Réservé par ${paul.name}`)
     assert.isNull(secrets.wishes[wish].change)
-    assert.equal((await onlyReservation()).status, 'reserved')
+    const statusSaved = await onlyReservation()
+    assert.equal(statusSaved.status, 'reserved')
   })
 
   test('A Manager of the Recipient reserves for themselves', async ({ client }) => {
@@ -355,9 +354,12 @@ test.group('Reservations', (group) => {
       ['put', `/reservations/${id}`],
       ['delete', `/reservations/${id}`],
     ] as const
-    for (const [method, path] of attempts)
-      (await send(method, path, { status: 'bought' })).assertHeader('location', '/login')
-    assert.equal((await onlyReservation()).status, 'reserved')
+    for (const [method, path] of attempts) {
+      const refused = await send(method, path, { status: 'bought' })
+      refused.assertHeader('location', '/login')
+    }
+    const statusSaved = await onlyReservation()
+    assert.equal(statusSaved.status, 'reserved')
   })
 
   test('A giver who no longer sees the List keeps the Reservation but cannot follow the Wish', async ({

@@ -95,6 +95,8 @@ Les réponses reçues par D doivent être **identiques** : statut, en-têtes, co
 
 Pour une route qui écrit, le scénario exécute l'action de D dans les deux mondes, compare les réponses, puis relit toutes les pages de D et les compare aussi.
 
+Un scénario doit avoir **réellement appelé** la route qu'il couvre : le serveur de test note les routes atteintes par chaque test, et la suite échoue si l'une manque. Chaque observation déclare aussi le **statut attendu**, avec la destination d'une redirection : deux erreurs identiques ne prouvent rien.
+
 ### Preuves que la suite détecte
 - **Contrôle positif** : pour un autre membre, les réponses des deux mondes doivent être différentes.
 - **Témoins** : dans le monde B, les noms, titres et notes secrets contiennent un texte reconnaissable (`CANARY-…`). Aucune réponse à D ne le contient ; celle d'un autre membre le contient.

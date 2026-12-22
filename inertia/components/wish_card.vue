@@ -8,11 +8,14 @@ defineProps<{ wish: WishCard; gift?: GiftState; wishLabels: Record<string, strin
 </script>
 
 <template>
-  <li class="wish-card" :class="{
+  <li
+    class="wish-card"
+    :class="{
       'no-photo': !wish.image,
       'is-mine': gift?.reservation?.mine,
       'is-taken': gift?.reservation && !gift.reservation.mine,
-    }">
+    }"
+  >
     <div v-if="wish.image" class="wish-media"><img :src="wish.image" alt="" loading="lazy" /></div>
     <div v-else class="wish-media is-blank" aria-hidden="true"><Gift /></div>
     <div class="wish-body">

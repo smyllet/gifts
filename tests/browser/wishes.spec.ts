@@ -296,7 +296,10 @@ test('A photo on its way says so next to its button, and the handle to drag is 4
   await panel.getByLabel('Titre').fill('Boussole')
   await panel.getByRole('button', { name: 'Ajouter une version' }).click()
   const second = panel.getByRole('group', { name: 'Version 2', exact: true })
-  await panel.getByRole('group', { name: 'Version 1', exact: true }).getByLabel('Nom').fill('Laiton')
+  await panel
+    .getByRole('group', { name: 'Version 1', exact: true })
+    .getByLabel('Nom')
+    .fill('Laiton')
   await second.getByLabel('Nom').fill('Cuivre')
   const buffer = await sharp({
     create: { width: 60, height: 40, channels: 3, background: '#4a7c59' },

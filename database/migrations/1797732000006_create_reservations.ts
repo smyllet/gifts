@@ -21,7 +21,12 @@ export default class extends BaseSchema {
       // SQLite refuses every write on a table that references a missing one: the lot that creates
       // `surprises` adds the reference.
       table.uuid('surprise_id').nullable().unique()
-      table.uuid('variant_id').nullable().references('wish_variants.id').onDelete('SET NULL').index()
+      table
+        .uuid('variant_id')
+        .nullable()
+        .references('wish_variants.id')
+        .onDelete('SET NULL')
+        .index()
       table.string('status').notNullable().defaultTo('reserved')
       table.json('snapshot').notNullable()
       table.timestamp('withdrawn_at').nullable()

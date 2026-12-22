@@ -144,7 +144,7 @@ Ces deux tables ne sont lues que par `app/secrecy/`.
 | `recipient_person_id` | → `people`, null | Le Destinataire. Conservé après suppression de la Liste : il sert à garder le secret dans « Mes cadeaux » |
 | `list_id` | → `lists`, null | |
 | `wish_id` | → `wishes`, **unique**, null | |
-| `surprise_id` | → `surprises`, **unique**, null | |
+| `surprise_id` | → `surprises`, **unique**, null | La table `surprises` arrive en L11, qui ajoute la clé étrangère |
 | `variant_id` | → `wish_variants`, null | |
 | `status` | `reserved`, `bought` | |
 | `snapshot` | JSON | Description au moment de la Réservation, ou à la dernière prise de connaissance |
@@ -154,7 +154,7 @@ Ces deux tables ne sont lues que par `app/secrecy/`.
 - `CHECK` : au plus un de `wish_id` et `surprise_id` ; les deux sont vides seulement si `withdrawn_at` est rempli.
 - `CHECK` : `giver_person_id` différent de `recipient_person_id`.
 - Les contraintes uniques garantissent une seule Réservation par Souhait ou Surprise. SQLite accepte plusieurs valeurs vides dans un index unique.
-- `withdrawn_at` est écrit dans la même transaction, **avant** la suppression du Souhait, sinon le `CHECK` échouerait quand la référence passe à vide. Même règle pour la suppression d'une Liste ou d'une Personne.
+- `withdrawn_at` est écrit dans la même transaction, **avant** la suppression du Souhait, sinon le `CHECK` échouerait quand la référence passe à vide. Même règle pour la suppression d'une Liste ou d'une Personne. `SecrecyService` offre pour cela `withdrawWish`, `withdrawList` et `withdrawPerson`, à appeler avant chaque suppression ; ils ne rendent rien.
 - `snapshot` : `{ recipientName, listName, occasionOn, title, note, url, priceCents, imageId, variant: { name, priceCents, url, imageId } | null, variantKept, variants: [{ name, priceCents, url, imageId }] }`.
 
 ## Notifications

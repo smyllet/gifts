@@ -42,9 +42,7 @@ router
     router
       .post('/wishes/:id/reservation', [controllers.WishReservations, 'store'])
       .as('wish_reservations.store')
-    router
-      .put('/reservations/:id', [controllers.Reservations, 'update'])
-      .as('reservations.update')
+    router.put('/reservations/:id', [controllers.Reservations, 'update']).as('reservations.update')
     router
       .delete('/reservations/:id', [controllers.Reservations, 'destroy'])
       .as('reservations.destroy')

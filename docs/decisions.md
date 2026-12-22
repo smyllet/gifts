@@ -172,3 +172,21 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - Quand toutes les Variantes ont le même prix, la fourchette devient « environ 30 € ».
 - L'avertissement du Manager cite « Proposer une surprise », texte fixé par la spec, avant que ce bouton existe (L11).
 - La démo reprend les photos libres de la maquette, dont l'origine et la licence sont dans `docs/mockups/README.md`.
+
+## L09 — Réservations et secret
+
+- `reservations.surprise_id` existe déjà avec son `CHECK` et son unicité, mais sans clé étrangère : la table `surprises` arrive en L11, qui l'ajoutera.
+- Seul celui qui offre peut acheter, changer de version ou libérer. Les droits de ses Managers et d'un Admin arrivent en L10. En attendant, un lecteur de la Liste qui n'est pas l'auteur reçoit 403 ; le Destinataire, une Personne sans accès et un identifiant inconnu reçoivent le même 404.
+- Tous les refus du Destinataire précèdent la validation et la lecture de l'état. Un corps mal formé lui répond donc 404, jamais 422.
+- `ON CONFLICT DO NOTHING` sur `wish_id` tranche deux Réservations simultanées. Le gagnant est relu dans la même transaction pour nommer la Personne dans le message.
+- Changer de version demande de voir encore le Souhait. Marquer acheté et libérer restent possibles sans cet accès.
+- La copie garde toutes les Variantes. Une version retirée reste affichée à celui qui offre d'après cette copie.
+- Un Souhait sans Variante se réserve en un clic, sans panneau. Avec des Variantes, aucune n'est cochée d'avance, même la « Préférée ».
+- Les suppressions existantes (Souhait, Liste, Personne) appellent `SecrecyService` avant d'effacer. Ces méthodes ne rendent rien : l'appelant ne peut ni compter ni répondre autrement.
+- La règle ordinaire des images passe d'abord. À défaut, celui qui offre lit les images de sa copie. Le Destinataire n'y a jamais droit, même s'il a envoyé l'image.
+- Un Invité n'apprend rien avant les liens de partage de L13 : `SecrecyService` lui répond comme au Destinataire.
+- Les pages reçoivent un seul prop `secrets`, `null` pour le Destinataire. Il contient aussi les textes des actions : une page de D ne porte même pas les mots « Réservé par ».
+- Une erreur SQLite n'est journalisée que par son code et le nom de la route.
+- Un scénario anti-spoil doit avoir appelé sa route et déclarer le statut de chaque réponse (A70, A72). Le serveur de test note les routes atteintes ; la liste des valeurs neutralisées ne change pas.
+- Le script qui porte les données de la première page est retiré du HTML dès qu'Inertia l'a lu (A94).
+- Après chaque réponse, même un refus 409, la page se recharge : quelqu'un a pu être plus rapide.

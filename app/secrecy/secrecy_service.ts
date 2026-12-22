@@ -17,9 +17,7 @@ export type WishReservation = {
 export type GiftableWish = { wish: Wish; list: List; received: boolean }
 export type OpenReservation = { reservation: Reservation; mine: boolean }
 export type ReservationRefusal =
-  | { reason: 'closed' }
-  | { reason: 'variant' }
-  | { reason: 'taken'; by: string; mine: boolean }
+  { reason: 'closed' } | { reason: 'variant' } | { reason: 'taken'; by: string; mine: boolean }
 
 /**
  * The only reader and writer of Secrets: see docs/secrecy.md. Reading takes a `Viewer`, and the
@@ -175,7 +173,8 @@ export class SecrecyService {
   ) {
     const found = wishId && (await this.giftable(trx, viewer, wishId))
     if (!found) return false
-    const variant = (await variantsOf(trx, [found.wish.id])).find((row) => row.id === variantId)
+    const variants = await variantsOf(trx, [found.wish.id])
+    const variant = variants.find((row) => row.id === variantId)
     if (!variant) return false
     const changed: Snapshot = { ...snapshot, variant: description(variant), variantKept: false }
     await trx

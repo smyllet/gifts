@@ -77,9 +77,8 @@ async function seriousViolations(page: Page) {
 /** What a page shows and holds, without the values drawn for each answer. */
 async function everythingIn(page: Page, url: string) {
   const answer = await page.goto(url)
-  const html = (await answer!.text())
-    .replaceAll(/nonce="[^"]*"/g, '')
-    .replaceAll(/"csrfToken":"[^"]*"/g, '')
+  const source = await answer!.text()
+  const html = source.replaceAll(/nonce="[^"]*"/g, '').replaceAll(/"csrfToken":"[^"]*"/g, '')
   await page.locator('#main-content').waitFor()
   return { status: answer!.status(), html, text: await page.locator('body').innerText() }
 }

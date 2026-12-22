@@ -79,5 +79,8 @@ test('A70 requires a scenario to call the route it covers', ({ assert }) => {
   assert.deepEqual(scenarioCoverageErrors([run], coverage), ['Uncalled route: home'])
   const rows = [0, 1].map((index) => ({ ...run, dataset: { index, size: 2 } }))
   assert.deepEqual(scenarioCoverageErrors(rows, coverage), ['Uncalled route: home'])
-  assert.deepEqual(scenarioCoverageErrors([rows[0], { ...rows[1], routes: ['home'] }], coverage), [])
+  assert.deepEqual(
+    scenarioCoverageErrors([rows[0], { ...rows[1], routes: ['home'] }], coverage),
+    []
+  )
 })

@@ -68,7 +68,14 @@ test('SEC-9 protects the signed-in home for an Admin and another Account')
       async () => {
         const session = await demoSession(client, person)
         session.assertStatus(302)
-        const paths = ['/', '/my-lists', `/lists/${listId}`, `/wishes/${wishId}`, `/wishes/${boughtId}`, '/me']
+        const paths = [
+          '/',
+          '/my-lists',
+          `/lists/${listId}`,
+          `/wishes/${wishId}`,
+          `/wishes/${boughtId}`,
+          '/me',
+        ]
         if (person === demoPeople[0])
           paths.push(
             '/admin/people',

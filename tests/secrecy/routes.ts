@@ -204,10 +204,7 @@ export type ScenarioRun = {
   routes: readonly string[]
 }
 
-export function scenarioCoverageErrors(
-  successful: ScenarioRun[],
-  coverage = routeCoverage
-) {
+export function scenarioCoverageErrors(successful: ScenarioRun[], coverage = routeCoverage) {
   return Object.entries(coverage)
     .flatMap(([name, entry]) => {
       if (!('scenario' in entry)) return []

@@ -77,11 +77,16 @@ async function withFrozenClock<T>(run: () => Promise<T>) {
 // The Recipients of docs/secrecy.md. The one with a sharing link comes with those links.
 test('SEC-2 every page of {who} is the same whether gifts are reserved or not')
   .with([
-  { who: 'the Recipient', person: memberPerson },
-  { who: 'an Admin', person: adminPerson, admin: true },
-  { who: 'the Manager of a giver', person: memberPerson, managed: true },
-  { who: 'the Manager of a giver with an Account', person: memberPerson, managed: true, account: true },
-])
+    { who: 'the Recipient', person: memberPerson },
+    { who: 'an Admin', person: adminPerson, admin: true },
+    { who: 'the Manager of a giver', person: memberPerson, managed: true },
+    {
+      who: 'the Manager of a giver with an Account',
+      person: memberPerson,
+      managed: true,
+      account: true,
+    },
+  ])
   .run(async ({ assert, client }, { person, ...reader }) => {
     const ids = giftIds()
     await managerSession(client, person)
@@ -104,13 +109,20 @@ test('SEC-2 every page of {who} is the same whether gifts are reserved or not')
     assert.deepEqual(missedRoutes(true, reader.admin), [])
   })
 
-test('SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not')
+test(
+  'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not'
+)
   .with([
-  { who: 'the Recipient', person: memberPerson },
-  { who: 'an Admin', person: adminPerson, admin: true },
-  { who: 'the Manager of a giver', person: memberPerson, managed: true },
-  { who: 'the Manager of a giver with an Account', person: memberPerson, managed: true, account: true },
-])
+    { who: 'the Recipient', person: memberPerson },
+    { who: 'an Admin', person: adminPerson, admin: true },
+    { who: 'the Manager of a giver', person: memberPerson, managed: true },
+    {
+      who: 'the Manager of a giver with an Account',
+      person: memberPerson,
+      managed: true,
+      account: true,
+    },
+  ])
   .run(async ({ assert, client }, { person, ...reader }) => {
     const ids = giftIds()
     await managerSession(client, person)
@@ -301,10 +313,13 @@ test('SEC-5 the witnesses reach another member of the Group and never the Recipi
   await managerSession(client, member)
   const shared = [`/lists/${ids.list}`, `/wishes/${ids.reserved}`, `/wishes/${ids.bought}`]
   const observe = (person: typeof memberPerson, witnessed: boolean) =>
-      withFrozenClock(() => observeTwoWorlds(
+    withFrozenClock(() =>
+      observeTwoWorlds(
         (world) => prepareGifts(world, ids, memberPerson.id, member.id),
         async () => {
-          const session = sessionCookies(await client.get('/').cookies(await managerSession(client, person)))
+          const session = sessionCookies(
+            await client.get('/').cookies(await managerSession(client, person))
+          )
           const secrets = await db.from('reservations').count('* as total').first()
           const observations = []
           for (const path of shared) {
@@ -320,17 +335,18 @@ test('SEC-5 the witnesses reach another member of the Group and never the Recipi
           }
           return observations
         }
-      ))
-    const recipient = await observe(memberPerson, false)
-    assert.deepEqual(recipient.withoutSecrets, recipient.withSecrets)
-    const other = await observe(member, true)
-    for (const index of shared.keys())
-      assert.notEqual(other.withoutSecrets[index].body, other.withSecrets[index].body)
-    const [list, reserved, bought] = other.withSecrets.map(({ body }) => body)
-    assert.include(list, 'CANARY-GIVER')
-    assert.include(list, 'CANARY-VARIANT')
-    assert.include(reserved, 'CANARY-VARIANT')
-    assert.include(bought, 'CANARY-GIVER')
+      )
+    )
+  const recipient = await observe(memberPerson, false)
+  assert.deepEqual(recipient.withoutSecrets, recipient.withSecrets)
+  const other = await observe(member, true)
+  for (const index of shared.keys())
+    assert.notEqual(other.withoutSecrets[index].body, other.withSecrets[index].body)
+  const [list, reserved, bought] = other.withSecrets.map(({ body }) => body)
+  assert.include(list, 'CANARY-GIVER')
+  assert.include(list, 'CANARY-VARIANT')
+  assert.include(reserved, 'CANARY-VARIANT')
+  assert.include(bought, 'CANARY-GIVER')
 })
 
 test('SEC-6 the comparison fails on a route that leaks a counter', async ({ assert, client }) => {
@@ -338,7 +354,8 @@ test('SEC-6 the comparison fails on a route that leaks a counter', async ({ asse
   await managerSession(client, memberPerson)
   await managerSession(client, member)
   const observe = (path: string) =>
-      withFrozenClock(() => observeTwoWorlds(
+    withFrozenClock(() =>
+      observeTwoWorlds(
         (world) => prepareGifts(world, ids, memberPerson.id, member.id),
         async () => {
           const { observations, inspect } = observer(assert)
@@ -346,9 +363,10 @@ test('SEC-6 the comparison fails on a route that leaks a counter', async ({ asse
           inspect(await visit(client, session, path), 200)
           return observations
         }
-      ))
-    const leaked = await observe(`/test/leaked-counter/${ids.list}`)
-    assert.throws(() => assert.deepEqual(leaked.withoutSecrets, leaked.withSecrets))
-    const honest = await observe(`/lists/${ids.list}`)
-    assert.deepEqual(honest.withoutSecrets, honest.withSecrets)
+      )
+    )
+  const leaked = await observe(`/test/leaked-counter/${ids.list}`)
+  assert.throws(() => assert.deepEqual(leaked.withoutSecrets, leaked.withSecrets))
+  const honest = await observe(`/lists/${ids.list}`)
+  assert.deepEqual(honest.withoutSecrets, honest.withSecrets)
 })

@@ -25,7 +25,10 @@ async function signIn(client: ApiClient, person: (typeof demoPeople)[number]) {
   return { cookies, send: managerApi(client, cookies) }
 }
 
-async function scene(client: ApiClient, columns: () => Promise<Record<string, unknown>> = async () => ({})) {
+async function scene(
+  client: ApiClient,
+  columns: () => Promise<Record<string, unknown>> = async () => ({})
+) {
   const owner = await signIn(client, lea)
   const giver = await signIn(client, paul)
   const boss = await signIn(client, admin)
@@ -80,14 +83,13 @@ test.group('Withdrawals', (group) => {
         assert.containSubset(kept, { id, status, wish_id: null, giver_person_id: paul.id })
         assert.isNotNull(kept.withdrawn_at)
         assert.equal(kept.snapshot.title, 'Théière')
-        assert.equal(
-          kept.recipient_person_id,
-          deletion.startsWith('Recipient') ? null : lea.id
-        )
+        assert.equal(kept.recipient_person_id, deletion.startsWith('Recipient') ? null : lea.id)
         const bought = await giver.send('put', `/reservations/${id}`, { status: 'bought' })
         bought.assertStatus(200)
-        if (!deletion.startsWith('Recipient'))
-          (await owner.send('delete', `/reservations/${id}`)).assertStatus(404)
+        if (!deletion.startsWith('Recipient')) {
+          const refused = await owner.send('delete', `/reservations/${id}`)
+          refused.assertStatus(404)
+        }
         const released = await giver.send('delete', `/reservations/${id}`)
         released.assertStatus(200)
       }
@@ -169,7 +171,9 @@ test.group('Withdrawals', (group) => {
       }
     })
 
-  test('WSH-10 the image of a removed or changed Wish is lost to the Recipient who sent it, reserved or not, and kept by the giver')
+  test(
+    'WSH-10 the image of a removed or changed Wish is lost to the Recipient who sent it, reserved or not, and kept by the giver'
+  )
     .with(['removed', 'replaced', 'cleared', 'Variant', 'List'])
     .run(async ({ assert, client }, change) => {
       const refusals = []
@@ -185,9 +189,8 @@ test.group('Withdrawals', (group) => {
           : { imageId }
         const sent = await owner.send('put', `/wishes/${wish}`, wishForm(form))
         sent.assertStatus(200)
-        const variantId = onVariant
-          ? (await db.from('wish_variants').where('name', 'Rouge').firstOrFail()).id
-          : null
+        const red = await db.from('wish_variants').where('name', 'Rouge').first()
+        const variantId = onVariant ? red.id : null
         if (reserved) {
           const given = await giver.send('post', `/wishes/${wish}/reservation`, { variantId })
           given.assertStatus(201)
@@ -201,7 +204,10 @@ test.group('Withdrawals', (group) => {
               : await owner.send('put', `/wishes/${wish}`, wishForm({ imageId: next }))
         done.assertStatus(200)
         for (const size of [400, 1200]) {
-          assert.equal(await imageStatus(client, giver.cookies, imageId, size), reserved ? 200 : 404)
+          assert.equal(
+            await imageStatus(client, giver.cookies, imageId, size),
+            reserved ? 200 : 404
+          )
           for (const { cookies } of [owner, member, boss])
             assert.equal(await imageStatus(client, cookies, imageId, size), 404)
         }

@@ -84,6 +84,7 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 - **Une seule connexion** (pool de 1). Dans une transaction, toutes les requêtes doivent recevoir le client de la transaction : une requête lancée en dehors attendrait la connexion occupée, et la requête HTTP se bloquerait.
 - Aucun appel réseau, traitement d'image ni envoi de push dans une transaction.
 - Les conflits (deux personnes réservent en même temps) sont tranchés par une contrainte unique, pas par une lecture préalable. L'erreur de contrainte est traduite en erreur métier.
+- Une erreur SQLite inattendue répond 500 et n'est journalisée que par son code et le nom de la route : son message contiendrait la requête et ses valeurs, donc peut-être un secret.
 - Identifiants : UUID v7 en texte.
 - Une migration fusionnée ne se modifie plus. Une migration qui recrée une table vérifie l'intégrité des clés étrangères à la fin, et compte les lignes des tables qui en dépendent : une suppression en cascade ne casse aucune clé. `dropColumn`, `alter` et `setNullable` de Knex recréent la table sans le dire ; sur une table référencée en cascade, employer `ALTER TABLE` en SQL brut. Chaque migration a un `down`.
 - Le fichier est sur un disque local, jamais sur un partage réseau.
