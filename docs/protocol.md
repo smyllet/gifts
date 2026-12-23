@@ -32,7 +32,7 @@ Ce dépôt ne nomme aucun modèle : leur répartition est donnée au lancement.
 
 **PR de suivi** : elle ne touche que `docs/roadmap.md`. Elle complète le bilan, ajoute une question ou un constat reporté, ou passe un lot à « en attente ». Seule la porte 1 s'y applique.
 
-Une question en attente ou un constat reporté se conserve jusqu'à un accord du propriétaire. La PR qui termine le lot chargé d'un constat reporté peut retirer ce constat. Les lots et critères restent uniques, les dépendances existent et sont sans cycle. Tout nouveau critère figure dans sa spec et dans un seul lot. Ces modifications passent les portes habituelles.
+Une question en attente ou un constat reporté se conserve jusqu'à un accord du propriétaire. La PR qui termine le lot chargé d'un constat reporté peut retirer ce constat. Les lots, les critères et les identifiants de questions et de constats restent uniques, les dépendances existent et sont sans cycle. Tout nouveau critère figure dans sa spec et dans un seul lot. Ces modifications passent les portes habituelles.
 
 ### Accord du propriétaire
 Le propriétaire l'écrit lui-même, à la main, dans le corps d'une PR qu'il a ouverte : une ligne par sujet, en texte visible, hors commentaire HTML et hors bloc de code. Un agent ne l'écrit jamais. Exemples fictifs :
@@ -62,7 +62,9 @@ La ligne donne un verbe si la table en demande un, les identifiants séparés pa
 - La porte 2 liste chaque changement couvert avec la ligne qui le couvre, et signale les accords sans changement correspondant.
 - Une raison creuse ou qui remet à plus tard (« non nécessaire », « à obtenir », « en attente »…) est refusée. En cas de refus à tort, reformuler.
 - Une fusion qui abaisse un niveau ou perd une dépendance exige en plus une ligne sans verbe qui nomme les deux lots. Les autres changements des lots restants se nomment comme d'habitude.
-- Une question ou un constat sans identifiant est d'abord numéroté (`- **Q1** …`), sans changer son texte, dans une PR de suivi.
+- Une question ou un constat sans identifiant, ou dont l'identifiant est en double, est d'abord numéroté (`- **Q1** …` ou `### Q1 — …`), sans changer son texte, dans une PR de suivi.
+- Les lignes indentées sous une puce et le texte sous un titre `###` appartiennent à la question ou au constat qui précède : l'accord qui le nomme les couvre. Une ligne qui porte son propre identifiant est une autre entrée, à nommer aussi.
+- Une scission fidèle passe sans accord : les nouveaux lots ne prennent que des critères du lot scindé, dans son jalon et à sa place, et les dépendances suivent. Le contenu du lot scindé peut alors changer. Tout autre changement de la même PR exige un accord qui le nomme.
 - Une scission laisse « en attente » les critères d'un lot « en attente ». Sinon, elle exige un accord qui les nomme.
 - L'accord ne remplace pas les `Assouplissement : …` demandés par la porte 5 pour un critère retiré, déplacé ou réécrit.
 
