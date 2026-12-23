@@ -312,9 +312,9 @@ function roadmapSections(markdown: string) {
     const isLotRow = lot && /\|\s*(?:à faire|en attente|fait)\s*\|$/.test(line)
     if (isLotRow) milestones.set(lot[1], milestone)
     if (title === 'Questions en attente' || title === 'Constats reportés') {
-      const entries = sections.get(title) ?? []
-      if (line && !heading && line !== '_Aucune._' && line !== '_Aucun._') entries.push(line)
-      sections.set(title, entries)
+      const lines = sections.get(title) ?? []
+      lines.push(heading || line === '_Aucune._' || line === '_Aucun._' ? '' : raw)
+      sections.set(title, lines)
     } else if (
       title !== 'Bilan des lots' &&
       line &&
@@ -405,11 +405,42 @@ function compareMissingLot(
   return { changes, refusals: [] }
 }
 
-function compareLots(
+/**
+ * New lots of a faithful split, with the lot each one comes from: they share its criteria only,
+ * its milestone and its place. Any other new lot is an ordinary change.
+ */
+function findSplitOrigins(
   baseLots: RoadmapLot[],
   headLots: RoadmapLot[],
   before: Map<string, string>,
   after: Map<string, string>
+): Map<string, string> {
+  const baseIds = new Set(baseLots.map((lot) => lot.id))
+  const origins = new Map<string, string>()
+  for (const origin of baseLots) {
+    const isPart = (lot: RoadmapLot) =>
+      !baseIds.has(lot.id) &&
+      lot.criteria.every((id) => origin.criteria.includes(id)) &&
+      after.get(lot.id) === before.get(origin.id)
+    const parts = headLots.filter(isPart)
+    const family = headLots.filter((lot) => lot.id === origin.id || isPart(lot))
+    const start = headLots.indexOf(family[0])
+    const isTogether = family.every((lot, index) => headLots[start + index] === lot)
+    const isComplete =
+      parts.length < family.length ||
+      origin.criteria.every((id) => parts.some((lot) => lot.criteria.includes(id)))
+    if (family.length < 2 || !isTogether || !isComplete) continue
+    for (const lot of parts) origins.set(lot.id, origin.id)
+  }
+  return origins
+}
+
+function compareLots(
+  baseLots: RoadmapLot[],
+  headLots: RoadmapLot[],
+  before: Map<string, string>,
+  after: Map<string, string>,
+  splitOrigins: Map<string, string>
 ): { changes: ProtectedChange[]; refusals: string[] } {
   const changes: ProtectedChange[] = []
   const refusals = findRoadmapRefusals(baseLots, headLots)
@@ -417,11 +448,28 @@ function compareLots(
   const headById = new Map(headLots.map((lot) => [lot.id, lot]))
   const headCriteria = new Set(headLots.flatMap((lot) => lot.criteria))
   const originOf = new Map(baseLots.flatMap((lot) => lot.criteria.map((id) => [id, lot] as const)))
+  const splitIds = new Set(splitOrigins.values())
+  /** A split lot shares its dependencies between its parts; other lots only follow the parts. */
+  const isSplitDependency = (lot: RoadmapLot, next: RoadmapLot) => {
+    const kept = lot.dependsOn.filter((id) => next.dependsOn.includes(id))
+    const added = next.dependsOn.filter((id) => !lot.dependsOn.includes(id))
+    return (
+      arraysEqual(
+        kept,
+        next.dependsOn.filter((id) => !added.includes(id))
+      ) &&
+      lot.dependsOn.every((id) => kept.includes(id) || splitIds.has(id) || splitIds.has(lot.id)) &&
+      added.every((id) => {
+        const origin = splitOrigins.get(id) ?? (splitIds.has(id) ? id : '')
+        return origin === lot.id || lot.dependsOn.includes(origin)
+      })
+    )
+  }
 
   for (const lot of baseLots) {
     const next = headById.get(lot.id)
     const abandoned = lot.criteria.filter((id) => !headCriteria.has(id))
-    if (!next && lot.status !== 'fait') {
+    if (!next && lot.status !== 'fait' && !splitIds.has(lot.id)) {
       const missing = compareMissingLot(lot, baseById, headLots)
       changes.push(...missing.changes)
       refusals.push(...missing.refusals)
@@ -445,13 +493,13 @@ function compareLots(
         ids,
       })
     }
-    if (!arraysEqual(lot.dependsOn, next.dependsOn)) {
+    if (!arraysEqual(lot.dependsOn, next.dependsOn) && !isSplitDependency(lot, next)) {
       changes.push({
         message: `dépendances du lot ${lot.id} modifiées (${lot.dependsOn.join(', ') || '—'} -> ${next.dependsOn.join(', ') || '—'})`,
         ids,
       })
     }
-    if (lot.status !== 'fait' && lot.content !== next.content) {
+    if (lot.status !== 'fait' && lot.content !== next.content && !splitIds.has(lot.id)) {
       changes.push({
         message: `contenu du lot ${lot.id} modifié (${lot.content} -> ${next.content})`,
         ids,
@@ -474,6 +522,16 @@ function compareLots(
   }
 
   for (const [index, lot] of headLots.entries()) {
+    const splitOrigin = baseById.get(splitOrigins.get(lot.id) ?? '')
+    if (splitOrigin) {
+      if (!isSplitDependency(splitOrigin, lot)) {
+        changes.push({
+          message: `dépendances du nouveau lot ${lot.id} étrangères à la scission de ${splitOrigin.id} (${splitOrigin.dependsOn.join(', ') || '—'} -> ${lot.dependsOn.join(', ') || '—'})`,
+          ids: [lot.id],
+        })
+      }
+      continue
+    }
     if (!baseById.has(lot.id)) {
       const position = index ? `après ${headLots[index - 1].id}` : 'en tête'
       changes.push({
@@ -503,8 +561,11 @@ function compareLots(
     }
   }
 
-  const oldOrder = baseLots.filter((lot) => headById.has(lot.id)).map((lot) => lot.id)
-  const newOrder = headLots.filter((lot) => baseById.has(lot.id)).map((lot) => lot.id)
+  // The parts of a split lot stand together, in its place
+  const newOrder = [...new Set(headLots.map((lot) => splitOrigins.get(lot.id) ?? lot.id))].filter(
+    (id) => baseById.has(id)
+  )
+  const oldOrder = baseLots.map((lot) => lot.id).filter((id) => newOrder.includes(id))
   if (!arraysEqual(oldOrder, newOrder)) {
     const moved = movedLots(oldOrder, newOrder)
     changes.push({
@@ -520,46 +581,133 @@ function compareLots(
   return { changes, refusals }
 }
 
-const ENTRY_ID_RE = /^-\s+\*\*([A-Z]+\d+)\*\*/
+interface SectionEntry {
+  id?: string
+  /** Trimmed, non-empty lines; the first one carries the identifier. */
+  lines: string[]
+}
+
+/** A lot is not an entry: an agreement about the lot must not cover a question. */
+const ENTRY_ID = String.raw`(?!L\d{2,3}[a-z]?\b)([A-Z]+\d+)`
+const BOLD_ID_RE = new RegExp(
+  String.raw`^((?:#{1,6}|[-*+]|\d+[.)])\s+)?\*\*${ENTRY_ID}(?:\*\*|(?=\s*[—–:→]))`
+)
+const HEADING_ID_RE = new RegExp(
+  String.raw`^(#{1,6}\s+)${ENTRY_ID}(?:\s*[—–:]|(?=\s*→)|\s+-(?=\s)|$)`
+)
+
+function entryId(line: string): string | undefined {
+  return (line.match(BOLD_ID_RE) ?? line.match(HEADING_ID_RE))?.[2]
+}
+
+function withoutEntryId(line: string): string {
+  return line.replace(BOLD_ID_RE, '$1 ').replace(HEADING_ID_RE, '$1 ').replace(/\s+/g, ' ')
+}
+
+/**
+ * Groups the lines of a section into entries. As in Markdown, a line belongs to the bullet it is
+ * indented under, or else to the heading above it. A line with its own identifier always starts
+ * its own entry.
+ */
+function sectionEntries(rawLines: string[]): SectionEntry[] {
+  const entries: SectionEntry[] = []
+  /** Open headings, then open bullets; `indent` is what a line needs to belong to them. */
+  let open: { entry: SectionEntry; level: number; indent: number }[] = []
+  let afterBlank = true
+  for (const raw of rawLines) {
+    const line = raw.trim()
+    if (!line) {
+      afterBlank = true
+      continue
+    }
+    const id = entryId(line)
+    const level = raw.match(/^(#{1,6})\s/)?.[1].length
+    const marker = line.match(/^(?:[-*+]|\d+[.)])\s+/)?.[0]
+    const indent = raw.replace(/\t/g, '    ').search(/\S/)
+    if (level) open = open.filter((parent) => parent.level < level)
+    else if (id || marker || afterBlank) open = open.filter((parent) => parent.indent <= indent)
+    afterBlank = false
+
+    const parent = open.at(-1)
+    if (parent && !id) {
+      parent.entry.lines.push(line)
+      continue
+    }
+    const entry = { id, lines: [line] }
+    entries.push(entry)
+    open.push({ entry, level: level ?? 7, indent: level ? 0 : indent + (marker?.length ?? 1) })
+  }
+  return entries
+}
+
+function findDuplicateIds(entries: SectionEntry[]): Set<string> {
+  const ids = entries.flatMap(({ id }) => id ?? [])
+  return new Set(ids.filter((id, index) => ids.indexOf(id) !== index))
+}
+
+/** Lines of an entry that are gone, counting repeated lines. */
+function missingLines(before: string[], after: string[]): string[] {
+  const remaining = [...after]
+  return before.filter((line) => {
+    const index = remaining.indexOf(line)
+    if (index >= 0) remaining.splice(index, 1)
+    return index < 0
+  })
+}
 
 function compareSection(
   title: string,
-  before: string[],
-  after: string[],
-  completed: Set<string>
+  before: SectionEntry[],
+  after: SectionEntry[],
+  completed: Set<string>,
+  knownIds: Set<string | undefined>,
+  duplicateIds: Set<string>
 ): { changes: ProtectedChange[]; refusals: string[] } {
   const changes: ProtectedChange[] = []
   const refusals: string[] = []
   const remaining = [...after]
-  const knownIds = new Set(before.map((line) => line.match(ENTRY_ID_RE)?.[1]))
-  let entryId: string | undefined
-  for (const line of before) {
-    if (line.startsWith('- ')) entryId = line.match(ENTRY_ID_RE)?.[1]
-    let index = remaining.indexOf(line)
-    if (index < 0 && line.startsWith('- ') && !entryId) {
-      // Numbering an entry keeps its text, and makes it possible to name it later
-      index = remaining.findIndex((candidate) => {
-        const id = candidate.match(ENTRY_ID_RE)?.[1]
-        return (
-          !!id && !knownIds.has(id) && candidate.replace(ENTRY_ID_RE, '').trim() === line.slice(2)
+  for (const { id, lines } of before) {
+    const [first, ...rest] = lines
+    const isNamed = !!id && !duplicateIds.has(id)
+    let next = isNamed
+      ? remaining.find((entry) => entry.id === id)
+      : remaining.find(
+          (entry) => entry.lines[0] === first && !missingLines(lines, entry.lines).length
         )
-      })
+    let missing = missingLines(lines, next?.lines ?? [])
+    if (!isNamed && !next) {
+      // Numbering an entry keeps its text, and makes it possible to name it later
+      next = remaining.find(
+        (entry) =>
+          !!entry.id &&
+          !knownIds.has(entry.id) &&
+          withoutEntryId(entry.lines[0]) === withoutEntryId(first) &&
+          !missingLines(rest, entry.lines.slice(1)).length
+      )
+      if (next) missing = []
     }
-    if (index >= 0) {
-      remaining.splice(index, 1)
-      continue
-    }
+    if (next) remaining.splice(remaining.indexOf(next), 1)
+
     const target =
       title === 'Constats reportés'
-        ? line.match(/^-\s+\*\*[A-Z]+\d+\*\*\s*→\s*(L\d{2,3}[a-z]?)\b/)?.[1]
+        ? withoutEntryId(first).match(/^\S*\s*→\s*(L\d{2,3}[a-z]?)\b/)?.[1]
         : undefined
-    if (target && completed.has(target)) continue
-    const message = `${title} — ligne retirée ou modifiée : ${line}`
-    if (entryId) changes.push({ message, ids: [entryId] })
-    else {
-      refusals.push(
-        `${message} (sans identifiant : la numéroter d’abord « - **Q1** … » dans une PR de suivi)`
-      )
+    if (id && target && completed.has(target)) {
+      // The lot in charge closes the whole finding, or rewrites its first line
+      missing = next ? missing.filter((line) => line !== first) : []
+    }
+    for (const line of missing) {
+      const message = `${title} — ligne retirée ou modifiée : ${line}`
+      if (isNamed) changes.push({ message, ids: [id] })
+      else {
+        const reason = id
+          ? `identifiant ${id} en double : la renuméroter`
+          : 'sans identifiant : la numéroter'
+        const example = first.startsWith('#') ? `${first.split(/\s/)[0]} Q1 — …` : '- **Q1** …'
+        refusals.push(
+          `${message} (entrée « ${first} » ${reason} d’abord « ${example} » dans une PR de suivi, sans changer son texte)`
+        )
+      }
     }
   }
   return { changes, refusals }
@@ -579,9 +727,13 @@ export function compareRoadmaps(
   const before = roadmapSections(baseMarkdown)
   const after = roadmapSections(headMarkdown)
   const headById = new Map(head.map((lot) => [lot.id, lot]))
-  const { changes, refusals } = split
-    ? { changes: [], refusals: [] }
-    : compareLots(base, head, before.milestones, after.milestones)
+  const { changes, refusals } = compareLots(
+    base,
+    head,
+    before.milestones,
+    after.milestones,
+    split ? findSplitOrigins(base, head, before.milestones, after.milestones) : new Map()
+  )
 
   for (const lot of base) {
     const next = headById.get(lot.id)
@@ -591,12 +743,26 @@ export function compareRoadmaps(
   }
 
   const completed = new Set(findTransitionedToDoneLots(base, head).map((lot) => lot.id))
-  for (const title of ['Questions en attente', 'Constats reportés']) {
+  const titles = ['Questions en attente', 'Constats reportés']
+  const entriesOf = ({ sections }: typeof before) =>
+    titles.map((title) => sectionEntries(sections.get(title) ?? []))
+  const oldEntries = entriesOf(before)
+  const newEntries = entriesOf(after)
+  const knownIds = new Set(oldEntries.flat().map((entry) => entry.id))
+  const duplicateIds = findDuplicateIds(oldEntries.flat())
+  for (const id of findDuplicateIds(newEntries.flat())) {
+    refusals.push(
+      `identifiant ${id} en double dans les questions et constats : donner à chaque entrée un identifiant jamais utilisé`
+    )
+  }
+  for (const [index, title] of titles.entries()) {
     const section = compareSection(
       title,
-      before.sections.get(title) ?? [],
-      after.sections.get(title) ?? [],
-      completed
+      oldEntries[index],
+      newEntries[index],
+      completed,
+      knownIds,
+      duplicateIds
     )
     changes.push(...section.changes)
     refusals.push(...section.refusals)

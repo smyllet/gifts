@@ -20,7 +20,8 @@ interface OwnerAgreement {
   ids: Set<string>
 }
 
-const ID = String.raw`(?:L\d{2,3}[a-z]?|[A-Z]+-\d+|[A-Z]+\d+)`
+// The alternatives never match the same text, or a long list would take exponential time.
+const ID = String.raw`(?:[A-Z]+-\d+|L\d{2,3}[a-z]|[A-Z]+\d+)`
 const AGREEMENT_RE = new RegExp(
   String.raw`^(?:(\p{L}+)\s+)?(${ID}(?:(?:\s*,\s*|\s+et\s+)${ID})*)(?:\s*[—–]\s*|\s+-+\s+)(.+)$`,
   'u'
@@ -42,7 +43,7 @@ function withoutDiacritics(text: string): string {
 
 function isHollow(reason: string): boolean {
   const words = withoutDiacritics(
-    reason.replace(/<[^>]*>/g, ' ').replace(/&(?:#\d+|#x[0-9a-f]+|[a-z]+);/gi, ' ')
+    reason.replace(/<[^>]*(?:>|$)/g, ' ').replace(/&(?:#\d+|#x[0-9a-f]+|[a-z]+);/gi, ' ')
   )
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
