@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { parseDocument } from 'yaml'
 import type { RoadmapLot } from '../check_criteria.ts'
 import { analyzeTestSource, testSuiteOf } from './test_sources.ts'
+import type { ProtectedChange } from './agreements.ts'
 import { protocolLines } from './reviews.ts'
 import { findRemovedCriteriaInRoadmap } from './roadmap.ts'
 import { CONTROL_SCRIPT_NAMES, type PullRequestFile, type WeakeningFinding } from './types.ts'
@@ -485,6 +486,49 @@ function extractCriterionLines(markdown: string): Map<string, string> {
     }
   }
   return map
+}
+
+/** Compares the spec text of the criteria of completed lots, which only the owner can change. */
+export function compareCompletedCriteria(files: PullRequestFile[], completed: Set<string>) {
+  const changes: ProtectedChange[] = []
+  const refusals: string[] = []
+  const specs = files.map((file) => {
+    const read = (path: string, source = '') =>
+      isCriteriaDocFile(path) ? extractCriterionLines(source) : new Map<string, string>()
+    return {
+      filename: file.filename,
+      base: read(file.previousFilename ?? file.filename, file.baseContent),
+      head: read(file.filename, file.status === 'removed' ? '' : file.headContent),
+    }
+  })
+  for (const spec of specs) {
+    for (const [id, before] of spec.base) {
+      if (!completed.has(id) || spec.head.get(id) === before) continue
+      const target = spec.head.has(id)
+        ? spec
+        : specs.find((other) => other.head.has(id) && !other.base.has(id))
+      const after = target?.head.get(id)
+      if (!target || after === undefined) {
+        refusals.push(`critère ${id} d’un lot fait retiré de ${spec.filename} sans être déplacé`)
+        continue
+      }
+      if (target !== spec) {
+        changes.push({
+          message: `critère ${id} déplacé de ${spec.filename} à ${target.filename}`,
+          ids: [id],
+          action: 'déplacer',
+        })
+      }
+      if (after !== before) {
+        changes.push({
+          message: `critère ${id} réécrit dans ${target.filename} (« ${before} » -> « ${after} »)`,
+          ids: [id],
+          action: 'réécrire',
+        })
+      }
+    }
+  }
+  return { changes, refusals }
 }
 
 export function detectWeakenings(

@@ -59,11 +59,17 @@ export function protocolLines(body: string, excludeHtmlBlocks = false): string[]
     .map((line) => line.trim())
 }
 
-const FINDING_LINE_RE =
-  /^-\s+(?:\*\*)?([A-Z]+\d+)(?:\*\*)?\s+[—–]\s+(bloquant|à corriger|suggestion)\s+[—–]\s+`?[\w./-]+:\d+`?(?:,\s+`?[\w./-]+:\d+`?)*\s+[—–]\s+\S/u
+const LOCATION = String.raw`\x60?(?:[\w./-]|\[\[?[\w.-]+\]?\])+:\d+(?:[-–]\d+)?\x60?`
+const FINDING_LINE_RE = new RegExp(
+  String.raw`^-\s+(?:\*\*)?([A-Z]+\d+)(?:\*\*)?\s+[—–]\s+(bloquant|à corriger|suggestion)\s+[—–]\s+${LOCATION}(?:,\s+${LOCATION})*\s+[—–]\s+\S`,
+  'u'
+)
 const FINDING_ID_RE = /^[-+*]\s+(?:[*_`\[]*\s*)[A-Z]+\d+[*_`\]]*(?=\s|[—–:-]|$)/i
 const CLOSED_FINDING_RE = /^-\s+[A-Z]+\d+\s+[—–]\s+(?:fermé|écarté)(?=[.,;:]|$)/u
-const BLOCKING_WORD = /\bbloquant(?:e?s?)\b/i
+/** Prose about a lot or a version ("- L02 passé…", "- v1 reste…"), unless it looks like a finding. */
+const LOT_OR_VERSION_BULLET_RE = /^[-+*]\s+(?:L\d{2,3}[a-z]?|v\d+)\s+(?![\s—–:-])/
+const FINDING_HINT_RE = /corriger|suggestion|\S:\d/i
+const BLOCKING_WORD = /(?:\b|_)bloquant(?:e?s?)(?:\b|_)/i
 const INDENTED = /^(?: {0,3}\t| {4})/
 
 export function parseReviewComment(comment: PullRequestComment): ParsedReview | null {
@@ -117,7 +123,10 @@ export function parseReviewComment(comment: PullRequestComment): ParsedReview | 
     if (
       !finding &&
       !(readable && CLOSED_FINDING_RE.test(line)) &&
-      (BLOCKING_WORD.test(line) || (readable && FINDING_ID_RE.test(line)))
+      (BLOCKING_WORD.test(line) ||
+        (readable &&
+          FINDING_ID_RE.test(line) &&
+          (!LOT_OR_VERSION_BULLET_RE.test(line) || FINDING_HINT_RE.test(line))))
     ) {
       unreadableLines.push(line)
     }
@@ -264,7 +273,7 @@ export function evaluateReviewsForHead(
     latestByKind.set(review.kind, review)
     for (const line of review.unreadableLines) {
       errors.push(
-        `avis "${review.kind}" (#${review.commentId}) illisible (gravité, clôture ou format du constat invalide) : ${line}`
+        `avis "${review.kind}" (#${review.commentId}) illisible (gravité, clôture ou format du constat invalide ; écrire « - R1 — bloquant | à corriger | suggestion — \`fichier:ligne\` — scénario », ou commencer la puce par un mot) : ${line}`
       )
     }
     if (review.blockingIds.length !== review.bloquants) {

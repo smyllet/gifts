@@ -2,19 +2,18 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseRoadmap, type LotLevel } from './check_criteria.ts'
 import { fetchPullRequestData, ghApiJson, verifyOriginMainGateFiles } from './gates/git_github.ts'
+import { matchAgreements } from './gates/agreements.ts'
 import {
   evaluateReviewsForHead,
   extractDismissalAgreements,
   extractDismissals,
   looksLikeMalformedReview,
   parseReviewComment,
-  protocolLines,
 } from './gates/reviews.ts'
 import {
   compareLotsForFollowUp,
-  compareRoadmapChanges,
+  compareRoadmaps,
   findRemovedCriteriaInRoadmap,
-  findRoadmapIntegrityErrors,
   findRoadmapStructureErrors,
   findTransitionedToDoneLots,
   highestLevel,
@@ -37,6 +36,7 @@ import {
   type WeakeningFinding,
 } from './gates/types.ts'
 import {
+  compareCompletedCriteria,
   detectWeakenings,
   extractDeclaredRelaxations,
   extractDirectiveComments,
@@ -131,25 +131,8 @@ export function evaluateGates(data: PullRequestData): GatesEvaluation {
 
   const isSplitPr = touchesOnlyRoadmap && isValidSplitRoadmap(baseLots, headLots)
   const ownerAuthored = data.authorLogin.toLowerCase() === data.repoOwner.toLowerCase()
-  const ownerAgreement = ownerAuthored
-    ? protocolLines(data.body, true).find((line) => {
-        const reason = line.match(/^Accord du propriétaire\s*:\s*(.+)$/i)?.[1]
-        if (!reason || /^\s*<[^>]*>\s*$/.test(reason)) return false
-        const words = reason
-          .toLowerCase()
-          .replace(/&(?:#\d+|#x[0-9a-f]+|[a-z]+);/g, ' ')
-          .replace(/[^\p{L}\p{N}]+/gu, ' ')
-          .trim()
-        return (
-          /\p{L}/u.test(words) &&
-          !/^(?:aucun[e]?|néant|non|rien|sans objet|sans raison|non requis[e]?|non applicable|n a|na|todo|tbd|à (?:compléter|renseigner|définir)|raison|motif|placeholder|ras)$/.test(
-            words
-          )
-        )
-      })
-    : undefined
   const roadmapStructureErrors = findRoadmapStructureErrors(headLots)
-  const roadmapChanges = compareRoadmapChanges(
+  const roadmap = compareRoadmaps(
     data.baseRoadmapMarkdown,
     data.headRoadmapMarkdown,
     baseLots,
@@ -158,9 +141,10 @@ export function evaluateGates(data: PullRequestData): GatesEvaluation {
   )
   const isFollowUpPr =
     touchesOnlyRoadmap &&
-    roadmapChanges.sameOutside &&
+    roadmap.sameOutside &&
     roadmapStructureErrors.length === 0 &&
-    roadmapChanges.errors.length === 0 &&
+    roadmap.changes.length === 0 &&
+    roadmap.refusals.length === 0 &&
     compareLotsForFollowUp(baseLots, headLots)
 
   const touchesGateFiles = data.files.some((f) => isGateFile(f.filename, f))
@@ -209,10 +193,6 @@ export function evaluateGates(data: PullRequestData): GatesEvaluation {
   const latestChecks = getLatestCheckRunByName(data.checkRuns)
   const criteriaJob = latestChecks.get('criteria')
   const criteriaJobOk = criteriaJob?.status === 'completed' && criteriaJob.conclusion === 'success'
-  const removedRoadmapCriteria = findRemovedCriteriaInRoadmap(baseLots, headLots)
-  const roadmapIntegrityErrors = isSplitPr
-    ? []
-    : findRoadmapIntegrityErrors(baseLots, headLots, !!ownerAgreement)
   const { findings: weakenings, changedTests } = detectWeakenings(
     data.files,
     baseLots,
@@ -220,39 +200,29 @@ export function evaluateGates(data: PullRequestData): GatesEvaluation {
     l01DoneOnBase,
     l02DoneOnBase
   )
-  const completedCriteria = new Set(
-    baseLots.filter((lot) => lot.status === 'fait').flatMap((lot) => lot.criteria)
-  )
-  const gate2Errors = [...roadmapStructureErrors]
-  if (!ownerAgreement) {
-    gate2Errors.push(
-      ...roadmapChanges.errors.map(
-        (error) =>
-          `${error} (ligne « Accord du propriétaire : … » requise dans la PR du propriétaire)`
-      )
+  // An abandoned criterion is already listed by the roadmap comparison
+  const abandonedCriteria = new Set(findRemovedCriteriaInRoadmap(baseLots, headLots))
+  const criteria = compareCompletedCriteria(
+    data.files,
+    new Set(
+      baseLots
+        .filter((lot) => lot.status === 'fait')
+        .flatMap((lot) => lot.criteria)
+        .filter((id) => !abandonedCriteria.has(id))
     )
-  }
+  )
+  const agreements = matchAgreements(
+    [...roadmap.changes, ...criteria.changes],
+    ownerAuthored ? data.body : ''
+  )
+  const gate2Errors = [
+    ...roadmapStructureErrors,
+    ...roadmap.refusals,
+    ...criteria.refusals,
+    ...agreements.errors,
+  ]
   if (!criteriaJobOk) {
     gate2Errors.push('job CI criteria non vert sur ce SHA')
-  }
-  if (removedRoadmapCriteria.length > 0) {
-    gate2Errors.push(
-      `critères retirés de la feuille de route : ${removedRoadmapCriteria.join(', ')}`
-    )
-  }
-  for (const err of roadmapIntegrityErrors) {
-    if (!err.includes('critères du lot') || removedRoadmapCriteria.length === 0) {
-      gate2Errors.push(err)
-    }
-  }
-  for (const finding of weakenings) {
-    if (
-      finding.file !== 'docs/roadmap.md' &&
-      finding.criterion &&
-      completedCriteria.has(finding.criterion)
-    ) {
-      gate2Errors.push(finding.message)
-    }
   }
   const gate2: GateResult = {
     gate: 2,
@@ -266,7 +236,8 @@ export function evaluateGates(data: PullRequestData): GatesEvaluation {
               ? 'job criteria vert sur ce SHA et scission de feuille de route conforme'
               : 'job criteria vert sur ce SHA et feuille de route intègre',
           ]),
-      ...(ownerAgreement ? [ownerAgreement] : []),
+      ...agreements.covered,
+      ...agreements.notes,
     ].join(' ; '),
   }
 

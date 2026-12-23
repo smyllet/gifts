@@ -1,4 +1,5 @@
 import type { LotLevel, RoadmapLot } from '../check_criteria.ts'
+import type { ProtectedChange } from './agreements.ts'
 
 const LEVEL_RANK: Record<LotLevel, number> = {
   ordinaire: 0,
@@ -157,6 +158,14 @@ export function isValidSplitRoadmap(baseLots: RoadmapLot[], headLots: RoadmapLot
     if (LEVEL_RANK[targetLot.level] < LEVEL_RANK[originLot.level]) {
       return false
     }
+    // Splitting must not put a held criterion back to work
+    if (
+      originLot.status === 'en attente' &&
+      targetLot.id !== originLot.id &&
+      targetLot.status !== 'en attente'
+    ) {
+      return false
+    }
   }
 
   // Existing lot IDs kept in head must not downgrade level
@@ -218,14 +227,12 @@ export function findTransitionedToDoneLots(
   })
 }
 
-export function findRoadmapIntegrityErrors(
-  baseLots: RoadmapLot[],
-  headLots: RoadmapLot[],
-  ownerApproved: boolean
-): string[] {
+/** Errors that no agreement can lift. */
+function findRoadmapRefusals(baseLots: RoadmapLot[], headLots: RoadmapLot[]): string[] {
   const errors: string[] = []
   const baseById = new Map(baseLots.map((lot) => [lot.id, lot]))
   const headById = new Map(headLots.map((lot) => [lot.id, lot]))
+  const headCriteria = new Set(headLots.flatMap((lot) => lot.criteria))
 
   const transitionedLots = findTransitionedToDoneLots(baseLots, headLots)
   if (transitionedLots.length > 1) {
@@ -235,36 +242,25 @@ export function findRoadmapIntegrityErrors(
   }
 
   for (const baseLot of baseLots) {
+    if (baseLot.status !== 'fait') continue
     const headLot = headById.get(baseLot.id)
     if (!headLot) {
-      errors.push(`lot ${baseLot.id} retiré de docs/roadmap.md`)
+      errors.push(`lot fait ${baseLot.id} retiré de docs/roadmap.md`)
       continue
     }
-    if (!ownerApproved && baseLot.level !== headLot.level) {
-      errors.push(`niveau du lot ${baseLot.id} modifié (${baseLot.level} -> ${headLot.level})`)
+    for (const id of baseLot.criteria) {
+      if (headCriteria.has(id) && !headLot.criteria.includes(id)) {
+        errors.push(`critère ${id} sorti du lot fait ${baseLot.id}`)
+      }
     }
-    if (!ownerApproved && !arraysEqual(baseLot.dependsOn, headLot.dependsOn)) {
-      errors.push(`dépendances du lot ${baseLot.id} modifiées dans docs/roadmap.md`)
-    }
-    if (
-      (!ownerApproved && !arraysEqual(baseLot.criteria, headLot.criteria)) ||
-      (baseLot.status === 'fait' && baseLot.criteria.some((id) => !headLot.criteria.includes(id)))
-    ) {
-      errors.push(`critères du lot ${baseLot.id} modifiés dans docs/roadmap.md`)
-    }
-    if (baseLot.status === 'fait' && baseLot.content !== headLot.content) {
+    if (baseLot.content !== headLot.content) {
       errors.push(`contenu du lot fait ${baseLot.id} modifié`)
     }
-    if (baseLot.status === 'fait' && headLot.status !== 'fait') {
+    if (headLot.status !== 'fait') {
       errors.push(`lot ${baseLot.id} repassé de "fait" à "${headLot.status}"`)
     }
   }
 
-  for (const headLot of headLots) {
-    if (!ownerApproved && !baseById.has(headLot.id)) {
-      errors.push(`nouveau lot ${headLot.id} ajouté sans PR de scission dédiée`)
-    }
-  }
   for (const lot of transitionedLots) {
     // Dependencies must already be done in main, including any newly approved dependencies.
     for (const depId of new Set([...(baseById.get(lot.id)?.dependsOn ?? []), ...lot.dependsOn])) {
@@ -331,7 +327,249 @@ function roadmapSections(markdown: string) {
   return { sections, milestones, outsideFollowUp }
 }
 
-export function compareRoadmapChanges(
+/** Smallest set of lots whose move explains the new order (complement of a longest common order). */
+function movedLots(before: string[], after: string[]): string[] {
+  const positions = before.map((id) => after.indexOf(id))
+  const kept: number[][] = []
+  for (const [index, position] of positions.entries()) {
+    const previous = kept
+      .filter((chain) => positions[chain.at(-1)!] < position)
+      .reduce((best, chain) => (chain.length > best.length ? chain : best), [])
+    kept.push([...previous, index])
+  }
+  const longest = kept.reduce((best, chain) => (chain.length > best.length ? chain : best), [])
+  return before.filter((_, index) => !longest.includes(index))
+}
+
+/** A lot that disappears is either abandoned with its criteria or merged into another one. */
+function compareMissingLot(
+  lot: RoadmapLot,
+  baseById: Map<string, RoadmapLot>,
+  headLots: RoadmapLot[]
+): { changes: ProtectedChange[]; refusals: string[] } {
+  const headById = new Map(headLots.map((entry) => [entry.id, entry]))
+  const targets = headLots.filter((entry) => lot.criteria.some((id) => entry.criteria.includes(id)))
+  if (!targets.length) {
+    const list = lot.criteria.length ? ` avec ses critères ${lot.criteria.join(', ')}` : ''
+    return {
+      changes: [
+        {
+          message: `lot ${lot.id} abandonné${list}`,
+          ids: [lot.id, ...lot.criteria],
+          action: 'abandonner',
+        },
+      ],
+      refusals: [],
+    }
+  }
+
+  const [target] = targets
+  const origin = baseById.get(target.id)
+  if (
+    targets.length > 1 ||
+    lot.status !== 'à faire' ||
+    origin?.status !== 'à faire' ||
+    target.status !== 'à faire'
+  ) {
+    return {
+      changes: [],
+      refusals: [
+        `lot ${lot.id} retiré de docs/roadmap.md : une fusion réunit deux lots « à faire » existants dans l’un des deux (critères repris par ${targets.map((entry) => entry.id).join(', ')})`,
+      ],
+    }
+  }
+
+  const ids = [lot.id, target.id]
+  const moved = lot.criteria.filter((id) => target.criteria.includes(id))
+  const changes: ProtectedChange[] = [
+    {
+      message: `lot ${lot.id} fusionné dans ${target.id}, qui reprend ${moved.join(', ')}`,
+      ids,
+      action: 'fusionner',
+    },
+  ]
+  if (LEVEL_RANK[target.level] < LEVEL_RANK[lot.level]) {
+    changes.push({
+      message: `niveau abaissé par la fusion de ${lot.id} (${lot.level}) dans ${target.id} (${target.level})`,
+      ids,
+    })
+  }
+  const kept = transitiveDependencies(headById, target.id)
+  const lost = lot.dependsOn.filter((id) => id !== target.id && !kept.has(id))
+  if (lost.length) {
+    changes.push({
+      message: `dépendances de ${lot.id} perdues par sa fusion dans ${target.id} : ${lost.join(', ')}`,
+      ids,
+    })
+  }
+  return { changes, refusals: [] }
+}
+
+function compareLots(
+  baseLots: RoadmapLot[],
+  headLots: RoadmapLot[],
+  before: Map<string, string>,
+  after: Map<string, string>
+): { changes: ProtectedChange[]; refusals: string[] } {
+  const changes: ProtectedChange[] = []
+  const refusals = findRoadmapRefusals(baseLots, headLots)
+  const baseById = new Map(baseLots.map((lot) => [lot.id, lot]))
+  const headById = new Map(headLots.map((lot) => [lot.id, lot]))
+  const headCriteria = new Set(headLots.flatMap((lot) => lot.criteria))
+  const originOf = new Map(baseLots.flatMap((lot) => lot.criteria.map((id) => [id, lot] as const)))
+
+  for (const lot of baseLots) {
+    const next = headById.get(lot.id)
+    const abandoned = lot.criteria.filter((id) => !headCriteria.has(id))
+    if (!next && lot.status !== 'fait') {
+      const missing = compareMissingLot(lot, baseById, headLots)
+      changes.push(...missing.changes)
+      refusals.push(...missing.refusals)
+    }
+    // A lot abandoned as a whole already lists its criteria
+    if (next || abandoned.length < lot.criteria.length) {
+      for (const id of abandoned) {
+        changes.push({
+          message: `critère ${id} du lot ${lot.id} abandonné`,
+          ids: [id],
+          action: 'abandonner',
+        })
+      }
+    }
+    if (!next) continue
+
+    const ids = [lot.id]
+    if (lot.level !== next.level) {
+      changes.push({
+        message: `niveau du lot ${lot.id} modifié (${lot.level} -> ${next.level})`,
+        ids,
+      })
+    }
+    if (!arraysEqual(lot.dependsOn, next.dependsOn)) {
+      changes.push({
+        message: `dépendances du lot ${lot.id} modifiées (${lot.dependsOn.join(', ') || '—'} -> ${next.dependsOn.join(', ') || '—'})`,
+        ids,
+      })
+    }
+    if (lot.status !== 'fait' && lot.content !== next.content) {
+      changes.push({
+        message: `contenu du lot ${lot.id} modifié (${lot.content} -> ${next.content})`,
+        ids,
+      })
+    }
+    if (before.get(lot.id) !== after.get(lot.id)) {
+      changes.push({
+        message: `jalon du lot ${lot.id} modifié (${before.get(lot.id) || '—'} -> ${after.get(lot.id) || '—'})`,
+        ids,
+      })
+    }
+    if (
+      !arraysEqual(
+        lot.criteria.filter((id) => next.criteria.includes(id)),
+        next.criteria.filter((id) => lot.criteria.includes(id))
+      )
+    ) {
+      changes.push({ message: `ordre des critères du lot ${lot.id} modifié`, ids })
+    }
+  }
+
+  for (const [index, lot] of headLots.entries()) {
+    if (!baseById.has(lot.id)) {
+      const position = index ? `après ${headLots[index - 1].id}` : 'en tête'
+      changes.push({
+        message: `nouveau lot ${lot.id} (${lot.content}, ${lot.level}, ${lot.status}) ajouté ${position}, ${after.get(lot.id) || 'hors jalon'}`,
+        ids: [lot.id],
+      })
+    }
+    for (const id of lot.criteria) {
+      const origin = originOf.get(id)
+      if (!origin) {
+        changes.push({ message: `nouveau critère ${id} dans ${lot.id}`, ids: [id, lot.id] })
+      } else if (origin.id !== lot.id && origin.status !== 'fait' && headById.has(origin.id)) {
+        // The criteria of a missing lot are handled by its merge
+        const details = [
+          ...(origin.status === 'en attente' && lot.status !== 'en attente'
+            ? ['sorti d’un lot « en attente »']
+            : []),
+          ...(LEVEL_RANK[lot.level] < LEVEL_RANK[origin.level]
+            ? [`niveau abaissé de ${origin.level} à ${lot.level}`]
+            : []),
+        ]
+        changes.push({
+          message: `critère ${id} passé de ${origin.id} à ${lot.id}${details.length ? ` (${details.join(', ')})` : ''}`,
+          ids: [id, origin.id, lot.id],
+        })
+      }
+    }
+  }
+
+  const oldOrder = baseLots.filter((lot) => headById.has(lot.id)).map((lot) => lot.id)
+  const newOrder = headLots.filter((lot) => baseById.has(lot.id)).map((lot) => lot.id)
+  if (!arraysEqual(oldOrder, newOrder)) {
+    const moved = movedLots(oldOrder, newOrder)
+    changes.push({
+      message: `ordre des lots modifié (${moved.join(', ')})`,
+      ids: moved,
+      covers: (named) =>
+        arraysEqual(
+          oldOrder.filter((id) => !named.has(id)),
+          newOrder.filter((id) => !named.has(id))
+        ),
+    })
+  }
+  return { changes, refusals }
+}
+
+const ENTRY_ID_RE = /^-\s+\*\*([A-Z]+\d+)\*\*/
+
+function compareSection(
+  title: string,
+  before: string[],
+  after: string[],
+  completed: Set<string>
+): { changes: ProtectedChange[]; refusals: string[] } {
+  const changes: ProtectedChange[] = []
+  const refusals: string[] = []
+  const remaining = [...after]
+  const knownIds = new Set(before.map((line) => line.match(ENTRY_ID_RE)?.[1]))
+  let entryId: string | undefined
+  for (const line of before) {
+    if (line.startsWith('- ')) entryId = line.match(ENTRY_ID_RE)?.[1]
+    let index = remaining.indexOf(line)
+    if (index < 0 && line.startsWith('- ') && !entryId) {
+      // Numbering an entry keeps its text, and makes it possible to name it later
+      index = remaining.findIndex((candidate) => {
+        const id = candidate.match(ENTRY_ID_RE)?.[1]
+        return (
+          !!id && !knownIds.has(id) && candidate.replace(ENTRY_ID_RE, '').trim() === line.slice(2)
+        )
+      })
+    }
+    if (index >= 0) {
+      remaining.splice(index, 1)
+      continue
+    }
+    const target =
+      title === 'Constats reportés'
+        ? line.match(/^-\s+\*\*[A-Z]+\d+\*\*\s*→\s*(L\d{2,3}[a-z]?)\b/)?.[1]
+        : undefined
+    if (target && completed.has(target)) continue
+    const message = `${title} — ligne retirée ou modifiée : ${line}`
+    if (entryId) changes.push({ message, ids: [entryId] })
+    else {
+      refusals.push(
+        `${message} (sans identifiant : la numéroter d’abord « - **Q1** … » dans une PR de suivi)`
+      )
+    }
+  }
+  return { changes, refusals }
+}
+
+/**
+ * Lists what a PR changes in the roadmap: `changes` need an owner agreement that names them,
+ * `refusals` are never accepted.
+ */
+export function compareRoadmaps(
   baseMarkdown: string,
   headMarkdown: string,
   base: RoadmapLot[],
@@ -340,45 +578,33 @@ export function compareRoadmapChanges(
 ) {
   const before = roadmapSections(baseMarkdown)
   const after = roadmapSections(headMarkdown)
-  const completed = new Set(findTransitionedToDoneLots(base, head).map((lot) => lot.id))
   const headById = new Map(head.map((lot) => [lot.id, lot]))
-  const errors: string[] = []
+  const { changes, refusals } = split
+    ? { changes: [], refusals: [] }
+    : compareLots(base, head, before.milestones, after.milestones)
+
   for (const lot of base) {
-    if (lot.status === 'en attente' && headById.get(lot.id)?.status !== 'en attente') {
-      errors.push(`lot ${lot.id} sorti de « en attente »`)
-    }
-    if (
-      !split &&
-      (lot.content !== headById.get(lot.id)?.content ||
-        before.milestones.get(lot.id) !== after.milestones.get(lot.id))
-    ) {
-      errors.push(`contenu ou jalon modifié pour ${lot.id}`)
+    const next = headById.get(lot.id)
+    if (lot.status === 'en attente' && (next ? next.status !== 'en attente' : split)) {
+      changes.push({ message: `lot ${lot.id} sorti de « en attente »`, ids: [lot.id] })
     }
   }
 
-  if (
-    !split &&
-    !arraysEqual(
-      base.map((lot) => lot.id),
-      head.map((lot) => lot.id)
-    )
-  ) {
-    errors.push('ordre des lots modifié')
-  }
+  const completed = new Set(findTransitionedToDoneLots(base, head).map((lot) => lot.id))
   for (const title of ['Questions en attente', 'Constats reportés']) {
-    const remaining = [...(after.sections.get(title) ?? [])]
-    for (const line of before.sections.get(title) ?? []) {
-      const index = remaining.indexOf(line)
-      const target =
-        title === 'Constats reportés'
-          ? line.match(/^-\s+\*\*[A-Z]+\d+\*\*\s*→\s*(L\d{2,3}[a-z]?)\b/)?.[1]
-          : undefined
-      if (index >= 0) remaining.splice(index, 1)
-      else if (!target || !completed.has(target))
-        errors.push(`${title} — ligne retirée ou modifiée : ${line}`)
-    }
+    const section = compareSection(
+      title,
+      before.sections.get(title) ?? [],
+      after.sections.get(title) ?? [],
+      completed
+    )
+    changes.push(...section.changes)
+    refusals.push(...section.refusals)
   }
 
-  const sameOutside = arraysEqual(before.outsideFollowUp, after.outsideFollowUp)
-  return { errors, sameOutside }
+  return {
+    changes,
+    refusals,
+    sameOutside: arraysEqual(before.outsideFollowUp, after.outsideFollowUp),
+  }
 }
