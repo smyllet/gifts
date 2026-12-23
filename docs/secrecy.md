@@ -62,7 +62,7 @@ Les mesures de temps de réponse ne sont pas couvertes : elles relèvent de la t
 ## Garantie dans le code
 Le secret ne repose pas sur l'attention de celui qui écrit une page.
 
-- Les modèles `Reservation` et `Surprise` vivent dans `app/secrecy/`. **Aucun autre dossier de `app/` ne les importe** ; une règle ESLint (`no-restricted-imports`) le refuse. Les relations Lucid vers eux ne sont pas déclarées sur `Wish` ni `List`.
+- Les modèles `Reservation` et `Surprise` vivent dans `app/secrecy/`. **Aucun autre dossier du dépôt ne les importe**, sauf `tests/` ; les règles ESLint `no-restricted-imports`, `no-restricted-syntax` et `vue/no-restricted-syntax` le refusent, imports dynamiques, `require` et gabarits Vue compris. Un chemin calculé à l'exécution leur échappe : la relecture le contrôle. Les relations Lucid vers eux ne sont pas déclarées sur `Wish` ni `List`.
 - Toute lecture passe par `SecrecyService`, qui reçoit obligatoirement un **lecteur** (`Viewer`) :
   - `{ kind: 'person', personId }` ;
   - `{ kind: 'guest', confirmedNotRecipient: boolean }`.
