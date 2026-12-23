@@ -2169,8 +2169,7 @@ test.group('Round three gate regressions', () => {
 
 test.group('scripts/gates — pre-L02 regressions', () => {
   test('A42: requires a visible, substantive owner agreement and shows it', ({ assert }) => {
-    const base =
-      BASE_ROADMAP_L01_DONE + '\n## Questions en attente\n- **Q1** Question still open\n'
+    const base = BASE_ROADMAP_L01_DONE + '\n## Questions en attente\n- **Q1** Question still open\n'
     const run = (body: string) =>
       evaluateGates(
         validL01Pr({
@@ -2535,11 +2534,7 @@ test.group('scripts/gates — owner agreements name what they cover', () => {
         [['END-1 | à faire |', 'END-1 | à faire |\n| L06 | Suite | ordinaire | L05 | | à faire |']],
         'L06',
       ],
-      [
-        'milestone',
-        [['| L05 | Fin', '\n## Jalon 2\n| L05 | Fin']],
-        'L05',
-      ],
+      ['milestone', [['| L05 | Fin', '\n## Jalon 2\n| L05 | Fin']], 'L05'],
       [
         'lot order',
         [
@@ -2592,7 +2587,9 @@ test.group('scripts/gates — owner agreements name what they cover', () => {
     )
   })
 
-  test('B2: drops a criterion or a lot only when an agreement asks for it by name', ({ assert }) => {
+  test('B2: drops a criterion or a lot only when an agreement asks for it by name', ({
+    assert,
+  }) => {
     const criterion: [string, string][] = [['LST-1, LST-2', 'LST-1']]
     assert.isTrue(agreementPr(criterion, ['abandonner LST-2 — hors de la v1']).gates[1].ok)
     assert.isTrue(agreementPr(criterion, ['Abandonner LST-2 — hors de la v1']).gates[1].ok)
@@ -2616,9 +2613,7 @@ test.group('scripts/gates — owner agreements name what they cover', () => {
     assert.isTrue(agreementPr(doneCriterion, dropped, { files: [spec] }).gates[1].ok)
     assert.isFalse(agreementPr([], dropped, { files: [spec] }).gates[1].ok)
 
-    const lot: [string, string][] = [
-      ['| L05 | Fin | ordinaire | L04 | END-1 | à faire |\n', ''],
-    ]
+    const lot: [string, string][] = [['| L05 | Fin | ordinaire | L04 | END-1 | à faire |\n', '']]
     const abandoned = agreementPr(lot, ['abandonner L05, END-1 — hors de la v1']).gates[1]
     assert.isTrue(abandoned.ok, abandoned.message)
     assert.lengthOf(abandoned.message.match(/couvert par/g) ?? [], 1)
@@ -2836,7 +2831,11 @@ test.group('scripts/gates — owner agreements name what they cover', () => {
       (ids) => `${ids} — décision après essai`
     )
     assert.isFalse(run([moved[0]], ...every).gates[1].ok)
-    const duplicate = spec('docs/features/two.md', '- **INS-5** Old text.', '- **INS-5** Old text.\n')
+    const duplicate = spec(
+      'docs/features/two.md',
+      '- **INS-5** Old text.',
+      '- **INS-5** Old text.\n'
+    )
     assert.isFalse(run([moved[0], duplicate], ...every).gates[1].ok)
     assert.isFalse(
       run([moved[0], spec('docs/notes.md', '', '- **INS-5** Old text.')], ...every).gates[1].ok
