@@ -32,7 +32,41 @@ Ce dépôt ne nomme aucun modèle : leur répartition est donnée au lancement.
 
 **PR de suivi** : elle ne touche que `docs/roadmap.md`. Elle complète le bilan, ajoute une question ou un constat reporté, ou passe un lot à « en attente ». Seule la porte 1 s'y applique.
 
-Une question en attente ou un constat reporté se conserve jusqu'à un accord du propriétaire. La PR qui termine le lot chargé d'un constat reporté peut retirer ce constat. Sortir un lot de « en attente », ou changer l'ordre, le jalon ou le contenu des lots hors scission, exige aussi une ligne `Accord du propriétaire : <raison>` dans le corps d'une PR ouverte par le propriétaire. Les ajouts de lots et les changements de critères, de niveau ou de dépendances suivent la même règle. L’accord donne une raison concrète en texte visible, hors commentaire HTML et hors bloc de code. La porte 2 affiche la ligne retenue. Les lots et critères restent uniques, les dépendances existent et sont sans cycle. Un lot fait conserve son statut, son contenu et ses critères avec leur texte. Tout nouveau critère figure dans sa spec et dans un seul lot. Ces modifications passent les portes habituelles.
+Une question en attente ou un constat reporté se conserve jusqu'à un accord du propriétaire. La PR qui termine le lot chargé d'un constat reporté peut retirer ce constat. Les lots et critères restent uniques, les dépendances existent et sont sans cycle. Tout nouveau critère figure dans sa spec et dans un seul lot. Ces modifications passent les portes habituelles.
+
+### Accord du propriétaire
+Le propriétaire l'écrit lui-même, à la main, dans le corps d'une PR qu'il a ouverte : une ligne par sujet, en texte visible, hors commentaire HTML et hors bloc de code. Un agent ne l'écrit jamais. Exemples fictifs :
+
+```text
+Accord du propriétaire : L98, Q97 — reprise décidée après l'essai
+Accord du propriétaire : abandonner ZZZ-1 — hors de la v1
+Accord du propriétaire : fusionner L98, L99 — même écran à livrer
+```
+
+La ligne donne un verbe si la table en demande un, les identifiants séparés par des virgules ou « et », un tiret, puis une raison concrète d'au moins deux mots. Écrire chaque identifiant : une plage (« L90 à L95 ») ou un identifiant cité seulement dans la raison ne compte pas.
+
+| Changement | Verbe | Identifiants à nommer |
+|---|---|---|
+| Sortir un lot de « en attente » ; changer son contenu, son niveau, ses dépendances, son jalon ou l'ordre de ses critères ; ajouter un lot | aucun | le lot |
+| Changer l'ordre des lots | aucun | chaque lot déplacé |
+| Ajouter un critère | aucun | le critère et son lot |
+| Passer un critère d'un lot à un autre | aucun | le critère et les deux lots |
+| Retirer ou modifier une question ou un constat | aucun | la question ou le constat |
+| Abandonner un critère | `abandonner` | le critère |
+| Abandonner un lot | `abandonner` | le lot et tous ses critères |
+| Réunir deux lots « à faire » dans l'un des deux | `fusionner` | les deux lots |
+| Corriger le texte d'un critère d'un lot fait | `réécrire` | le critère |
+| Déplacer ce critère dans une autre spec | `déplacer` | le critère |
+
+- Une seule ligne couvre chaque changement en entier. **Un changement non nommé n'est pas couvert** : la porte 2 le refuse et affiche la ligne à écrire.
+- La porte 2 liste chaque changement couvert avec la ligne qui le couvre, et signale les accords sans changement correspondant.
+- Une raison creuse ou qui remet à plus tard (« non nécessaire », « à obtenir », « en attente »…) est refusée. En cas de refus à tort, reformuler.
+- Une fusion qui abaisse un niveau ou perd une dépendance exige en plus une ligne sans verbe qui nomme les deux lots. Les autres changements des lots restants se nomment comme d'habitude.
+- Une question ou un constat sans identifiant est d'abord numéroté (`- **Q1** …`), sans changer son texte, dans une PR de suivi.
+- Une scission laisse « en attente » les critères d'un lot « en attente ». Sinon, elle exige un accord qui les nomme.
+- L'accord ne remplace pas les `Assouplissement : …` demandés par la porte 5 pour un critère retiré, déplacé ou réécrit.
+
+Aucun accord ne permet de retirer un lot fait, de changer son statut ou son contenu, de passer l'un de ses critères à un autre lot, ni de terminer deux lots dans une PR.
 
 **Après trois allers-retours** de correction sans résultat, le lot est mis « en attente » et le problème est décrit pour l'utilisateur : insister produit du code de contournement.
 
@@ -40,7 +74,7 @@ Une question en attente ou un constat reporté se conserve jusqu'à un accord du
 `pnpm gates --pr N` les vérifie toutes sur le **dernier SHA** de la PR et affiche une ligne par porte. Aucune ne s'ignore, ne se contourne ni ne s'assouplit, même pour un lot urgent ou trivial. `pnpm gates` vérifie d'abord que `refs/remotes/origin/main` existe localement et que le code des portes exécuté (`scripts/gates.ts`, `scripts/gates/`, `scripts/check_criteria.ts`) est identique à celui de `origin/main` : une référence `origin/main` absente est un échec immédiat ; l'exception d'amorçage (affichée clairement) ne s'applique que si `origin/main` existe et ne contient pas encore `scripts/gates.ts` (PR de L01).
 
 1. **CI verte** : lint, typecheck, fichiers générés (régénérés depuis un `.adonisjs/` vide), tests, parcours navigateur, image Docker. Branche à jour avec `main`.
-2. **Critères** : chaque critère du lot et des lots déjà faits a un test actif qui porte son identifiant, du bon type pour les (e2e) (`browser`) et pour `DEP-4` (`docker`) / `SEC-1..6` (`secrecy`), réellement exécuté et réussi d'après des rapports Japa valides (nom de suite et champs contrôlés). Chaque rapport d'une suite due doit contenir au moins une exécution réussie par déclaration, y compris sans critère. Un titre à gabarit correspond à au moins un titre exécuté. Un test ignoré, épinglé, `todo` ou attendu en échec fait refuser le rapport. Une PR passe un seul lot à « fait » à la fois, et ses dépendances doivent déjà être « fait » dans `main`.
+2. **Critères** : chaque critère du lot et des lots déjà faits a un test actif qui porte son identifiant, du bon type pour les (e2e) (`browser`) et pour `DEP-4` (`docker`) / `SEC-1..6` (`secrecy`), réellement exécuté et réussi d'après des rapports Japa valides (nom de suite et champs contrôlés). Chaque rapport d'une suite due doit contenir au moins une exécution réussie par déclaration, y compris sans critère. Un titre à gabarit correspond à au moins un titre exécuté. Un test ignoré, épinglé, `todo` ou attendu en échec fait refuser le rapport. Une PR passe un seul lot à « fait » à la fois, et ses dépendances doivent déjà être « fait » dans `main`. Les changements protégés de la feuille de route et des critères des lots faits exigent un [accord du propriétaire](#accord-du-propriétaire) qui les nomme.
 3. **Suite anti-spoil** verte et registre des routes complet ([secrecy.md](secrecy.md#suite-anti-spoil)).
 4. **Relecture** : un avis « Bloquants : 0 » (ou dont tous les bloquants sont écartés avec accord) de chaque contrôle demandé par le lot, sur le dernier SHA. Un commit de plus périme les avis ; les avis d'un ancien SHA ne comptent ni ne bloquent.
 5. **Rien d'affaibli** : analyse du code et des tests par AST. Tous les titres de tests actifs de la base (avec ou sans critère) doivent rester actifs dans la même suite ; aucun test ignoré (`skip`, `todo`, `fails`), isolé (`only`, `pin`) ou conditionnel ajouté ; aucun critère retiré ou réécrit ; aucune directive lint/TypeScript ajoutée dans un vrai commentaire (TS/JS ou gabarit Vue, hors directive Prettier des 3 fichiers de registre Tuyau `.adonisjs/client/registry/{index.ts,schema.d.ts,tree.d.ts}`) sans une ligne **« Assouplissement : … »** dans la PR, recopiée à l'identique par le relecteur dans son avis. La sortie affiche chaque constat couvert avec la ligne correspondante et signale les tests existants dont le corps change. Le relecteur les examine un par un.
@@ -67,7 +101,7 @@ Assouplissements acceptés : aucun | <texte 1> ; <texte 2>
 Règles exactes lues par le script :
 - **Fournisseurs reconnus** : `Anthropic`, `Google`, `OpenAI`. Le champ `Auteur du lot` doit être identique dans tous les avis d'un même SHA. Pour `relecture`, `Auteur de l'avis` doit différer de `Auteur du lot`.
 - **Espacements et accents** : un ou plusieurs espaces entre champs appariés ; normalisation Unicode NFC.
-- **Lignes de constat** (hors blocs de code ```` ``` ````) : `- <N°> — <gravité> — \`<fichier:ligne>\` — <scénario concret>`. La gravité est lue **uniquement en deuxième position** (`bloquant`, `à corriger`, `suggestion`). Un ancien constat se rappelle sous la forme `- <ID> — fermé. …` ou `- <ID> — écarté. …`. Le statut se termine à la fin de la ligne ou par une ponctuation (`.`, `,`, `;`, `:`). Une ligne de constat dont la gravité ou la clôture est mal formée fait refuser l’avis. Toute autre ligne contenant « bloquant » fait refuser l'avis. Un relecteur qui n'a rien trouvé dit ce qu'il a vérifié.
+- **Lignes de constat** (hors blocs de code ```` ``` ````) : `- <N°> — <gravité> — \`<fichier:ligne>\` — <scénario concret>`. La gravité est lue **uniquement en deuxième position** (`bloquant`, `à corriger`, `suggestion`). L'emplacement accepte une plage (`app/x.ts:12-18`), un chemin à crochets (`pages/[id].vue:3`) et plusieurs emplacements séparés par des virgules. Un ancien constat se rappelle sous la forme `- <ID> — fermé. …` ou `- <ID> — écarté. …`. Le statut se termine à la fin de la ligne ou par une ponctuation (`.`, `,`, `;`, `:`). Une ligne de constat dont la gravité ou la clôture est mal formée fait refuser l’avis. Toute autre ligne contenant « bloquant », même entre soulignés (`_bloquant_`), fait refuser l'avis. Une puce qui commence par un lot ou une version suivis d'un texte (`- L02 passé…`, `- v1 reste…`) est lue comme une phrase, sauf si elle contient un tiret ou deux-points après l'identifiant, une gravité ou un emplacement `fichier:ligne`. Dans le doute, commencer la puce par un mot. Un relecteur qui n'a rien trouvé dit ce qu'il a vérifié.
 - **Cohérence en-tête / corps** : le nombre annoncé par `Bloquants : N` dans l'en-tête doit être **strictement égal** au nombre de lignes `- <N°> — bloquant — …` dans le corps (avec des identifiants uniques pour tout le SHA), sinon la porte 4 échoue.
 - **Avis mal formé** : un commentaire du propriétaire qui ressemble à un avis sur le SHA courant (ou sans SHA) mais ne respecte pas cet en-tête (par exemple entouré de ```` ``` ````, en gras `**Avis** :`, en liste ou en tableau) fait échouer la porte 4. Les tris, les réponses aux constats et les avis des anciens SHA sont ignorés.
 

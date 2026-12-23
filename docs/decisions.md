@@ -172,3 +172,12 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - Quand toutes les Variantes ont le même prix, la fourchette devient « environ 30 € ».
 - L'avertissement du Manager cite « Proposer une surprise », texte fixé par la spec, avant que ce bouton existe (L11).
 - La démo reprend les photos libres de la maquette, dont l'origine et la licence sont dans `docs/mockups/README.md`.
+
+## 2026-12-23 — Accords du propriétaire nommés (portes)
+
+- Un accord nomme les identifiants touchés et chaque changement est couvert par une seule ligne. Un accord général laissait passer des changements que le propriétaire n'avait pas vus.
+- Abandonner, fusionner, réécrire et déplacer demandent leur verbe. Un accord ordinaire sur un lot n'autorise ainsi jamais sa disparition.
+- Les identifiants cités dans la raison ne comptent pas, et les plages ne sont pas lues : la ligne dit exactement ce qu'elle couvre.
+- La liste des raisons creuses refuse trop plutôt que pas assez. Elle ne juge pas le sens : une raison bien formée mais fausse reste à voir par le propriétaire.
+- Un critère d'un lot fait peut être réécrit, déplacé ou abandonné avec accord. La porte 5 demande toujours l'assouplissement recopié par le relecteur : l'accord dit ce que veut le propriétaire, l'avis dit que le texte a été relu.
+- Une puce d'avis `- L02 …` ou `- v1 …` avec une gravité ou un emplacement reste refusée : elle ressemble trop à un constat mal formé.

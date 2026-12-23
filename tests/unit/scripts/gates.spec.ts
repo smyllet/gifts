@@ -2459,6 +2459,7 @@ test.group('scripts/gates — owner agreements name what they cover', () => {
       'L02 — À demander plus tard',
       'L02 — accord à obtenir',
       'L02 — accord non obtenu',
+      'L02 — non, refusé hier soir',
       'L02 — pas encore donné',
       'L02 — le propriétaire n’a pas encore répondu',
       'L02 — ce n’est pas nécessaire ici',
@@ -2580,6 +2581,10 @@ test.group('scripts/gates — owner agreements name what they cover', () => {
     assert.isFalse(removed.gates[1].ok)
     assert.include(removed.gates[1].message, '- **Q1** …')
     assert.isTrue(run(base, numbered).isFollowUpPr)
+    assert.isFalse(run(base, numbered.replace('Which colour?', 'Which size?')).ok)
+    const second = numbered + '- Second question?\n'
+    assert.isTrue(run(second, second.replace('- Second', '- **Q2** Second')).isFollowUpPr)
+    assert.isFalse(run(second, second.replace('- Second', '- **Q1** Second')).ok)
     assert.isFalse(run(numbered, numbered.replace('**Q1**', '**Q2**')).ok)
     assert.isFalse(run(numbered, numbered.replace('  Two choices.\n', '')).ok)
     assert.isTrue(
@@ -2599,12 +2604,24 @@ test.group('scripts/gates — owner agreements name what they cover', () => {
     assert.isFalse(agreementPr(criterion, ['abandonner LST-2 — hors de la v1']).gates[4].ok)
 
     const doneCriterion: [string, string][] = [['INS-5, INS-8', 'INS-5']]
-    assert.isTrue(agreementPr(doneCriterion, ['abandonner INS-8 — retiré du produit']).gates[1].ok)
+    const dropped = ['abandonner INS-8 — retiré du produit']
+    assert.isTrue(agreementPr(doneCriterion, dropped).gates[1].ok)
+    // Its text leaves the spec in the same PR, under the same agreement.
+    const spec = {
+      filename: 'docs/features/one.md',
+      status: 'modified',
+      baseContent: '- **INS-5** Kept.\n- **INS-8** Dropped.',
+      headContent: '- **INS-5** Kept.',
+    }
+    assert.isTrue(agreementPr(doneCriterion, dropped, { files: [spec] }).gates[1].ok)
+    assert.isFalse(agreementPr([], dropped, { files: [spec] }).gates[1].ok)
 
     const lot: [string, string][] = [
       ['| L05 | Fin | ordinaire | L04 | END-1 | à faire |\n', ''],
     ]
-    assert.isTrue(agreementPr(lot, ['abandonner L05, END-1 — hors de la v1']).gates[1].ok)
+    const abandoned = agreementPr(lot, ['abandonner L05, END-1 — hors de la v1']).gates[1]
+    assert.isTrue(abandoned.ok, abandoned.message)
+    assert.lengthOf(abandoned.message.match(/couvert par/g) ?? [], 1)
     for (const text of [
       'abandonner L05 — hors de la v1',
       'abandonner END-1 — hors de la v1',
@@ -2710,16 +2727,39 @@ test.group('scripts/gates — owner agreements name what they cover', () => {
       [l05, ''],
       ['INS-5, INS-8', 'INS-5, INS-8, END-1'],
     ]
-    const everything = 'L01, L02, L03, L04, L05, AUTH-1, AUTH-2, LST-1, END-1 — même sujet ici'
+    const l03 = row('L03', 'Listes | ordinaire | L01 | LST-1, LST-2 | à faire')
+    const dispersed: [string, string][] = [
+      [l03, ''],
+      ['surveillé | L03 | WSH-1', 'surveillé | L01 | WSH-1, LST-1'],
+      ['L04 | END-1', 'L04 | END-1, LST-2'],
+    ]
+    const intoNew: [string, string][] = [
+      [l05, row('L06', 'Fin | ordinaire | L04 | END-1 | à faire')],
+    ]
+    const intoCompleted: [string, string][] = [
+      [l05, ''],
+      ['LST-1, LST-2 | à faire', 'LST-1, LST-2, END-1 | fait'],
+    ]
+    const everything =
+      'L01, L02, L03, L04, L05, L06, AUTH-1, AUTH-2, LST-1, LST-2, END-1 — même sujet ici'
     const lines = [everything, `fusionner ${everything}`, `abandonner ${everything}`]
-    for (const changes of [fromHeld, intoHeld, intoDone]) {
+    for (const changes of [fromHeld, intoHeld, intoDone, dispersed, intoNew, intoCompleted]) {
       const result = agreementPr(changes, lines).gates[1]
       assert.isFalse(result.ok)
       assert.include(result.message, 'une fusion réunit deux lots')
     }
-    assert.isFalse(
-      agreementPr([...merge, ['END-1 | à faire', 'END-1 | fait']], lines).gates[1].ok
-    )
+  })
+
+  test('B2: no agreement lets one PR complete two lots', ({ assert }) => {
+    const result = agreementPr(
+      [
+        ['AUTH-2 | en attente', 'AUTH-2 | fait'],
+        ['LST-2 | à faire', 'LST-2 | fait'],
+      ],
+      ['L02, L03 — reprise après essai']
+    ).gates[1]
+    assert.isFalse(result.ok)
+    assert.include(result.message, 'un seul lot')
   })
 
   test('B2: a criterion never leaves a done lot, even with an agreement', ({ assert }) => {
@@ -2796,6 +2836,8 @@ test.group('scripts/gates — owner agreements name what they cover', () => {
       (ids) => `${ids} — décision après essai`
     )
     assert.isFalse(run([moved[0]], ...every).gates[1].ok)
+    const duplicate = spec('docs/features/two.md', '- **INS-5** Old text.', '- **INS-5** Old text.\n')
+    assert.isFalse(run([moved[0], duplicate], ...every).gates[1].ok)
     assert.isFalse(
       run([moved[0], spec('docs/notes.md', '', '- **INS-5** Old text.')], ...every).gates[1].ok
     )
@@ -2834,6 +2876,29 @@ test.group('scripts/gates — owner agreements name what they cover', () => {
     assert.isTrue(
       agreementPr(split('à faire'), ['L02, L02b, AUTH-2 — reprise partielle décidée']).gates[1].ok
     )
+    // Renaming the held lot while splitting it, or resuming it during a split, names that lot.
+    const renamed: [string, string][] = [
+      [
+        held,
+        '| L02a | Attente | sensible | L01 | AUTH-1 | en attente |\n' +
+          '| L02b | Reprise | sensible | L01 | AUTH-2 | en attente |\n',
+      ],
+    ]
+    const resumed: [string, string][] = [
+      ['AUTH-2 | en attente', 'AUTH-2 | à faire'],
+      [
+        '| L03 | Listes | ordinaire | L01 | LST-1, LST-2 | à faire |\n',
+        '| L03 | Listes | ordinaire | L01 | LST-1 | à faire |\n' +
+          '| L03b | Listes 2 | ordinaire | L03 | LST-2 | à faire |\n',
+      ],
+      ['surveillé | L03', 'surveillé | L03b'],
+    ]
+    for (const changes of [renamed, resumed]) {
+      const result = agreementPr(changes)
+      assert.isTrue(result.isSplitPr)
+      assert.isFalse(result.gates[1].ok)
+      assert.isTrue(agreementPr(changes, ['L02 — reprise après essai']).gates[1].ok)
+    }
     // Moving it into an existing lot while another lot is split does not hide the escape.
     assert.isFalse(
       agreementPr([
