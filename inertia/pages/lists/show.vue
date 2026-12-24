@@ -20,6 +20,7 @@ import WishOrder from '~/components/wish_order.vue'
 import WishPanels from '~/components/wish_panels.vue'
 import { appShell } from '~/composables/app_shell'
 import { useFlashStatus } from '~/composables/flash_status'
+import { useGiftStatus } from '~/composables/gift_status'
 import AppLayout from '~/layouts/app_layout.vue'
 import type {
   GiftSecrets,
@@ -56,6 +57,7 @@ const props = defineProps<
   }
 >()
 const status = useFlashStatus()
+const announceGift = useGiftStatus(status, props)
 const edition = ref<InstanceType<typeof AdminAction>>()
 const deletion = ref<InstanceType<typeof AdminAction>>()
 const panels = ref<InstanceType<typeof WishPanels>>()
@@ -67,11 +69,6 @@ const back = computed(() =>
     ? { href: props.myListsUrl, label: props.myListsLabel }
     : { href: props.homeUrl, label: props.homeLabel }
 )
-
-/** The answer of a reservation can arrive once the page is neutral. */
-function announceGift(message: string) {
-  if (props.secrets) status.value = message
-}
 
 function menuTrigger(id: string) {
   return document.getElementById(id)

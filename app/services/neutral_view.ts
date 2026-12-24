@@ -63,8 +63,8 @@ export async function neutralView(
   if (active) {
     // The history goes with the ordinary pages, so that « Précédent » finds none of them again.
     ctx.inertia.clearHistory()
-    if (!inNeutralView(ctx))
-      ctx.response.plainCookie(neutralViewCookie, '1', { ...cookieOptions(ctx), encode: false })
+    // Prolonged at each page, like the session: the neutral view never ends by itself.
+    ctx.response.plainCookie(neutralViewCookie, '1', { ...cookieOptions(ctx), encode: false })
   }
   const account = await client.from('accounts').where('person_id', person.id).select('id').first()
   const text = (key: string) => ctx.i18n.t(`neutral.${key}`, { name: person.name })
@@ -81,6 +81,7 @@ export async function neutralView(
     title: text(`${panel}_title`),
     help: text(`${panel}_help`),
     done: text(`${panel}_done`),
+    refused: text('refused'),
   }
 }
 

@@ -15,6 +15,7 @@ import WishMenu from '~/components/wish_menu.vue'
 import WishPanels from '~/components/wish_panels.vue'
 import WishVisit from '~/components/wish_visit.vue'
 import { appShell } from '~/composables/app_shell'
+import { useGiftStatus } from '~/composables/gift_status'
 import AppLayout from '~/layouts/app_layout.vue'
 import type {
   GiftSecrets,
@@ -54,6 +55,7 @@ const props = defineProps<
   }
 >()
 const status = ref('')
+const announceGift = useGiftStatus(status, props)
 const panels = ref<InstanceType<typeof WishPanels>>()
 const gifts = ref<InstanceType<typeof GiftPanels>>()
 const neutralPanel = ref<InstanceType<typeof NeutralPanel>>()
@@ -64,11 +66,6 @@ const hasAction = computed(() =>
     busy.value || gift.value?.give || (gift.value?.change?.buy && !gift.value.reservation?.bought)
   )
 )
-
-/** The answer of a reservation can arrive once the page is neutral. */
-function announceGift(message: string) {
-  if (props.secrets) status.value = message
-}
 </script>
 
 <template>

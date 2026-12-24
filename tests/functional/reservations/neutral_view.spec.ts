@@ -96,7 +96,8 @@ test.group('The neutral view of a browser', (group) => {
           const answer = await client.get(`${path}?view=neutral`).cookies(browser).headers(headers)
           answer.assertStatus(200)
           assert.notInclude(answer.text(), 'Papy')
-          assert.isEmpty(sent(answer))
+          // Prolonged at each page, like the session: the neutral view never ends by itself.
+          assert.match(sent(answer)[0], /=1; Max-Age=15552000;/)
         }
       }
       // What this reader may not see stays unknown there too.
@@ -183,7 +184,7 @@ test.group('The neutral view of a browser', (group) => {
     const browser = { ...session, ...inside }
     for (const path of ['/', '/me', '/my-lists', '/neutral-view', `/lists/${list}?view=`]) {
       const page = await client.get(path).cookies(browser).redirects(0)
-      assert.isEmpty(sent(page))
+      assert.isEmpty(sent(page).filter((cookie) => !cookie.includes('=1; Max-Age=15552000;')))
     }
     const send = managerApi(client, browser)
     for (const [page, location] of [

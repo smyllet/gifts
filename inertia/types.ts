@@ -128,6 +128,8 @@ export type NeutralView = {
   title: string
   help: string
   done: string
+  /** What a gift chosen in the neutral view is answered. */
+  refused: string
 }
 export type GiftAction = 'give' | 'buy' | 'unbuy' | 'variant' | 'release'
 export type WishLink = { url: string; domain: string }

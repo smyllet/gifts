@@ -474,6 +474,7 @@ test('LST-9 a tab left on an ordinary page follows the browser into the neutral 
   )
   await banner(neighbour).waitFor()
   assert.equal(neighbour.url(), `${list}?view=neutral`)
+  await neighbour.getByText('La vue neutre est activée dans ce navigateur').waitFor()
   await neighbour.waitForLoadState('networkidle')
   const [refusal] = answers.filter((answer) => answer.startsWith('PUT '))
   assert.match(refusal!, /^PUT \S+ 409 .*La vue neutre est activée dans ce navigateur/s)
@@ -557,3 +558,32 @@ test('LST-9 a page of a Wish made before the neutral view never shows after it',
     await page.getByText('Vue normale.').waitFor()
   }
 })
+
+test('LST-9 the message of a gift changed just before the neutral view goes with it: {where}')
+  .with([
+    { key: 'b00f', where: 'list' },
+    { key: 'b010', where: 'lantern' },
+  ] as const)
+  .run(async ({ assert, browserContext }, { key, where }) => {
+    const { page: neighbour, list, ...urls } = await givenList(assert, browserContext, key)
+    const shown = { list, ...urls }[where]
+    await neighbour.goto(shown)
+    const buy = neighbour.getByRole('button', { name: 'Je l’ai acheté : Lanterne' })
+    await buy.waitFor()
+    using fixture = new DatabaseSync(production.databasePath, { readOnly: true })
+    const reservation = fixture
+      .prepare('SELECT id FROM reservations WHERE wish_id = ?')
+      .get(new URL(urls.lantern).pathname.split('/').at(-1)!)
+    const answer = production.holdAnswer(`/reservations/${reservation!.id}`)
+    await buy.click()
+    assert.include(await answer.prepared, 'Noté comme acheté.')
+    const page = await browserContext.newPage()
+    page.setDefaultTimeout(8000)
+    await page.goto(list)
+    await enter(page)
+    answer.release()
+    await banner(neighbour).waitFor()
+    await neighbour.waitForLoadState('networkidle')
+    assert.equal(neighbour.url(), `${shown}?view=neutral`)
+    assert.notInclude(await neighbour.locator('#main-content').innerText(), 'acheté')
+  })

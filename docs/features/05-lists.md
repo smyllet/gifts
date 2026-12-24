@@ -44,10 +44,13 @@ Un Manager du Destinataire, ou tout membre qui voit la Liste, peut choisir « Vu
 - La Vue neutre sert à parcourir : ni modifier, ni ajouter, ni partager, ni supprimer, même pour un Manager. Les seules actions restantes sont la lecture et « Quitter ».
 - Le Destinataire n'a pas de Vue neutre : avec ou sans `view`, sa page est la même.
 - Toute adresse qui contient `view`, même avec une valeur inconnue ou vide, est neutre : une faute de frappe ne montre jamais de secret.
-- Tous les liens de l'écran gardent la vue. Un onglet entré en Vue neutre y reste : adresse tapée, « Précédent », « Suivant », rechargement, page introuvable ou réponse en retard ramènent à la version neutre. Seuls « Quitter la vue neutre » et la fin de la session l'en font sortir.
+- Tous les liens de l'écran gardent la vue. Un navigateur entré en Vue neutre y reste, dans tous ses onglets : adresse tapée, prélecture, rechargement même partiel, « Précédent », « Suivant », nouvel onglet ou page introuvable ramènent à la version neutre. Seuls « Quitter la vue neutre » et la fin de la session l'en font sortir.
+- **Le serveur le sait** par un cookie (`gifts-neutral-view`), posé par toute page neutre. Tant qu'il est reçu, l'adresse ordinaire d'une Liste ou d'un Souhait répond par une redirection vers sa version neutre, avant toute lecture d'un secret. Seule sa présence compte : il ne contient aucune donnée et n'ouvre aucun droit. Pour le Destinataire, il ne change rien.
+- « Quitter » est une action (`DELETE /neutral-view`), jamais une adresse : ni lien, ni « Précédent », ni réponse en retard ne fait sortir. L'action est proposée sur la Liste et sur chaque Souhait. Se déconnecter efface aussi le cookie ; après une session expirée ou fermée à distance, c'est la connexion suivante qui l'efface.
+- Le cookie a la durée de la session et se prolonge à chaque page neutre : la Vue neutre ne finit jamais d'elle-même. Un navigateur fermé sans « Quitter » se rouvre en Vue neutre, « Quitter » visible.
 - L'historique est vidé à chaque page neutre d'une Liste ou d'un Souhait ([secrecy.md](../secrecy.md#les-chemins-détournés)). L'entrée et la sortie remplacent la page au lieu d'en ajouter une.
-- Une action de réservation en cours au moment d'entrer se termine sur le serveur, mais sa réponse ne ramène aucun secret dans l'onglet.
-- Ce réglage est propre à l'onglet : un autre onglet déjà ouvert sur la Liste garde sa vue.
+- Une action de réservation en cours au moment d'entrer se termine sur le serveur, mais sa réponse n'affiche aucun secret. Une action envoyée après l'entrée, même depuis un onglet resté en vue ordinaire, est refusée ([07](07-reservations.md#affichage)).
+- Un autre onglet déjà ouvert en vue ordinaire garde son écran jusqu'à ce qu'il reprenne le focus, redevienne visible ou change de page : il passe alors en Vue neutre.
 
 ## Données
 `lists`, `list_groups`.
@@ -61,6 +64,7 @@ Un Manager du Destinataire, ou tout membre qui voit la Liste, peut choisir « Vu
 | GET | `/lists/:id` | `lists.show` | `lists/show` |
 | PUT | `/lists/:id` | `lists.update` | — |
 | DELETE | `/lists/:id` | `lists.destroy` | — |
+| DELETE | `/neutral-view` | `neutral_view.destroy` | — |
 
 `lists.update` enregistre ensemble le nom, la date et les Groupes.
 
