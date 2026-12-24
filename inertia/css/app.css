@@ -1898,9 +1898,22 @@ a[href],
   flex: none;
 }
 
-.secrecy-banner span {
+.secrecy-banner p {
+  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.secrecy-banner .ui-button {
+  flex: none;
+  margin-right: -8px;
+  padding-inline: 16px;
+}
+
+.secrecy-banner.is-neutral {
+  border: 1.5px solid var(--color-input);
+  background: var(--color-card);
+  color: var(--color-foreground);
 }
 
 .choice-name {

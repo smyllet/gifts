@@ -156,7 +156,8 @@ test.group('Reservations on behalf of someone', (group) => {
       givers.map(({ id, text }: { id: string; text: string }) => [id, text]),
       [[papy, 'Papy l’offre']]
     )
-    assert.equal(wishes[wish].give.labels[papy], 'Papy l’offre : Théière')
+    assert.equal(wishes[wish].give.text, 'Papy l’offre')
+    assert.equal(wishes[wish].give.label, 'Papy l’offre : Théière')
     const path = `/wishes/${wish}/reservation`
     const alone = await manager.send('post', path, { giverId: paul.id })
     alone.assertStatus(422)
@@ -212,12 +213,13 @@ test.group('Reservations on behalf of someone', (group) => {
       const saved = await onlyReservation()
       assert.equal(saved.status, status)
     }
-    const { change } = (await secretsOf(client, boss, list)).wishes[wish]
+    const seen = await secretsOf(client, boss, list)
+    const { change } = seen.wishes[wish]
     assert.isNull(change.buy)
     assert.isFalse(change.variants)
     assert.equal(change.release.text, 'Papy ne l’offre plus')
     // An Admin releases what is not theirs: nothing here says who is told, or not.
-    assert.equal(change.release.help, '« Théière » redeviendra libre.')
+    assert.equal(change.release.help, '« Théière » redeviendra libre.')
     const released = await boss.send('delete', path)
     released.assertStatus(200)
     assert.isNull(await reservationOf(wish))
@@ -298,7 +300,8 @@ test.group('Reservations on behalf of someone', (group) => {
       const kept = await onlyReservation()
       assert.equal(kept.variant_id, red)
       assert.equal(kept.snapshot.title, 'Théière')
-      const { reservation } = (await secretsOf(client, member, list)).wishes[wish]
+      const others = await secretsOf(client, member, list)
+      const { reservation } = others.wishes[wish]
       assert.equal(reservation.label, 'Acheté par Papy')
       const stranger = await boss.send('delete', path)
       stranger.assertStatus(404)
@@ -314,8 +317,10 @@ test.group('Reservations on behalf of someone', (group) => {
     const { manager, group: rives, papy, list, wish } = await scene(client)
     const [red, blue] = await makeVariants(wish, ['Rouge', 'Bleue'])
     const id = await makeReservation(papy, wish, { variantId: red })
-    const variants = async () =>
-      (await secretsOf(client, manager, list)).wishes[wish].change.variants as boolean
+    const variants = async () => {
+      const secrets = await secretsOf(client, manager, list)
+      return secrets.wishes[wish].change.variants as boolean
+    }
     assert.isTrue(await variants())
     await leaveGroup(papy, rives)
     assert.isFalse(await variants())

@@ -7,7 +7,6 @@ import type { GiftAction, GiftState } from '~/types'
 /** The main action on a Wish: reserve it, then note that it is bought. */
 const props = defineProps<{
   gift: GiftState
-  labels: Record<string, string>
   busy: boolean
   busyLabel: string
   primary?: boolean
@@ -16,9 +15,8 @@ const emit = defineEmits<{ act: [action: GiftAction, trigger: HTMLElement] }>()
 
 const action = computed(() => {
   const { give, change, reservation } = props.gift
-  if (give) return { name: 'give' as const, text: props.labels.give, label: give.label }
-  if (change && !reservation?.bought)
-    return { name: 'buy' as const, text: props.labels.buy, label: change.buyLabel }
+  if (give) return { name: 'give' as const, ...give }
+  if (change?.buy && !reservation?.bought) return { name: 'buy' as const, ...change.buy }
   return null
 })
 

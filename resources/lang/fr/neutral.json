@@ -1,0 +1,13 @@
+{
+  "label": "Vue neutre",
+  "enter": "Vue neutre",
+  "enter_label": "Vue neutre",
+  "enter_title": "Passer en vue neutre ?",
+  "enter_help": "La liste s’affiche sans aucune réservation, pour la parcourir avec {name}.",
+  "enter_done": "Vue neutre activée.",
+  "quit": "Quitter",
+  "quit_label": "Quitter la vue neutre",
+  "quit_title": "Quitter la vue neutre ?",
+  "quit_help": "Les réservations seront de nouveau visibles à l’écran.",
+  "quit_done": "Vue normale."
+}

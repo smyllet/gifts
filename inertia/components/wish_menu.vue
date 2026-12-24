@@ -34,19 +34,19 @@ function trigger(id: string) {
   >
     <template v-if="gift?.change">
       <DropdownMenuItem
-        v-if="gift.reservation?.bought"
+        v-if="gift.change.buy && gift.reservation?.bought"
         @select="emit('gift', 'unbuy', trigger(triggerId))"
       >
         <Undo2 aria-hidden="true" />{{ giftLabels?.unbuy }}
       </DropdownMenuItem>
       <DropdownMenuItem
-        v-if="gift.variants.length"
+        v-if="gift.change.variants && gift.variants.length"
         @select="emit('gift', 'variant', trigger(triggerId))"
       >
         <List aria-hidden="true" />{{ giftLabels?.change_variant }}
       </DropdownMenuItem>
       <DropdownMenuItem @select="emit('gift', 'release', trigger(triggerId))">
-        <CircleX aria-hidden="true" />{{ giftLabels?.release }}
+        <CircleX aria-hidden="true" />{{ gift.change.release.text }}
       </DropdownMenuItem>
       <DropdownMenuSeparator v-if="edit" class="ui-menu-separator" />
     </template>

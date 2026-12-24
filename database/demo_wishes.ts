@@ -49,12 +49,28 @@ export const demoWishes: DemoWish[] = [
   { list: 5, title: 'Lampe de lecture', price: 2500, image: 'lampes' },
   { list: 6, title: 'Écharpe bien chaude', price: 3000, image: 'echarpe', favorite: true },
   { list: 6, title: 'Service à thé', image: 'theiere-ancienne' },
+  { list: 7, title: 'Assiettes pour le jardin', price: 1800, image: 'assiettes' },
+  { list: 7, title: 'Un tablier à grandes poches', price: 2200 },
+  {
+    list: 8,
+    title: 'Lampe d’établi',
+    image: 'lampes',
+    variants: [
+      { name: 'À pince', price: 1900, preferred: true },
+      { name: 'Sur pied', price: 3400 },
+    ],
+  },
+  { list: 8, title: 'Un carnet de croquis', price: 1200 },
 ]
 
-/** Who offers what. `wish` is a rank above; `giver`, a rank among the demo People. */
+/**
+ * Who offers what. `wish` is a rank above; `giver`, a rank among the demo People. `managed`: they
+ * reserve in the name of the Person they manage.
+ */
 export const demoReservations: Array<{
   wish: number
   giver: number
+  managed?: boolean
   variant?: number
   bought?: boolean
 }> = [
@@ -65,4 +81,6 @@ export const demoReservations: Array<{
   { wish: 10, giver: 1 },
   { wish: 11, giver: 0 },
   { wish: 12, giver: 3, bought: true },
+  { wish: 13, giver: 0, managed: true },
+  { wish: 15, giver: 0, variant: 0 },
 ]

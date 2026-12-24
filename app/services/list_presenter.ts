@@ -4,6 +4,7 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import env from '#start/env'
 import { imageUrl } from '#services/images'
 import { byName, type List } from '#services/lists'
+import { inView } from '#services/neutral_view'
 
 export type ListCard = ReturnType<typeof listCard>
 
@@ -70,7 +71,7 @@ type WishSummary = { photos: string[]; count: number }
 export function listCard(ctx: HttpContext, list: List, wishes?: WishSummary, draft = false) {
   return {
     id: list.id,
-    href: router.urlBuilder.urlFor('lists.show', { id: list.id }),
+    href: inView(ctx, router.urlBuilder.urlFor('lists.show', { id: list.id })),
     name: list.name,
     ...occasion(ctx, list.occasion_on),
     photos: wishes?.photos ?? [],

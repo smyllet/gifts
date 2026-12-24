@@ -14,7 +14,14 @@ import WishPanels from '~/components/wish_panels.vue'
 import WishVisit from '~/components/wish_visit.vue'
 import { appShell } from '~/composables/app_shell'
 import AppLayout from '~/layouts/app_layout.vue'
-import type { GiftSecrets, PageShell, PersonAppearance, WishEdit, WishLink } from '~/types'
+import type {
+  GiftSecrets,
+  NeutralMode,
+  PageShell,
+  PersonAppearance,
+  WishEdit,
+  WishLink,
+} from '~/types'
 
 const props = defineProps<
   PageShell & {
@@ -37,6 +44,7 @@ const props = defineProps<
     }>
     edit: WishEdit | null
     secrets: GiftSecrets | null
+    neutral: NeutralMode | null
     warning: string | null
     imagesUrl: string
     labels: Record<string, string>
@@ -49,7 +57,9 @@ const gifts = ref<InstanceType<typeof GiftPanels>>()
 const gift = computed(() => props.secrets?.wishes[props.id])
 const busy = computed(() => Boolean(gift.value && gifts.value?.pending === gift.value))
 const hasAction = computed(() =>
-  Boolean(busy.value || gift.value?.give || (gift.value?.change && !gift.value.reservation?.bought))
+  Boolean(
+    busy.value || gift.value?.give || (gift.value?.change?.buy && !gift.value.reservation?.bought)
+  )
 )
 </script>
 
@@ -139,7 +149,6 @@ const hasAction = computed(() =>
         <div v-if="gift && hasAction" class="detail-action">
           <GiftAction
             :gift="gift"
-            :labels="secrets!.labels"
             :busy="busy"
             :busy-label="labels.busy!"
             primary

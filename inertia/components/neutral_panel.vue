@@ -1,0 +1,88 @@
+<script setup lang="ts">
+import { router } from '@inertiajs/vue3'
+import { DialogDescription } from 'reka-ui'
+import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { Button } from '~/components/ui/button'
+import DialogContent from '~/components/ui/dialog/dialog_content.vue'
+import DialogTitle from '~/components/ui/dialog/dialog_title.vue'
+import type { NeutralView } from '~/types'
+
+/** Asks before the Secrets of a List go away, and before they come back. */
+const props = defineProps<{
+  neutral: NeutralView
+  labels: Record<string, string>
+  announce: (message: string) => void
+}>()
+const dialog = ref<InstanceType<typeof DialogContent>>()
+const cancel = ref<InstanceType<typeof Button>>()
+const busy = ref(false)
+let opener: HTMLElement | null = null
+
+async function open(trigger: HTMLElement | null) {
+  opener = trigger
+  props.announce('')
+  await nextTick()
+  dialog.value?.show()
+  cancel.value?.$el.focus()
+}
+
+function close() {
+  dialog.value?.close()
+  onClose()
+}
+
+function onClose() {
+  if (dialog.value?.element?.open) return
+  const focused = document.activeElement
+  if (focused && focused !== document.body) return
+  if (opener?.isConnected) opener.focus()
+  else document.getElementById('main-content')?.focus()
+}
+
+/** The page replaces this one, so that « Précédent » does not come back to it. */
+function confirm() {
+  if (busy.value) return
+  const { active, url, done } = props.neutral
+  let changed = false
+  busy.value = true
+  window.accountGuard.neutral(!active)
+  router.visit(url, {
+    replace: true,
+    preserveState: true,
+    onSuccess: () => (changed = true),
+    onFinish: async () => {
+      busy.value = false
+      await nextTick()
+      if (dialog.value?.element?.open) close()
+      props.announce(changed ? done : props.labels.failure!)
+    },
+  })
+}
+
+function onPageHide() {
+  if (dialog.value?.element?.open) close()
+}
+
+onMounted(() => window.addEventListener('pagehide', onPageHide))
+onUnmounted(() => window.removeEventListener('pagehide', onPageHide))
+
+defineExpose({ open })
+</script>
+
+<template>
+  <DialogContent ref="dialog" :busy="busy" :close-label="labels.close!" @close="onClose">
+    <form class="device-fields" @submit.prevent="confirm">
+      <DialogTitle tabindex="-1">{{ neutral.title }}</DialogTitle>
+      <p class="device-status" role="status">{{ busy ? labels.busy : '' }}</p>
+      <DialogDescription as="p">{{ neutral.help }}</DialogDescription>
+      <div class="device-actions panel-footer">
+        <Button ref="cancel" variant="secondary" type="button" :disabled="busy" @click="close">
+          {{ labels.cancel }}
+        </Button>
+        <Button type="submit" :aria-busy="busy" :aria-disabled="busy">
+          {{ busy ? labels.busy : neutral.action }}
+        </Button>
+      </div>
+    </form>
+  </DialogContent>
+</template>

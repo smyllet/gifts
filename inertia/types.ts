@@ -98,16 +98,35 @@ export type GiftState = {
     variant: string | null
     giver: PersonAppearance
   } | null
-  give: { url: string; label: string } | null
-  change: { url: string; buyLabel: string; releaseHelp: string; variantId: string | null } | null
+  give: { url: string; text: string; label: string } | null
+  change: {
+    url: string
+    buy: { text: string; label: string } | null
+    variants: boolean
+    variantId: string | null
+    release: { text: string; title: string; help: string }
+  } | null
   variants: Array<{ id: string; name: string; preferred: boolean; price: string | null }>
 }
 export type GiftSecrets = {
   notice: string
   giveTitle: string
   giveHelp: string
+  givers: Array<PersonAppearance & { id: string; text: string; help: string }>
   labels: Record<string, string>
   wishes: Record<string, GiftState>
+}
+/** The neutral view of a List shows no Secret. The Recipient, who reads none, is not offered it. */
+export type NeutralMode = { active: boolean }
+export type NeutralView = NeutralMode & {
+  url: string
+  suggested: boolean
+  label: string
+  action: string
+  actionLabel: string
+  title: string
+  help: string
+  done: string
 }
 export type GiftAction = 'give' | 'buy' | 'unbuy' | 'variant' | 'release'
 export type WishLink = { url: string; domain: string }

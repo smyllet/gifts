@@ -1,6 +1,7 @@
 import vine from '@vinejs/vine'
 
 export const createReservationValidator = vine.create({
+  giverId: vine.string().uuid().optional(),
   variantId: vine.string().uuid().nullable().optional(),
 })
 

@@ -32,8 +32,8 @@ async function scene(client: ApiClient) {
   return { boss, owner, giver, member, groups, list, theirs, wish, gift }
 }
 
-test.group('Removals', (group) => {
-  group.each.setup(async () => {
+test.group('Removals', (removals) => {
+  removals.each.setup(async () => {
     await clearPeople()
     await limiter.clear()
     return clearPeople
@@ -47,8 +47,10 @@ test.group('Removals', (group) => {
     await makeReservation(paul.id, wish)
     await makeReservation(zoe.id, gift)
     const path = `/admin/people/${paul.id}`
-    const count = async (table: string, column: string) =>
-      (await db.from(table).where(column, paul.id)).length
+    const count = async (table: string, column: string) => {
+      const rows = await db.from(table).where(column, paul.id)
+      return rows.length
+    }
     for (const name of ['', 'Pau', `${paul.name}x`, lea.name]) {
       const refused = await boss.send('delete', path, { name })
       assert.include([409, 422], refused.status())
@@ -101,7 +103,7 @@ test.group('Removals', (group) => {
     assert.equal(strip(read[0]), strip(read[1]))
     assert.include(
       strip(read[1]),
-      'Ses listes, son accès et ce que cette personne s’était engagée à offrir seront supprimés'
+      "Ses listes, son accès et ce que cette personne s'était engagée à offrir seront supprimés"
     )
   })
 

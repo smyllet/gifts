@@ -3,7 +3,7 @@ import router from '@adonisjs/core/services/router'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { SecrecyService, type WishReservation } from '#secrecy/secrecy_service'
 import { personViewer } from '#secrecy/viewer'
-import type { List, Person } from '#services/lists'
+import { giversFor, type List, type Person } from '#services/lists'
 import { shownPrice } from '#services/wish_presenter'
 import { variantsOf, visibleWishes, type Variant, type Wish } from '#services/wishes'
 
@@ -13,13 +13,11 @@ export type GiftState = GiftSecrets['wishes'][string]
 const labels = [
   'give',
   'which',
+  'who',
   'preferred',
-  'buy',
   'unbuy',
   'change_variant',
   'save',
-  'release',
-  'release_title',
   'release_submit',
 ] as const
 
@@ -51,13 +49,21 @@ export async function giftSecrets(
     .where('person_id', recipient.id)
     .select('id')
     .first()
-  const giver = await client.from('people').where('id', me).select('name').firstOrFail()
+  const givers = await giversFor(client, me, list)
   return {
     notice: i18n.t(`reservations.${account ? 'notice' : 'notice_no_account'}`, {
       name: recipient.name,
     }),
     giveTitle: i18n.t('reservations.give_to', { name: recipient.name }),
-    giveHelp: i18n.t('reservations.give_help', { giver: giver.name, name: recipient.name }),
+    giveHelp: i18n.t('reservations.give_help', { name: recipient.name }),
+    givers: givers.map(({ id, name, color, shape }) => ({
+      id,
+      name: id === me ? i18n.t('reservations.me') : name,
+      color,
+      shape,
+      text: id === me ? i18n.t('reservations.give') : i18n.t('reservations.give_for', { name }),
+      help: i18n.t('reservations.give_help_as', { giver: name, name: recipient.name }),
+    })),
     labels: Object.fromEntries(
       labels.map((label) => [label, i18n.t(`reservations.${label}`)])
     ) as Record<(typeof labels)[number], string>,
@@ -71,6 +77,7 @@ export async function giftSecrets(
             wish,
             closed,
             reservations.get(wish.id),
+            givers,
             variants.filter(({ wish_id: id }) => id === wish.id)
           ),
         ]
@@ -84,11 +91,13 @@ function state(
   wish: Wish,
   closed: boolean,
   reservation: WishReservation | undefined,
+  givers: Person[],
   variants: Variant[]
 ) {
   const { i18n, auth } = ctx
   const url = router.urlBuilder
-  const mine = reservation?.giver.id === auth.user!.personId
+  const me = auth.user!.personId
+  const mine = reservation?.giver.id === me
   const bought = reservation?.status === 'bought'
   return {
     title: wish.title,
@@ -115,16 +124,11 @@ function state(
         ? null
         : {
             url: url.urlFor('wish_reservations.store', { id: wish.id }),
-            label: i18n.t('reservations.give_title', { title: wish.title }),
+            ...giveTexts(ctx, givers, wish.title),
           },
     change:
-      reservation && mine
-        ? {
-            url: url.urlFor('reservations.update', { id: reservation.id }),
-            buyLabel: i18n.t('reservations.bought_title', { title: wish.title }),
-            releaseHelp: i18n.t('reservations.release_help', { title: wish.title }),
-            variantId: reservation.variantId,
-          }
+      reservation && (reservation.acted || auth.user!.isAdmin)
+        ? change(ctx, wish, reservation, givers)
         : null,
     variants: variants.map((variant) => ({
       id: variant.id,
@@ -132,5 +136,47 @@ function state(
       preferred: Boolean(variant.is_preferred),
       price: shownPrice(ctx, variant.price_cents),
     })),
+  }
+}
+
+/** With a single giver, nothing is asked: the button names them. */
+function giveTexts({ i18n, auth }: HttpContext, givers: Person[], title: string) {
+  const [only] = givers
+  const named = givers.length === 1 && only!.id !== auth.user!.personId
+  const name = only?.name
+  return {
+    text: i18n.t(`reservations.${named ? 'give_for' : 'give'}`, { name }),
+    label: i18n.t(`reservations.${named ? 'give_title_for' : 'give_title'}`, { name, title }),
+  }
+}
+
+/** What this reader may change. An Admin who does not act for the giver only releases. */
+function change(
+  { i18n, auth }: HttpContext,
+  { title }: Wish,
+  { id, giver, acted, variantId }: WishReservation,
+  givers: Person[]
+) {
+  const { name } = giver
+  const own = giver.id === auth.user!.personId
+  return {
+    url: router.urlBuilder.urlFor('reservations.update', { id }),
+    buy: acted
+      ? {
+          text: i18n.t(`reservations.${own ? 'buy' : 'buy_for'}`, { name }),
+          label: i18n.t(`reservations.${own ? 'bought_title' : 'bought_title_for'}`, {
+            name,
+            title,
+          }),
+        }
+      : null,
+    // The giver no longer follows a List they do not see themselves.
+    variants: acted && givers.some((person) => person.id === giver.id),
+    variantId,
+    release: {
+      text: i18n.t(`reservations.${own ? 'release' : 'release_for'}`, { name }),
+      title: i18n.t(`reservations.${own ? 'release_title' : 'release_title_for'}`, { name }),
+      help: i18n.t(`reservations.${acted ? 'release_help' : 'release_help_admin'}`, { title }),
+    },
   }
 }

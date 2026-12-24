@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { Link } from '@adonisjs/inertia/vue'
 import { Head } from '@inertiajs/vue3'
-import { ArrowLeft, ArrowUpDown, EyeOff, Pencil, Plus, Trash2 } from 'lucide-vue-next'
+import { ArrowLeft, ArrowUpDown, Eye, EyeOff, Pencil, Plus, Trash2 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import ActionMenu from '~/components/action_menu.vue'
 import AdminAction from '~/components/admin_action.vue'
 import GiftAction from '~/components/gift_action.vue'
 import GiftPanels from '~/components/gift_panels.vue'
+import NeutralPanel from '~/components/neutral_panel.vue'
 import PersonAvatar from '~/components/person_avatar.vue'
 import { Button } from '~/components/ui/button'
 import Card from '~/components/ui/card.vue'
@@ -19,7 +20,13 @@ import WishPanels from '~/components/wish_panels.vue'
 import { appShell } from '~/composables/app_shell'
 import { useFlashStatus } from '~/composables/flash_status'
 import AppLayout from '~/layouts/app_layout.vue'
-import type { GiftSecrets, PageShell, PersonAppearance, WishCard as Wish } from '~/types'
+import type {
+  GiftSecrets,
+  NeutralView,
+  PageShell,
+  PersonAppearance,
+  WishCard as Wish,
+} from '~/types'
 
 const props = defineProps<
   PageShell & {
@@ -40,6 +47,7 @@ const props = defineProps<
     removal: { url: string; title: string } | null
     wishes: Wish[]
     secrets: GiftSecrets | null
+    neutral: NeutralView | null
     wishActions: { storeUrl: string; orderUrl: string; warning: string | null } | null
     imagesUrl: string
     labels: Record<string, string>
@@ -51,12 +59,18 @@ const edition = ref<InstanceType<typeof AdminAction>>()
 const deletion = ref<InstanceType<typeof AdminAction>>()
 const panels = ref<InstanceType<typeof WishPanels>>()
 const gifts = ref<InstanceType<typeof GiftPanels>>()
+const neutralPanel = ref<InstanceType<typeof NeutralPanel>>()
 const order = ref<InstanceType<typeof WishOrder>>()
 const back = computed(() =>
   props.manages
     ? { href: props.myListsUrl, label: props.myListsLabel }
     : { href: props.homeUrl, label: props.homeLabel }
 )
+
+/** The answer of a reservation can arrive once the page is neutral. */
+function announceGift(message: string) {
+  if (props.secrets) status.value = message
+}
 
 function menuTrigger(id: string) {
   return document.getElementById(id)
@@ -77,7 +91,12 @@ function menuTrigger(id: string) {
       </Button>
     </template>
     <template #actions>
-      <ActionMenu v-if="removal || edit" v-slot="{ triggerId }" :label="labels.actions!" framed>
+      <ActionMenu
+        v-if="removal || (neutral && !neutral.active)"
+        v-slot="{ triggerId }"
+        :label="labels.actions!"
+        framed
+      >
         <DropdownMenuItem v-if="edit" @select="edition?.open(menuTrigger(triggerId))">
           <Pencil aria-hidden="true" />{{ labels.edit }}
         </DropdownMenuItem>
@@ -87,7 +106,14 @@ function menuTrigger(id: string) {
         >
           <ArrowUpDown aria-hidden="true" />{{ wishLabels.order }}
         </DropdownMenuItem>
-        <DropdownMenuItem destructive @select="deletion?.open(menuTrigger(triggerId))">
+        <DropdownMenuItem v-if="neutral" @select="neutralPanel?.open(menuTrigger(triggerId))">
+          <Eye aria-hidden="true" />{{ neutral.label }}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          v-if="removal"
+          destructive
+          @select="deletion?.open(menuTrigger(triggerId))"
+        >
           <Trash2 aria-hidden="true" />{{ labels.delete }}
         </DropdownMenuItem>
       </ActionMenu>
@@ -114,10 +140,20 @@ function menuTrigger(id: string) {
         >
           <Plus aria-hidden="true" />{{ wishLabels.add }}
         </Button>
-        <div v-if="secrets" class="secrecy-line">
-          <p class="secrecy-banner">
-            <EyeOff aria-hidden="true" /><span>{{ secrets.notice }}</span>
-          </p>
+        <div v-if="neutral" class="secrecy-line">
+          <div class="secrecy-banner" :class="{ 'is-neutral': neutral.active }">
+            <component :is="neutral.active ? Eye : EyeOff" aria-hidden="true" />
+            <p>{{ secrets?.notice ?? neutral.label }}</p>
+            <Button
+              v-if="neutral.active || neutral.suggested"
+              type="button"
+              variant="secondary"
+              :aria-label="neutral.actionLabel"
+              @click="neutralPanel?.open($event.currentTarget as HTMLElement)"
+            >
+              {{ neutral.action }}
+            </Button>
+          </div>
         </div>
       </div>
     </template>
@@ -146,7 +182,6 @@ function menuTrigger(id: string) {
             <template v-if="secrets?.wishes[wish.id]" #action>
               <GiftAction
                 :gift="secrets.wishes[wish.id]!"
-                :labels="secrets.labels"
                 :busy="gifts?.pending === secrets.wishes[wish.id]"
                 :busy-label="labels.busy!"
                 @act="(action, trigger) => gifts?.run(action, secrets!.wishes[wish.id]!, trigger)"
@@ -164,6 +199,13 @@ function menuTrigger(id: string) {
       v-if="secrets"
       ref="gifts"
       :secrets="secrets"
+      :labels="labels"
+      :announce="announceGift"
+    />
+    <NeutralPanel
+      v-if="neutral"
+      ref="neutralPanel"
+      :neutral="neutral"
       :labels="labels"
       :announce="(message) => (status = message)"
     />

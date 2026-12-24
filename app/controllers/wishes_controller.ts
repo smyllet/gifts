@@ -6,6 +6,7 @@ import { imageUrl } from '#services/images'
 import { actedFor, changeList, changeListOfWish } from '#services/list_change'
 import { listLabels, ofPerson } from '#services/list_presenter'
 import { visibleLists, type Person } from '#services/lists'
+import { inView, neutralMode } from '#services/neutral_view'
 import { pageShell } from '#services/page_shell'
 import { giftSecrets } from '#services/reservation_presenter'
 import {
@@ -47,8 +48,9 @@ export default class WishesController {
       .select('id', 'name', 'color', 'shape')
       .firstOrFail()
     const variants = await variantsOf(client, [wish.id])
+    const neutral = neutralMode(ctx, person)
     const manages = Boolean(await actedFor(client, me, person.id))
-    const editable = manages && !list.archived_at
+    const editable = manages && !neutral?.active && !list.archived_at
     const image = wish.image_id
       ? await db.from('images').where('id', wish.image_id).select('width', 'height').firstOrFail()
       : null
@@ -57,7 +59,7 @@ export default class WishesController {
       person: { name: person.name, color: person.color, shape: person.shape },
       manages,
       list: {
-        href: router.urlBuilder.urlFor('lists.show', { id: list.id }),
+        href: inView(ctx, router.urlBuilder.urlFor('lists.show', { id: list.id })),
         name:
           person.id === me
             ? list.name
@@ -83,7 +85,8 @@ export default class WishesController {
       })),
       edit: editable ? wishEdit(ctx, wish, variants) : null,
       warning: editable ? await wishWarning(ctx, client, person) : null,
-      secrets: await giftSecrets(ctx, client, list, person, wish.id),
+      neutral,
+      secrets: neutral?.active ? null : await giftSecrets(ctx, client, list, person, wish.id),
       imagesUrl: router.urlBuilder.urlFor('images.store'),
       labels: listLabels(ctx),
       wishLabels: wishLabels(ctx),

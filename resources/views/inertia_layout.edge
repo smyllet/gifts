@@ -24,31 +24,67 @@
             // The names Inertia gives to the key of this tab's history.
             for (const name of ['historyKey', 'historyIv']) sessionStorage.removeItem(name)
           } catch {}
-          // The same page refused twice in a row would be refused for ever: it stays hidden.
+          // The answer of the former session can still arrive after a reload or two. A page refused
+          // again and again would be refused for ever: it stays hidden.
           const refused = marker ?? ''
-          if (history.state?.refused === refused) return
-          history.replaceState({ refused }, '')
+          const tries = history.state?.refused === refused ? history.state.tries : 0
+          if (tries === 3) return
+          history.replaceState({ refused, tries: tries + 1 }, '')
           location.reload()
         }
 
+        // A tab in the neutral view of a List never shows an ordinary one again, whatever the way:
+        // history, typed address, late answer. Only « Quitter » ends it, or the end of the session.
+        const neutral = (active) => {
+          try {
+            if (active) sessionStorage.setItem('gifts-neutral', '1')
+            else sessionStorage.removeItem('gifts-neutral')
+          } catch {}
+        }
+        const wantsNeutral = () => {
+          try {
+            return sessionStorage.getItem('gifts-neutral') !== null
+          } catch {
+            return false
+          }
+        }
+        const isOrdinary = () =>
+          /^\/(lists|wishes)\//.test(location.pathname) &&
+          !new URLSearchParams(location.search).has('view')
+        const toNeutral = () => {
+          document.documentElement.hidden = true
+          const url = new URL(location.href)
+          url.searchParams.set('view', 'neutral')
+          url.hash = ''
+          location.replace(url)
+        }
+
         const check = (event) => {
-          if (isCurrent(shown)) return
+          const current = isCurrent(shown)
+          if (current && !(wantsNeutral() && isOrdinary())) return
           event?.stopImmediatePropagation()
-          leave(shown)
+          if (current) toNeutral()
+          else leave(shown)
         }
 
         window.accountGuard = {
           check,
           /** A partial answer is merged into the page on screen: both must come from the same session. */
-          admits(marker) {
-            if (isCurrent(marker) && (!marker || !shown || marker === shown)) return true
-            leave(marker)
+          admits(marker, active) {
+            if (!isCurrent(marker) || (marker && shown && marker !== shown)) leave(marker)
+            else if (active === false && wantsNeutral()) toNeutral()
+            else return true
             return false
           },
-          show(marker) {
+          /** `active` is only known to the pages of a List: the others change nothing. */
+          show(marker, active) {
             shown = marker
+            if (marker === null) neutral(false)
+            else if (typeof active === 'boolean') neutral(active)
             check()
           },
+          neutral,
+          wantsNeutral,
         }
 
         // Before Inertia, whose own `popstate` listener renders the page it finds. The window alone:
@@ -56,6 +92,8 @@
         for (const type of ['popstate', 'pageshow', 'focus']) addEventListener(type, check)
         document.addEventListener('visibilitychange', check)
 
+        if (shown === null) neutral(false)
+        if ({{{ js.stringify(page.props.neutral?.active ?? false) }}}) neutral(true)
         if (isCurrent(shown) && history.state?.refused !== undefined) history.replaceState(null, '')
         check()
       }
