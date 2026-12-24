@@ -507,11 +507,11 @@ async function sharedBrowser(assert: Assert, context: BrowserContext, key: strin
   const owner = await member(assert, context, ownerName)
   await signOut(owner.page)
   const giver = await member(assert, context, giverName)
-  const { list, lantern } = shareList(key, ownerName, [giverName])
-  await giver.page.goto(list)
+  const urls = shareList(key, ownerName, [giverName])
+  await giver.page.goto(urls.list)
   await giver.page.getByRole('button', { name: 'Je l’offre : Lanterne' }).click()
   await card(giver.page, 'Lanterne').getByText('Tu l’offres · Réservé').waitFor()
-  return { owner: owner.page, ownerName, giver: giver.page, list, lantern }
+  return { owner: owner.page, ownerName, giver: giver.page, ...urls }
 }
 
 test('AUTH-16 no tab shows the previous Account’s Reservations: {incident}')
@@ -619,6 +619,118 @@ test(
     assert.deepEqual(sightings.slice(0, 1), [])
     await arrived.waitFor()
     assert.notInclude(await other.content(), 'Tu l’offres')
+  })
+
+/** Changes the Account behind `tab`, whose page shows a Reservation, then has it looked at again. */
+async function expectNoLeftover(
+  assert: Assert,
+  tab: Page,
+  { giver, owner, ownerName }: Awaited<ReturnType<typeof sharedBrowser>>,
+  release = () => {}
+) {
+  const lookAgain = () =>
+    tab.evaluate(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      dispatchEvent(new Event('focus'))
+    })
+  // The same Account keeps its page, without any reload.
+  await tab.evaluate(() => (document.title = 'kept'))
+  await lookAgain()
+  await tab.getByText('Tu l’offres · Réservé').waitFor()
+  assert.equal(await tab.title(), 'kept')
+
+  const sightings: string[] = []
+  await tab.exposeFunction('sighted', (path: string) => sightings.push(path))
+  await tab.evaluate(watchForSecret)
+  await tab.addInitScript(watchForSecret)
+  await signOut(giver)
+  await signIn(owner, ownerName)
+  await tab.route('**/*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await route.fallback()
+  })
+  const arrived = tab.getByRole('heading', { level: 1, name: /Solstice|Lanterne/ })
+  const settled = async () => {
+    await tab.waitForLoadState('networkidle')
+    assert.deepEqual(sightings.slice(0, 1), [])
+    await arrived.waitFor()
+    assert.notInclude(await tab.content(), 'Tu l’offres')
+  }
+  const reloaded = tab.waitForEvent('load', { timeout: 5000 }).catch(() => null)
+  await lookAgain()
+  release()
+  await reloaded
+  await settled()
+  await tab.goBack()
+  await settled()
+}
+
+test('AUTH-16 no tab shows the previous Account’s Reservations: script {file} is {fate}')
+  .with([
+    { key: 'e00d', file: 'app', fate: 'lost' },
+    { key: 'e00e', file: 'show', fate: 'lost' },
+    { key: 'e00f', file: 'gift', fate: 'lost' },
+    { key: 'e010', file: 'arrow-left', fate: 'lost' },
+    { key: 'e011', file: 'app', fate: 'late' },
+  ])
+  .run(async ({ assert, browserContext }, { key, file, fate }) => {
+    const browser = await sharedBrowser(assert, browserContext, key)
+    const other = await browserContext.newPage()
+    other.setDefaultTimeout(5000)
+    await other.goto(browser.list)
+    let missing = 0
+    const released = Promise.withResolvers<void>()
+    await other.route(new RegExp(`/assets/${file}-[^/]*\\.js$`), async (route) => {
+      missing++
+      if (fate === 'lost') return route.abort()
+      await released.promise
+      await route.fallback()
+    })
+    await other.goto(browser.lantern, { waitUntil: 'commit' })
+    await other.getByText('Tu l’offres · Réservé').waitFor()
+    if (fate === 'lost') await other.waitForLoadState('networkidle')
+    assert.isAbove(missing, 0)
+    await expectNoLeftover(assert, other, browser, released.resolve)
+  })
+
+test('AUTH-16 no tab shows the previous Account’s Reservations: a visit is {fate}')
+  .with([
+    { key: 'e012', fate: 'left by Back' },
+    { key: 'e013', fate: 'replaced by another' },
+    { key: 'e014', fate: 'stopped by a lost script' },
+  ])
+  .run(async ({ assert, browserContext }, { key, fate }) => {
+    const browser = await sharedBrowser(assert, browserContext, key)
+    const other = await browserContext.newPage()
+    other.setDefaultTimeout(5000)
+    const lantern = other.getByRole('link', { name: 'Lanterne', exact: true })
+    await other.goto(browser.list)
+    await lantern.click()
+    await other.waitForURL(browser.lantern)
+    await other.getByRole('link', { name: 'Solstice' }).first().click()
+    await other.waitForURL(browser.list)
+    using fixture = new DatabaseSync(production.databasePath)
+    fixture.prepare('DELETE FROM wishes WHERE id = ?').run(browser.scarf.split('/').at(-1)!)
+
+    // The error page is answered, but its component has yet to load.
+    const requested = Promise.withResolvers<void>()
+    const released = Promise.withResolvers<void>()
+    await other.route(/\/assets\/error-[^/]*\.js$/, async (route) => {
+      requested.resolve()
+      if (fate === 'stopped by a lost script') return route.abort()
+      await released.promise
+      await route.fallback()
+    })
+    await other.getByRole('link', { name: 'Écharpe', exact: true }).click()
+    await requested.promise
+    if (fate === 'left by Back') await other.evaluate(() => history.back())
+    if (fate === 'replaced by another') await lantern.click()
+    if (fate === 'left by Back') await other.waitForURL(browser.lantern)
+    released.resolve()
+    if (fate === 'replaced by another') await other.waitForURL(browser.lantern)
+    await other.waitForLoadState('networkidle')
+    await other.getByText('Tu l’offres · Réservé').waitFor()
+    await expectNoLeftover(assert, other, browser)
   })
 
 test('AUTH-16 two tabs of the same Account keep their own history', async ({
