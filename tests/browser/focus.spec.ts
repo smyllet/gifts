@@ -202,7 +202,9 @@ test('The notification leaves the focused action of the last Wish visible at {wi
     assert.deepEqual(errors, [])
   })
 
-test('SUR-1 no fixed bar hides « Proposer une surprise » from the keyboard at {width}x{height}, {wishes} Wishes')
+test(
+  'SUR-1 no fixed bar hides « Proposer une surprise » from the keyboard at {width}x{height}, {wishes} Wishes'
+)
   .with([
     { key: 'd400', width: 390, height: 844, wishes: 5 },
     { key: 'd401', width: 390, height: 700, wishes: 5 },
@@ -228,7 +230,9 @@ test('SUR-1 no fixed bar hides « Proposer une surprise » from the keyboard at 
     assert.deepEqual(errors, [])
   })
 
-test('SUR-1 a Surprise that could not be sent says so on screen, and the panel follows the keyboard at {width}x{height}')
+test(
+  'SUR-1 a Surprise that could not be sent says so on screen, and the panel follows the keyboard at {width}x{height}'
+)
   .with([
     { key: 'd500', width: 390, height: 844 },
     { key: 'd501', width: 360, height: 640 },
@@ -239,7 +243,8 @@ test('SUR-1 a Surprise that could not be sent says so on screen, and the panel f
     await member(assert, browserContext, `Clémentin-${key}`)
     const { page, errors } = await member(assert, authorContext, `Ondeline-${key}`)
     const { list } = shareList(key, `Clémentin-${key}`, [`Ondeline-${key}`])
-    for (const name of ['Papyrus', 'Mamiris', 'Tontonin']) adopt(key, `Ondeline-${key}`, `${name}-${key}`)
+    for (const name of ['Papyrus', 'Mamiris', 'Tontonin'])
+      adopt(key, `Ondeline-${key}`, `${name}-${key}`)
     await page.setViewportSize({ width, height })
     await page.goto(list)
     await tabTo(page.getByRole('button', { name: 'Proposer une surprise' }))

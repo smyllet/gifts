@@ -921,8 +921,7 @@ test.group('Surprises', (surprises) => {
       assert.equal(opened.text().replaceAll(id, 'ID'), missing.text().replaceAll(unknown, 'ID'))
     }
     // The address of a picture kept by the browser shows it no more than the page.
-    for (const image of [shown, kept])
-      assert.equal(await imageStatus(client, browser, image), 404)
+    for (const image of [shown, kept]) assert.equal(await imageStatus(client, browser, image), 404)
     assert.equal(await imageStatus(client, browser, picture), 200)
 
     const rows = () =>

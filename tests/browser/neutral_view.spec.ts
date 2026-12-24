@@ -734,10 +734,9 @@ test('LST-9 the banner keeps « Quitter » on the line of its text at {width}x{h
     await page.setViewportSize({ width, height })
     for (const address of [list, lantern]) {
       await page.goto(`${address}?view=neutral`)
-      const banner = page.locator('.secrecy-banner.is-neutral')
-      await banner.getByRole('button', { name: 'Quitter la vue neutre' }).waitFor()
+      await banner(page).getByRole('button', { name: 'Quitter la vue neutre' }).waitFor()
       assert.deepInclude(await bannerShape(page), { cut: [], beside: true, inside: true })
-      const box = await banner.boundingBox()
+      const box = await banner(page).boundingBox()
       assert.deepEqual([box!.width, box!.height].map(Math.round), [240, 62])
     }
     assert.deepEqual(errors, [])
