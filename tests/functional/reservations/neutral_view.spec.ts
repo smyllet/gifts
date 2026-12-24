@@ -47,10 +47,10 @@ test.group('The neutral view of a browser', (group) => {
   })
 
   test('LST-9 the neutral view is known to the server, which sends no gift at any address: {who}')
-    .with([{ who: 'zoe' }, { who: 'paul' }] as const)
+    .with([{ who: 'zoe' }, { who: 'paul' }])
     .run(async ({ assert, client }, { who }) => {
       const { list, wish, ...rest } = await scene(client)
-      const session = rest[who]
+      const session = who === 'zoe' ? rest.zoe : rest.paul
       const [listPage, wishPage] = [`/lists/${list}`, `/wishes/${wish}`]
       for (const path of [listPage, wishPage]) {
         const ordinary = await client.get(path).cookies(session)
