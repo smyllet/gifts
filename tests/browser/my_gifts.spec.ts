@@ -60,7 +60,8 @@ test('GFT-11 Paul sees the change then the removal, while Léa changes her List 
   await card(paul.page, 'Lanterne').getByText('Réservé', { exact: true }).waitFor()
   assert.equal(await paul.page.locator('.gift-alert').count(), 0)
 
-  const answers = production.recordAnswers()
+  // Only what the server sends while Léa acts: what Paul reads next is his.
+  const edited = production.recordAnswers()
   const panel = panelOf(lea.page)
   const act = async (title: string, action: string) => {
     await lea.page.getByRole('button', { name: `Actions pour ${title}` }).click()
@@ -71,6 +72,8 @@ test('GFT-11 Paul sees the change then the removal, while Léa changes her List 
   await panel.getByLabel('Titre').fill('Grande lanterne')
   await panel.getByRole('button', { name: 'Enregistrer' }).click()
   await lea.page.getByRole('link', { name: 'Grande lanterne', exact: true }).waitFor()
+  await lea.page.waitForLoadState('networkidle')
+  const received = [...edited]
 
   await paul.page.reload()
   const gift = card(paul.page, 'Lanterne')
@@ -81,7 +84,9 @@ test('GFT-11 Paul sees the change then the removal, while Léa changes her List 
   const seen = card(paul.page, 'Grande lanterne')
   await seen.waitFor()
   assert.equal(await seen.locator('.gift-alert').count(), 0)
+  await paul.page.waitForLoadState('networkidle')
 
+  const removed = production.recordAnswers()
   await act('Grande lanterne', 'Retirer')
   await panel.getByText('Si quelqu’un l’avait réservé, il sera prévenu.').waitFor()
   await panel.getByRole('button', { name: 'Retirer', exact: true }).click()
@@ -90,9 +95,10 @@ test('GFT-11 Paul sees the change then the removal, while Léa changes her List 
   await lea.page.getByText('Tu n’as rien réservé pour l’instant.').waitFor()
   await lea.page.waitForLoadState('networkidle')
   // Whatever Léa received, nothing names Paul or says that someone gives her anything.
-  assert.isAbove(answers.length, 5)
+  received.push(...removed)
+  assert.isAbove(received.length, 5)
   assert.deepEqual(
-    answers.filter((answer) => /Paulin|"bought"|Tu l’offres/.test(answer)),
+    received.filter((answer) => /Paulin|"bought"|Tu l’offres/.test(answer)),
     []
   )
 
