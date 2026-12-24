@@ -6,7 +6,7 @@ import limiter from '@adonisjs/limiter/services/main'
 import HttpExceptionHandler from '#exceptions/handler'
 import { demoPeople } from '#services/demo_account'
 import { managerApi, managerSession } from '#tests/helpers/managers'
-import { appoint, makeGroup, makeList } from '#tests/helpers/lists'
+import { appoint, joinGroup, makeGroup, makeList } from '#tests/helpers/lists'
 import {
   imageStatus,
   makeImage,
@@ -16,9 +16,11 @@ import {
   variantForm,
   wishForm,
 } from '#tests/helpers/wishes'
+import { comparable, makeSurprise } from '#tests/helpers/surprises'
 import { clearPeople, makeReservation, onlyReservation } from '#tests/helpers/reservations'
 
 const [admin, lea, paul, zoe] = demoPeople
+const unknown = '019b3f42-8500-7010-8000-00000000dead'
 
 async function signIn(client: ApiClient, person: (typeof demoPeople)[number]) {
   const cookies = await managerSession(client, person)
@@ -94,6 +96,46 @@ test.group('Withdrawals', (group) => {
         released.assertStatus(200)
       }
       assert.lengthOf(new Set(answers), 1)
+    })
+
+  test('RSV-7 a trace answers like an unknown one to all but its giver and their Managers: {gift}')
+    .with([
+      { gift: 'Wish', withdrawn: 'wishes' },
+      { gift: 'Wish of a deleted List', withdrawn: 'lists' },
+      { gift: 'Surprise', withdrawn: 'surprises' },
+      { gift: 'Surprise of a deleted List', withdrawn: 'lists' },
+    ])
+    .run(async ({ assert, client }, { gift, withdrawn }) => {
+      const { owner, giver, boss, group: rives, list, wish } = await scene(client)
+      // An Admin and a Manager of the Recipient, who both see the List.
+      await joinGroup(admin.id, rives)
+      const manager = await signIn(client, zoe)
+      await appoint(zoe.id, lea.id)
+      const surprise = await makeSurprise(list, admin.id)
+      const id = await makeReservation(paul.id, gift.startsWith('Wish') ? wish : surprise)
+      const ids: Record<string, string> = { wishes: wish, lists: list, surprises: surprise }
+      const remover = withdrawn === 'surprises' ? boss : owner
+      const removed = await remover.send('delete', `/${withdrawn}/${ids[withdrawn]}`)
+      removed.assertStatus(200)
+      const before = await onlyReservation()
+      assert.isNotNull(before.withdrawn_at)
+      for (const { send } of [boss, manager, owner])
+        for (const [method, body] of [
+          ['put', { status: 'bought' }],
+          ['put', { status: 'x' }],
+          ['delete', {}],
+        ] as const) {
+          const refused = await send(method, `/reservations/${id}`, body)
+          const missing = await send(method, `/reservations/${unknown}`, body)
+          refused.assertStatus(404)
+          assert.deepEqual(comparable(refused), comparable(missing))
+        }
+      assert.deepEqual(await onlyReservation(), before)
+      await appoint(zoe.id, paul.id)
+      const bought = await manager.send('put', `/reservations/${id}`, { status: 'bought' })
+      bought.assertStatus(200)
+      const released = await giver.send('delete', `/reservations/${id}`)
+      released.assertStatus(200)
     })
 
   test('Losing the Group, the sharing or the giver leaves the Wish and answers alike')

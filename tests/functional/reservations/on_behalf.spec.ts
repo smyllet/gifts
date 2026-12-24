@@ -347,8 +347,8 @@ test.group('Reservations on behalf of someone', (group) => {
       await manager.send('delete', paths[0]),
     ]
     for (const answer of [refused, ordinary]) {
-      answer.assertStatus(403)
-      answer.assertBody({ message: forbidden })
+      answer.assertStatus(404)
+      assert.equal(answer.text(), before[0])
     }
     assert.deepEqual(await recipients(), before)
     assert.lengthOf(new Set(before), 1)

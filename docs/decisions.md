@@ -204,7 +204,7 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - Quand plusieurs Personnes sont proposées, aucune n'est cochée d'avance : le choix engage quelqu'un. Avec une seule, son nom est sur le bouton.
 - Changer de Variante demande que la Personne qui offre voie encore elle-même la Liste, même si son Manager la voit par un autre chemin : la nouvelle copie lui révélerait des données récentes.
 - Un Admin qui libère lit une confirmation sans « Personne n'est prévenu » : la spec prévoit de prévenir la Personne concernée, ce qui arrive en L17. D'ici là, rien à l'écran ne promet cette notification.
-- Un Admin ne libère que la Réservation d'un Souhait qui existe encore (A105). Depuis une page périmée, il effacerait sinon la trace que garde celui qui offre. Il lit alors le même refus 403 qu'un simple lecteur ; le Destinataire reçoit toujours 404, avant comme après le retrait.
+- Un Admin ne libère que la Réservation d'un Souhait qui existe encore (A105). Depuis une page périmée, il effacerait sinon la trace que garde celui qui offre. Il reçoit alors un 404, comme tout autre lecteur (R52, L11) ; le Destinataire reçoit toujours 404, avant comme après le retrait.
 - La Vue neutre sert à parcourir : elle cache aussi modification, partage et suppression à un Manager. L'enfant qui tient l'appareil ne peut rien changer.
 - Une adresse avec `view` est neutre quelle que soit sa valeur. Le Destinataire, lui, reçoit la même page avec ou sans `view`.
 - La Vue neutre reste possible sur une Liste archivée, que seuls voient les Managers du Destinataire. La maquette ne la montrait pas ; la spec la donne à tout lecteur de la Liste.
@@ -233,6 +233,8 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - « Je l'offre moi-même » engage la Personne au nom de qui la Surprise est proposée. Quand c'est une autre, la case porte son nom (« Lumine l'offre »).
 - Avec plusieurs auteurs possibles, aucun n'est coché d'avance, comme en L10. La maquette cochait « Moi ». Avec un seul qui n'est pas soi, une phrase le nomme.
 - Le retrait garde toujours la trace d'une Réservation, même quand celui qui retire est celui qui offre : la spec ne prévoit pas d'exception, et une trace en trop se supprime. Ensuite, seul celui qui offre et ses Managers y ont accès.
+- Pour tous les autres, Admin compris, la trace d'un cadeau retiré répond le 404 d'un identifiant inconnu, et non plus 403 (R52) : le 403 disait qu'elle existe encore. RSV-7 décrit un cadeau encore sur la Liste ; `SecrecyService.reservation` applique la règle pour toutes les routes.
+- Un lecteur qui perd la Liste pendant la lecture d'une Surprise reçoit 404, et non une erreur (R53).
 - L'image d'une Surprise se lit par les lecteurs de la Liste sauf le Destinataire, et, une fois la Surprise retirée, par celui qui offre. Le Destinataire reçoit 404 dans tous les cas, même Admin ou Manager de l'auteur. `SecrecyService.showsImage` répond pour les deux.
 - Une image envoyée et refusée au Destinataire reste une image jamais rattachée : elle suit le nettoyage prévu pour toutes, sans règle à part.
 - Une Surprise n'a pas de page neutre : son adresse répond 404 dès que la page est neutre ou que le navigateur est en Vue neutre. Rediriger vers la Liste aurait dit qu'il y avait quelque chose à cette adresse.

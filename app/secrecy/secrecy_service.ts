@@ -199,7 +199,8 @@ export class SecrecyService {
 
   /**
    * A Reservation, for whoever may know it exists: its giver and their Managers, even without
-   * access to the List any more, and the readers of the List. For anyone else, and always for the Recipient, `null`.
+   * access to the List any more, and the readers of the List as long as the Wish or the Surprise is
+   * there. For anyone else, and always for the Recipient, `null`.
    */
   static async reservation(
     client: QueryClientContract,
@@ -213,9 +214,12 @@ export class SecrecyService {
     const people = await this.actedFor(client, me)
     const acted = people.has(reservation.giverPersonId)
     if (acted) return { reservation, acted }
+    // Once its gift is withdrawn, it is only the giver's own trace.
+    const { listId, wishId, surpriseId } = reservation
     const known =
-      reservation.listId &&
-      (await visibleLists(client, me).where('lists.id', reservation.listId).first())
+      listId &&
+      (wishId || surpriseId) &&
+      (await visibleLists(client, me).where('lists.id', listId).first())
     return known ? { reservation, acted } : null
   }
 

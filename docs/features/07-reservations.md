@@ -27,9 +27,10 @@ Dire « je l'offre », pour que personne d'autre ne l'achète, sans que le Desti
 ### Libérer
 - « Je ne l'offre plus », après confirmation, depuis Réservé ou Acheté. Le Souhait redevient libre. Personne n'est prévenu.
 - Peuvent changer l'état ou libérer : la Personne qui offre et ses Managers.
-- **Un Admin** peut libérer la Réservation d'un autre sur une Liste **qu'il voit par les règles ordinaires**, sauf s'il en est le Destinataire, et seulement tant que le Souhait existe : après le retrait, la trace n'appartient plus qu'à celui qui offre, et l'Admin reçoit le 403 d'un simple lecteur. La Personne concernée est prévenue ([13](13-notifications.md)).
+- **Un Admin** peut libérer la Réservation d'un autre sur une Liste **qu'il voit par les règles ordinaires**, sauf s'il en est le Destinataire, et seulement tant que le Souhait existe : après le retrait, la trace n'appartient plus qu'à celui qui offre. La Personne concernée est prévenue ([13](13-notifications.md)).
 - La confirmation dit « Personne n'est prévenu » à celui qui offre et à ses Managers, jamais à un Admin qui libère pour un autre.
 - Un Manager du Destinataire ou un simple lecteur qui n'est ni celui qui offre, ni son Manager, ni Admin reçoit 403. Une Personne qui ne voit pas la Liste reçoit 404.
+- Une fois le Souhait ou la Surprise retiré, ou la Liste supprimée, seuls la Personne qui offre et ses Managers ont accès à la trace. Tous les autres, même Admin, reçoivent le 404 d'un identifiant inconnu : un 403 leur dirait qu'elle existe.
 
 ### Interdictions
 - Nul ne réserve sur sa propre Liste, même par un Manager, et nul ne réserve pour un autre sur **sa** propre Liste ([qui peut réserver](../secrecy.md#qui-peut-réserver-ou-proposer-une-surprise)). Réponse : 404.
