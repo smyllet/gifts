@@ -2147,7 +2147,10 @@ test('LST-11 a List shared with Famille reaches the home of its members and of n
   await paul.getByRole('heading', { name: 'Léaline', exact: true }).waitFor()
   await paul.getByRole('link', { name: 'Noël enchanté' }).click()
   await paul.getByRole('heading', { name: 'Noël enchanté', level: 1 }).waitFor()
-  assert.equal(await paul.getByRole('button', { name: 'Actions de la liste' }).count(), 0)
+  // A member changes nothing on this List: they only choose how to look at it.
+  await paul.getByRole('button', { name: 'Actions de la liste' }).click()
+  await paul.getByRole('menu').waitFor()
+  assert.deepEqual(await paul.getByRole('menuitem').allTextContents(), ['Vue neutre'])
 
   await zoe.goto(production.httpsUrl)
   await zoe.getByRole('heading', { name: 'Léaline', exact: true }).waitFor()

@@ -64,7 +64,9 @@ export function adopt(key: string, manager: string, name: string) {
   const id = randomUUIDv7()
   fixture.prepare('INSERT INTO people (id, name) VALUES (?, ?)').run(id, name)
   fixture
-    .prepare('INSERT INTO group_people (group_id, person_id) SELECT id, ? FROM groups WHERE name = ?')
+    .prepare(
+      'INSERT INTO group_people (group_id, person_id) SELECT id, ? FROM groups WHERE name = ?'
+    )
     .run(id, key)
   fixture
     .prepare(
@@ -93,7 +95,8 @@ export function dismissAdmin(name: string) {
 
 export const card = (page: Page, title: string) =>
   page.locator('.wish-card').filter({ has: page.getByRole('heading', { name: title }) })
-export const focused = (target: Locator) => target.and(target.page().locator(':focus-visible')).waitFor()
+export const focused = (target: Locator) =>
+  target.and(target.page().locator(':focus-visible')).waitFor()
 
 export async function tabTo(target: Locator) {
   for (let tab = 0; tab < 30; tab++) {
@@ -110,8 +113,7 @@ export async function walkBack(page: Page, look: () => Promise<unknown> = async 
     await page.evaluate(() => history.back())
     // A page can give itself up on the way for another address, at the same place.
     await page.waitForFunction(
-      (expected) =>
-        navigation.currentEntry?.index === expected && !document.documentElement.hidden,
+      (expected) => navigation.currentEntry?.index === expected && !document.documentElement.hidden,
       index
     )
     await page.waitForLoadState('networkidle')

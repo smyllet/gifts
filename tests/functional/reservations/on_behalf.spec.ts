@@ -171,7 +171,7 @@ test.group('Reservations on behalf of someone', (group) => {
   test(
     'Only a Manager of the Recipient is offered on a List that is archived or that no Group sees any more'
   )
-    .with(['archived', 'left'] as const)
+    .with(['archived', 'left'])
     .run(async ({ assert, client }, state) => {
       const { manager, group: rives, papy, list, wish } = await scene(client)
       await appoint(paul.id, lea.id)
@@ -306,7 +306,7 @@ test.group('Reservations on behalf of someone', (group) => {
   })
 
   test('RSV-9 the Reservation outlives the access of its giver, who still buys and releases it')
-    .with(['Group', 'sharing', 'archived'] as const)
+    .with(['Group', 'sharing', 'archived'])
     .run(async ({ assert, client }, loss) => {
       const { boss, manager, member, group: rives, papy, list, wish } = await scene(client)
       const [red, blue] = await makeVariants(wish, ['Rouge', 'Bleue'])
