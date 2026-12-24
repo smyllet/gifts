@@ -1199,13 +1199,13 @@ a[href],
 }
 
 /* The focused action stays clear of the header, the navigation and the notification. */
-:is(.wish-card, .surprises-head) :is(a, button) {
+:is(.wish-card, .surprises-head, .gifts-page, .gift-alert, .detail-links) :is(a, button) {
   scroll-margin-block: 5rem calc(60px + 8rem);
 }
 
 /* The last card needs room below it to do so. */
 @media (width < 48rem) {
-  .app-content > main:has(.wish-card) {
+  .app-content > main:has(.wish-card, .gift-alert) {
     padding-bottom: 8rem;
   }
 }
