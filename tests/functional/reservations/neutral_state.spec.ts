@@ -14,10 +14,11 @@ import { clearPeople, makeReservation } from '#tests/helpers/reservations'
 
 const [admin, lea, paul, zoe] = demoPeople
 const day = 24 * 60 * 60 * 1000
+const refusal = 'La vue neutre est activée dans ce navigateur : rien n’a changé.'
 
 type Handle = AccountMiddleware['handle']
 
-/** Zoé reads the List of Léa, where Papy gives. */
+/** Zoé reads the List of Léa, where Papy gives one of the two Wishes. */
 async function scene(client: ApiClient) {
   await managerSession(client, admin)
   await managerSession(client, lea)
@@ -28,7 +29,20 @@ async function scene(client: ApiClient) {
   const list = await makeList(lea.id, [group])
   const wish = await makeWish(list, 'Théière')
   await makeReservation(papy, wish)
-  return { browser, list: `/lists/${list}`, wish: `/wishes/${wish}` }
+  const free = await makeWish(list, 'Canne')
+  return { browser, list: `/lists/${list}`, wish: `/wishes/${wish}`, free: `/wishes/${free}` }
+}
+
+/**
+ * The neutral view alone can refuse the gift of the free Wish. The taken one would be refused anyway:
+ * only the message tells that the answer does not name its giver.
+ */
+async function assertNoGift(browser: ReturnType<typeof cookieJar>, wishes: string[]) {
+  for (const wish of wishes) {
+    const refused = await browser.send('post', `${wish}/reservation`)
+    refused.assertStatus(409)
+    refused.assertBody({ message: refusal })
+  }
 }
 
 const copies = (cookies: Record<string, string>) =>
@@ -122,7 +136,7 @@ test.group('The neutral view of a session', (group) => {
     assert,
     client,
   }) => {
-    const { browser, list, wish } = await scene(client)
+    const { browser, list, wish, free } = await scene(client)
     await browser.open(`${list}?view=neutral`)
     const held = copies(browser.cookies())
     for (const address of [list, wish, '/me?tab=1', `${list}?view=neutral`]) {
@@ -138,8 +152,7 @@ test.group('The neutral view of a session', (group) => {
       assert.deepEqual(copies(browser.cookies()), held)
     }
     browser.forget(held)
-    const refused = await browser.send('post', `${wish}/reservation`)
-    refused.assertStatus(409)
+    await assertNoGift(browser, [free, wish])
     assert.lengthOf(await db.from('reservations'), 1)
   })
 
@@ -259,11 +272,10 @@ test.group('The neutral view of a session', (group) => {
   test('LST-9 a browser that only holds the former cookie stays in the neutral view: {first}')
     .with([{ first: 'page' }, { first: 'gift' }, { first: 'exit' }])
     .run(async ({ assert, client }, { first }) => {
-      const { browser: signedIn, list, wish } = await scene(client)
+      const { browser: signedIn, list, wish, free } = await scene(client)
       const browser = cookieJar(client, { ...signedIn.cookies(), [neutralViewCookie]: '1' })
       if (first === 'gift') {
-        const refused = await browser.send('post', `${wish}/reservation`)
-        refused.assertStatus(409)
+        await assertNoGift(browser, [free, wish])
         assert.lengthOf(await db.from('reservations'), 1)
       }
       if (first === 'exit') await browser.send('delete', '/neutral-view', { page: list })
