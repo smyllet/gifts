@@ -1,4 +1,5 @@
 import { randomUUIDv7 } from 'node:crypto'
+import { mock } from 'node:test'
 import { test } from '@japa/runner'
 import type { ApiClient } from '@japa/api-client'
 import emitter from '@adonisjs/core/services/emitter'
@@ -892,6 +893,35 @@ test.group('Surprises', (surprises) => {
     }
   })
 
+  test('SUR-2 a reader who loses the List while its Surprise is being read gets the 404 of an unknown one', async ({
+    assert,
+    client,
+  }) => {
+    const { member, group, list } = await surpriseScene(client)
+    const id = await makeSurprise(list, paul.id)
+    const original = SecrecyService.surprise
+    const reading = mock.method(
+      SecrecyService,
+      'surprise',
+      async (...args: Parameters<typeof original>) => {
+        const found = await original.apply(SecrecyService, args)
+        await leaveGroup(zoe.id, group)
+        return found
+      }
+    )
+    const open = (surprise: string) => visit(client, member.cookies, `/surprises/${surprise}`)
+    try {
+      const opened = await open(id)
+      const found = await reading.mock.calls[0].result
+      assert.equal(found?.surprise.id, id)
+      const missing = await open(unknown)
+      opened.assertStatus(404)
+      assert.equal(opened.text().replaceAll(id, 'ID'), missing.text().replaceAll(unknown, 'ID'))
+    } finally {
+      reading.mock.restore()
+    }
+  })
+
   test('A browser in the neutral view opens, changes and gives no Surprise, nor its picture', async ({
     assert,
     client,
@@ -928,7 +958,13 @@ test.group('Surprises', (surprises) => {
       Promise.all(['surprises', 'reservations'].map((table) => db.from(table).orderBy('id')))
     const before = await rows()
     const send = managerApi(client, browser)
+    // The session decides: a browser that lost its copy of the cookie is refused all the same.
+    const lost = managerApi(client, author.cookies)
     for (const answer of [
+      await lost('post', `/lists/${list}/surprises`, { title: 'Longue-vue' }),
+      await lost('put', `/surprises/${id}`, surpriseForm()),
+      await lost('post', `/surprises/${free}/reservation`),
+      await lost('delete', `/surprises/${id}`),
       await send('post', `/lists/${list}/surprises`, { title: 'Longue-vue' }),
       await send('post', `/lists/${list}/surprises`, {}),
       await send('put', `/surprises/${id}`, surpriseForm()),

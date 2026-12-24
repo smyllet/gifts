@@ -21,11 +21,9 @@ export default class SurprisesController {
       isNeutral(ctx) || (await inNeutralView(ctx, client))
         ? null
         : await SecrecyService.surprise(client, viewer, ctx.params.id)
-    if (!found) throw new errors.E_ROW_NOT_FOUND()
-    return ctx.inertia.render('surprises/show', {
-      ...pageShell(ctx),
-      ...(await surprisePage(ctx, client, found)),
-    })
+    const page = found && (await surprisePage(ctx, client, found))
+    if (!page) throw new errors.E_ROW_NOT_FOUND()
+    return ctx.inertia.render('surprises/show', { ...pageShell(ctx), ...page })
   }
 
   store(ctx: HttpContext) {

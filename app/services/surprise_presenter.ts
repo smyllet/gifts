@@ -84,7 +84,7 @@ export async function surpriseSection(
   }
 }
 
-/** The page of a Surprise, for a reader who may know about it. */
+/** The page of a Surprise, or `null` for a reader who has just lost its List. */
 export async function surprisePage(
   ctx: HttpContext,
   client: QueryClientContract,
@@ -104,7 +104,8 @@ export async function surprisePage(
         .select('width', 'height')
         .firstOrFail()
     : null
-  const gifts = (await giftContext(ctx, client, list, person))!
+  const gifts = await giftContext(ctx, client, list, person)
+  if (!gifts) return null
   const { text, ...author } = proposer(ctx, surprise)
   const { name } = person
   return {
