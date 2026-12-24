@@ -246,6 +246,8 @@ test(
     for (const name of ['Papyrus', 'Mamiris', 'Tontonin'])
       adopt(key, `Ondeline-${key}`, `${name}-${key}`)
     await page.setViewportSize({ width, height })
+    // Before the page opens: a route set just before the request can miss it.
+    await page.route('**/surprises', (route) => route.abort())
     await page.goto(list)
     await tabTo(page.getByRole('button', { name: 'Proposer une surprise' }))
     await page.keyboard.press('Enter')
@@ -266,7 +268,6 @@ test(
     await focused(submit)
     hidden.push(await hiddenPart(submit))
 
-    await page.route('**/surprises', (route) => route.abort())
     await page.keyboard.press('Enter')
     const failure = panel.getByRole('alert').filter({ hasText: 'L’action a échoué. Réessaie.' })
     await failure.waitFor()
