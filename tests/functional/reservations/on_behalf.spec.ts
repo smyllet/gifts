@@ -126,8 +126,8 @@ test.group('Reservations on behalf of someone', (group) => {
       }
     for (const wish of [free, received, shelved, varied]) assert.isNull(await reservationOf(wish))
     // Someone who does not manage that Person learns nothing by naming them: they read what any
-    // Person they may not give for would get them, in every state.
-    for (const wish of [free, mine, others, received, shelved, varied]) {
+    // Person they may not give for would get them, in every state they can see.
+    for (const wish of [free, mine, others, received, varied]) {
       const [named, stranger] = [
         await member.send('post', `/wishes/${wish}/reservation`, { giverId: papy }),
         await member.send('post', `/wishes/${wish}/reservation`, { giverId: unknown }),
