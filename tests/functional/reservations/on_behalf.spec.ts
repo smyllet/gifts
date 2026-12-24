@@ -168,6 +168,36 @@ test.group('Reservations on behalf of someone', (group) => {
     given.assertStatus(201)
   })
 
+  test(
+    'Only a Manager of the Recipient is offered on a List that is archived or that no Group sees any more'
+  )
+    .with(['archived', 'left'] as const)
+    .run(async ({ assert, client }, state) => {
+      const { manager, group: rives, papy, list, wish } = await scene(client)
+      await appoint(paul.id, lea.id)
+      assert.deepEqual(await giversOf(client, manager, list), [paul.id, papy])
+      if (state === 'archived') await db.from('lists').update({ archived_at: '2026-01-01' })
+      else await leaveGroup(lea.id, rives)
+      assert.deepEqual(await giversOf(client, manager, list), [paul.id])
+      const path = `/wishes/${wish}/reservation`
+      const refused = await manager.send('post', path, { giverId: papy })
+      assert.include([409, 422], refused.status())
+      assert.isNull(await reservationOf(wish))
+    })
+
+  test('A Manager who gives twice reads the name of the Person who already gives', async ({
+    assert,
+    client,
+  }) => {
+    const { manager, papy, wish } = await scene(client)
+    await makeReservation(papy, wish)
+    for (const giverId of [papy, paul.id]) {
+      const taken = await manager.send('post', `/wishes/${wish}/reservation`, { giverId })
+      taken.assertStatus(409)
+      assert.equal(taken.body().message, 'Papy vient de le réserver.')
+    }
+  })
+
   test('A Manager who has just lost the Person they manage no longer gives for them', async ({
     assert,
     client,
@@ -370,6 +400,8 @@ test.group('Reservations on behalf of someone', (group) => {
           assert.isTrue(props.neutral.active)
           // Every way out of the page stays neutral.
           const links = [props.homeUrl, props.myListsUrl, props.meUrl]
+          const { people, groups } = props.adminNavigation ?? {}
+          if (cookies === boss.cookies) links.push(people.href, groups.href)
           if (props.list) links.push(props.list.href)
           else links.push(...props.wishes.map(({ href }: { href: string }) => href))
           for (const link of links) assert.match(link, /\?view=neutral$/)
@@ -388,7 +420,7 @@ test.group('Reservations on behalf of someone', (group) => {
     assert,
     client,
   }) => {
-    const { member, owner, list } = await scene(client)
+    const { member, owner, group: rives, papy, list } = await scene(client)
     const read = async ({ cookies }: Member, query: string) => {
       const page = await client
         .get(`/lists/${list}${query}`)
@@ -403,6 +435,11 @@ test.group('Reservations on behalf of someone', (group) => {
     const ordinary = await read(member, '')
     assert.isNotTrue(ordinary.clearHistory)
     assert.isFalse(ordinary.props.neutral.active)
+    // The banner only suggests it when the Recipient has no Account of their own.
+    assert.isFalse(ordinary.props.neutral.suggested)
+    const papyList = await makeList(papy, [rives])
+    const { neutral: mode } = await pageProps(client, member.cookies, `/lists/${papyList}`)
+    assert.isTrue(mode.suggested)
     for (const query of ['', '?view=neutral']) {
       const own = await read(owner, query)
       assert.isNull(own.props.neutral)

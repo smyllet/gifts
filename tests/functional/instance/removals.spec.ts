@@ -59,6 +59,9 @@ test.group('Removals', (removals) => {
     }
     const open = await visit(client, giver.cookies, '/')
     open.assertStatus(200)
+    const { id: accountId } = await db.from('accounts').where('person_id', paul.id).firstOrFail()
+    const sessions = () => db.from('sessions').where('user_id', accountId)
+    assert.isNotEmpty(await sessions())
     const deleted = await boss.send('delete', path, { name: paul.name })
     deleted.assertStatus(200)
     assert.deepEqual(
@@ -70,6 +73,7 @@ test.group('Removals', (removals) => {
       ],
       [0, 0, 0, 0]
     )
+    assert.isEmpty(await sessions())
     assert.isNull(await db.from('wishes').where('list_id', theirs).first())
     const closed = await client.get('/').cookies(giver.cookies).redirects(0)
     closed.assertStatus(302)
