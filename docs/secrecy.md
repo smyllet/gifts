@@ -46,7 +46,7 @@ La seconde crée un **angle mort** : si Marie est la seule Manager de Papy, pers
 | Ordre des Souhaits | Ne dépend jamais des Réservations |
 | Identifiants | UUID partout, jamais de numéro qui se suit : un trou révélerait une Surprise |
 | Ressource secrète appelée par D (URL d'une Surprise, d'une Réservation, de son image) | 404, identique à celle d'un identifiant qui n'existe pas |
-| D essaie de réserver sur sa propre Liste | 404, **avant** de regarder si le Souhait est déjà réservé |
+| D, ou son Manager en son nom, essaie de réserver sur la Liste de D | 404, **avant** de regarder si le Souhait est déjà réservé |
 | Image d'un Souhait retiré par D | 404 pour D, même si elle est conservée pour la personne qui avait réservé |
 | « Mes cadeaux » de Papy, lus par sa Manager Marie | Les cadeaux destinés à Marie n'y figurent pas, et rien ne signale leur absence |
 | Notifications | Jamais créées pour D si elles portent sur un cadeau qui lui est destiné, même quand D est Manager de la personne qui offre |

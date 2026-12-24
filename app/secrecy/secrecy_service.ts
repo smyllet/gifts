@@ -74,11 +74,16 @@ export class SecrecyService {
     )
   }
 
-  /** A Wish this reader could offer, before any look at its state. Never one of their own. */
+  /**
+   * A Wish this reader could offer, before any look at its state. Never one of their own, nor one
+   * offered in the name of its Recipient by who manages them: `giverId` is what the request says,
+   * not checked yet. Someone who does not manage the Recipient is refused later, like for anyone.
+   */
   static async giftable(
     client: QueryClientContract,
     viewer: Viewer,
-    wishId: string
+    wishId: string,
+    giverId?: unknown
   ): Promise<GiftableWish | null> {
     const me = this.person(viewer)
     if (!me) return null
@@ -89,6 +94,10 @@ export class SecrecyService {
     const list =
       wish && (await visibleLists(client, me).where('lists.id', wish.list_id).firstOrFail())
     if (!wish || !list || list.person_id === me) return null
+    if (typeof giverId === 'string' && giverId.toLowerCase() === list.person_id) {
+      const acted = await this.actedFor(client, me)
+      if (acted.has(list.person_id)) return null
+    }
     return { wish, list, received: Reflect.get(wish, 'received_at') !== null }
   }
 

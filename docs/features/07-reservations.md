@@ -33,7 +33,8 @@ Dire « je l'offre », pour que personne d'autre ne l'achète, sans que le Desti
 
 ### Interdictions
 - Nul ne réserve sur sa propre Liste, même par un Manager, et nul ne réserve pour un autre sur **sa** propre Liste ([qui peut réserver](../secrecy.md#qui-peut-réserver-ou-proposer-une-surprise)). Réponse : 404.
-- Ce contrôle passe avant « déjà réservé », « reçu » et « archivée ».
+- Ce contrôle passe avant « déjà réservé », « reçu » et « archivée », et avant la validation du formulaire. Un Manager du Destinataire qui réserve au nom de celui-ci reçoit donc le 404 d'un Souhait inconnu, quel que soit l'état du Souhait.
+- Qui nomme le Destinataire **sans le gérer** reçoit exactement la réponse faite pour toute Personne qu'il ne gère pas (422 sur un Souhait libre) : un 404 à part lui dirait qu'il a deviné juste.
 
 ### Perte d'accès
 - Quand la Personne qui offre ne voit plus la Liste (sortie d'un Groupe, partage retiré, Liste archivée), sa Réservation reste. Elle la retrouve dans « Mes cadeaux », peut la marquer achetée ou la libérer, mais ne voit plus les changements de la Liste.
