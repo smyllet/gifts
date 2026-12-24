@@ -6,8 +6,10 @@ import limiter from '@adonisjs/limiter/services/main'
 import { SecrecyService } from '#secrecy/secrecy_service'
 import { personViewer } from '#secrecy/viewer'
 import { demoPeople } from '#services/demo_account'
+import { enterNeutralView } from '#tests/helpers/browser'
 import { acknowledge, giftCards, giftScene, giftsPage, onlyCard } from '#tests/helpers/gifts'
 import { appoint, leaveGroup, makeList, makePerson, visit } from '#tests/helpers/lists'
+import { managerApi } from '#tests/helpers/managers'
 import { clearPeople, makeReservation, reservationOf } from '#tests/helpers/reservations'
 import { comparable, makeSurprise, type Member } from '#tests/helpers/surprises'
 import { imageStatus, makeImage, makeWish } from '#tests/helpers/wishes'
@@ -260,7 +262,7 @@ test.group('My gifts in the neutral view', (group) => {
     client,
   }) => {
     const { giver, papy, list } = await giftScene(client)
-    const cookies = { ...giver.cookies, 'gifts-neutral-view': '1' }
+    const cookies = await enterNeutralView(client, giver.cookies, '/gifts')
     const read = async () => {
       const page = await visit(client, cookies, '/gifts?view=neutral')
       page.assertStatus(200)
@@ -295,19 +297,17 @@ test.group('My gifts in the neutral view', (group) => {
     const id = await makeReservation(paul.id, wish)
     await owner.send('delete', `/wishes/${wish}`)
     const card = await onlyCard(client, giver)
-    const send = (path: string, body: object) =>
-      giver.send('post', path, body).cookie('gifts-neutral-view', '1')
+    const browser = await enterNeutralView(client, giver.cookies, '/gifts')
+    const send = managerApi(client, browser)
     const { body } = card.alerts[0]!.acknowledge!
-    const refused = await send(card.acknowledgeUrl, body)
+    const refused = await send('post', card.acknowledgeUrl, body)
     refused.assertStatus(409)
     assert.deepEqual(refused.body(), {
       message: 'La vue neutre est activée dans ce navigateur : rien n’a changé.',
     })
     const row = await db.from('reservations').where('id', id).firstOrFail()
     assert.isNull(row.acknowledged_at)
-    const left = await giver
-      .send('delete', '/neutral-view', { page: '/gifts' })
-      .cookie('gifts-neutral-view', '1')
+    const left = await send('delete', '/neutral-view', { page: '/gifts' })
     left.assertStatus(303)
     left.assertHeader('location', '/gifts')
   })

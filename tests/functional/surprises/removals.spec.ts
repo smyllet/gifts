@@ -274,7 +274,7 @@ test.group('Removals around Surprises', (removals) => {
         '/admin/people',
         '/admin/groups',
         `/admin/groups/${group}`,
-        ...[admin.id, lea.id, paul.id, papy].map((id) => `/admin/people/${id}`),
+        ...[admin.id, lea.id, paul.id, zoe.id, papy].map((id) => `/admin/people/${id}`),
       ])
         pages.push(JSON.stringify(await pageProps(client, boss.cookies, path)))
       return pages

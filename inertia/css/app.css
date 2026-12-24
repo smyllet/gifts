@@ -552,6 +552,7 @@ a[href],
   width: 100%;
   max-width: none;
   max-height: 92dvh;
+  scroll-padding-block: 22px;
   margin: 0;
   padding: 22px 18px calc(18px + env(safe-area-inset-bottom, 0px));
   border: 0;
@@ -1198,7 +1199,7 @@ a[href],
 }
 
 /* The focused action stays clear of the header, the navigation and the notification. */
-.wish-card :is(a, button) {
+:is(.wish-card, .surprises-head) :is(a, button) {
   scroll-margin-block: 5rem calc(60px + 8rem);
 }
 
@@ -2177,6 +2178,7 @@ a[href],
 .secrecy-banner {
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   min-height: 52px;
@@ -2195,8 +2197,9 @@ a[href],
   flex: none;
 }
 
+/* Under seven letters or so per line, the button goes below. The icon and its gap take 32 px. */
 .secrecy-banner p {
-  flex: 1;
+  flex: 1 1 min(7em, calc(100% - 32px));
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -2563,6 +2566,11 @@ a[href],
   .secrecy-banner {
     flex: 0 1 auto;
     padding-right: 18px;
+  }
+
+  /* The banner is as wide as its content here: a short text must not ask for more than its width. */
+  .secrecy-banner p {
+    max-width: max-content;
   }
 
   .detail-action .ui-button {

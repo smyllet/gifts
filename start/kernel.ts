@@ -18,6 +18,7 @@ router.use([
   () => import('#middleware/shield_middleware'),
   () => import('@adonisjs/auth/initialize_auth_middleware'),
   () => import('#middleware/account_marker_middleware'),
+  () => import('#middleware/neutral_view_middleware'),
   () => import('#middleware/guest_history_middleware'),
 ])
 

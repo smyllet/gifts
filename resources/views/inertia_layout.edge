@@ -39,11 +39,12 @@
         // The server makes no ordinary page for a browser in the neutral view. One made before can
         // still arrive, wait in the history or be on screen in another tab: it goes the same way.
         const strays = (active) =>
-          active === false && /(^|; )gifts-neutral-view=/.test(document.cookie)
-        const toNeutral = (address) => {
+          active === false && /(^|; )gifts-neutral-view[-=]/.test(document.cookie)
+        // The cookie is only a copy, which can be late: the server knows, so the page is asked again
+        // by its own address. It answers with the neutral page, or clears the copy before this one.
+        const askAgain = (address) => {
           document.documentElement.hidden = true
           const url = new URL(address, location.origin)
-          url.searchParams.set('view', 'neutral')
           url.hash = ''
           location.replace(url)
         }
@@ -52,7 +53,7 @@
           const current = isCurrent(shown)
           if (current && !strays(neutral)) return
           event?.stopImmediatePropagation()
-          if (current) toNeutral(location.href)
+          if (current) askAgain(location.href)
           else leave(shown)
         }
 
@@ -64,7 +65,7 @@
            */
           admits(marker, active, address) {
             if (!isCurrent(marker) || (marker && shown && marker !== shown)) leave(marker)
-            else if (strays(active)) toNeutral(address)
+            else if (strays(active)) askAgain(address)
             else return true
             return false
           },

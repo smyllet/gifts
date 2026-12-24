@@ -62,8 +62,8 @@ Un Souhait pris reste à sa place dans la Liste, atténué mais lisible.
 ## Actions
 - Une seule action principale par écran. Les autres sont dans `⋯`.
 - Une action qui retire quelque chose demande une confirmation, qui nomme ce qui est retiré. Son texte ne dépend jamais d'un secret. Quand plusieurs lignes portent la même action (« Retirer », « Renoncer »), le libellé accessible du bouton nomme la Personne ou l'appareil.
-- Après une action, une notification brève dit ce qui a été fait. Sur une Liste et un Souhait, elle flotte en bas de la fenêtre, au-dessus de la navigation et de la barre d'action. Le bouton d'une action directe affiche « Un instant… » jusqu'à la page à jour. Ni la notification ni la barre d'action ne couvrent l'élément qui a le focus au clavier.
-- Formulaire court dans un panneau qui monte du bas sur téléphone, dans une fenêtre sur ordinateur. Une saisie n'est pas perdue en cas d'erreur réseau ou de validation.
+- Après une action, une notification brève dit ce qui a été fait. Sur une Liste et un Souhait, elle flotte en bas de la fenêtre, au-dessus de la navigation et de la barre d'action. Le bouton d'une action directe affiche « Un instant… » jusqu'à la page à jour. Ni la notification, ni la barre d'action, ni la navigation ne couvrent l'élément qui a le focus au clavier.
+- Formulaire court dans un panneau qui monte du bas sur téléphone, dans une fenêtre sur ordinateur. Une saisie n'est pas perdue en cas d'erreur réseau ou de validation. Le focus va alors au champ refusé, sinon au message d'erreur, qui est visible et annoncé. Dans un panneau plus haut que l'écran, l'élément qui reçoit le focus au clavier est amené à la vue.
 - Ajouter des gens ou des Groupes se fait par cases à cocher, plusieurs à la fois.
 - Une page sans contenu dit quoi faire ensuite.
 - Pour agir au nom de quelqu'un, le nom est écrit dans l'action elle-même : « Papy l'offre », pas un mode global facile à oublier.

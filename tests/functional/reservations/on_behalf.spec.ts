@@ -4,6 +4,7 @@ import type { ApiClient } from '@japa/api-client'
 import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import { demoPeople } from '#services/demo_account'
+import { sessionCookies } from '#tests/helpers/auth'
 import { managerApi, managerSession } from '#tests/helpers/managers'
 import {
   appoint,
@@ -495,12 +496,14 @@ test.group('Reservations on behalf of someone', (group) => {
       for (const { cookies } of [member, boss]) {
         const ordinary = await client.get(`/lists/${list}`).cookies(cookies)
         assert.include(ordinary.text(), 'Papy')
+        let browser = cookies
         for (const path of [`/lists/${list}`, `/wishes/${wish}`]) {
-          const page = await client.get(`${path}?view=${view}`).cookies(cookies)
+          const page = await client.get(`${path}?view=${view}`).cookies(browser)
           page.assertStatus(200)
+          browser = { ...browser, ...sessionCookies(page) }
           assert.notInclude(page.text(), 'Papy')
           assert.notInclude(page.text(), '/reservation')
-          const props = await pageProps(client, cookies, `${path}?view=${view}`)
+          const props = await pageProps(client, browser, `${path}?view=${view}`)
           assert.isNull(props.secrets)
           assert.isTrue(props.neutral.active)
           // Every way out of the page stays neutral.
@@ -514,7 +517,7 @@ test.group('Reservations on behalf of someone', (group) => {
             assert.isTrue(change === null || change === undefined)
         }
         for (const path of ['/', '/my-lists']) {
-          const props = await pageProps(client, cookies, `${path}?view=${view}`)
+          const props = await pageProps(client, browser, `${path}?view=${view}`)
           const hrefs = JSON.stringify(props).match(/\/lists\/[^"]+/g) ?? []
           for (const href of hrefs) assert.match(href, /\?view=neutral$/)
         }
@@ -537,6 +540,8 @@ test.group('Reservations on behalf of someone', (group) => {
     const neutral = await read(member, '?view=neutral')
     assert.isTrue(neutral.clearHistory)
     assert.isTrue(neutral.encryptHistory)
+    const left = await member.send('delete', '/neutral-view')
+    left.assertStatus(303)
     const ordinary = await read(member, '')
     assert.isNotTrue(ordinary.clearHistory)
     assert.isFalse(ordinary.props.neutral.active)

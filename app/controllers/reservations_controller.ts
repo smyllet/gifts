@@ -49,7 +49,7 @@ export default class ReservationsController {
       const viewer = personViewer(me)
       const found = await SecrecyService.reservation(trx, viewer, ctx.params.id)
       if (!found) return notFound(ctx)
-      if (inNeutralView(ctx))
+      if (await inNeutralView(ctx, trx))
         return ctx.response.conflict({ message: ctx.i18n.t('neutral.refused') })
       // Once the Wish or the Surprise is withdrawn, its Reservation is only the giver's own trace.
       const { wishId, surpriseId } = found.reservation

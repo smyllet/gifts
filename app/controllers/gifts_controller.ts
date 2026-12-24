@@ -17,15 +17,15 @@ export default class GiftsController {
   async index(ctx: HttpContext) {
     const { auth, inertia, i18n, request } = ctx
     const path = router.urlBuilder.urlFor('gifts.index')
+    const client = db.connection()
     if (isNeutral(ctx))
       return inertia.render('gifts/index', {
         ...pageShell(ctx),
         title: i18n.t('gifts.title'),
-        neutral: neutralGifts(ctx, path),
+        neutral: await neutralGifts(ctx, client, path),
         labels: listLabels(ctx),
       })
-    if (inNeutralView(ctx)) return toNeutral(ctx, path)
-    const client = db.connection()
+    if (await inNeutralView(ctx, client)) return toNeutral(ctx, path)
     const me = auth.user!.personId
     const people = await this.people(me)
     const { person = me, tab } = request.qs()
@@ -39,9 +39,9 @@ export default class GiftsController {
   }
 
   async show(ctx: HttpContext) {
-    if (isNeutral(ctx) || inNeutralView(ctx))
-      return toNeutral(ctx, router.urlBuilder.urlFor('gifts.index'))
     const client = db.connection()
+    if (isNeutral(ctx) || (await inNeutralView(ctx, client)))
+      return toNeutral(ctx, router.urlBuilder.urlFor('gifts.index'))
     const me = ctx.auth.user!.personId
     const found = await SecrecyService.gift(client, personViewer(me), ctx.params.reservationId)
     const people = await this.people(me)
@@ -55,9 +55,10 @@ export default class GiftsController {
 
   acknowledge(ctx: HttpContext) {
     const { i18n, params, request, response } = ctx
-    // Before any reading, so that no identifier answers differently next to the Recipient.
-    if (inNeutralView(ctx)) return response.conflict({ message: i18n.t('neutral.refused') })
     return accountTransaction(ctx, async (trx, { person_id: me }) => {
+      // Before any reading, so that no identifier answers differently next to the Recipient.
+      if (await inNeutralView(ctx, trx))
+        return response.conflict({ message: i18n.t('neutral.refused') })
       const { seen, keepVariant } = request.body()
       const refusal = await SecrecyService.acknowledge(
         trx,
