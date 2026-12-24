@@ -90,3 +90,51 @@ export const demoReservations: Array<{
   { wish: 13, giver: 0, managed: true },
   { wish: 15, giver: 0, variant: 0 },
 ]
+
+/**
+ * Who proposes what. `list` and `author` are ranks as above. `reserved`: the rank of the Person who
+ * offers it, with `bought` once they have it.
+ */
+export const demoSurprises: Array<{
+  list: number
+  author: number
+  managed?: boolean
+  title: string
+  price?: number
+  note?: string
+  url?: string
+  image?: string
+  reserved?: number
+  bought?: boolean
+}> = [
+  {
+    list: 0,
+    author: 1,
+    title: 'Un week-end à la mer',
+    note: 'Une idée à partager à plusieurs, au printemps.',
+    price: 24000,
+    reserved: 2,
+  },
+  { list: 0, author: 2, title: 'Un cours de céramique', price: 6000 },
+  {
+    list: 3,
+    author: 0,
+    title: 'Un jeu coopératif',
+    note: 'Pour les dimanches de pluie.',
+    url: 'https://exemple.test/jeu',
+    price: 3200,
+    image: 'jeu',
+  },
+  {
+    list: 5,
+    author: 1,
+    title: 'Un appareil photo pour les voyages',
+    price: 11000,
+    image: 'appareil',
+    reserved: 0,
+    bought: true,
+  },
+  { list: 5, author: 0, managed: true, title: 'Une boîte de thés à découvrir', price: 1900 },
+  { list: 6, author: 2, title: 'Une paire de gants', image: 'echarpe', reserved: 2 },
+  { list: 6, author: 0, title: 'Un livre d’images à lire à deux', price: 1500 },
+]
