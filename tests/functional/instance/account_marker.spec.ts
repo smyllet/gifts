@@ -116,10 +116,7 @@ test.group('Account marker', (group) => {
         assert.equal(markerOf(answer)?.path, '/')
         assert.isAtMost(new Date(markerOf(answer)!.expires!).getTime(), Date.now())
       }
-      const account = await db
-        .from('accounts')
-        .where('person_id', demoPeople[0].id)
-        .firstOrFail()
+      const account = await db.from('accounts').where('person_id', demoPeople[0].id).firstOrFail()
       const sessions = db.from('sessions').where('user_id', account.id)
       await (change ? sessions.update(change) : sessions.delete())
       const refused = await client.get('/').cookies(cookies).redirects(0)

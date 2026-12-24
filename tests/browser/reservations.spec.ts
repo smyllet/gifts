@@ -561,7 +561,10 @@ test('AUTH-16 no tab shows the previous Account’s Reservations: {incident}')
       const refused = new Promise((resolve) =>
         network.once('Fetch.requestPaused', async ({ requestId }) =>
           resolve(
-            await network.send('Fetch.failRequest', { requestId, errorReason: 'AddressUnreachable' })
+            await network.send('Fetch.failRequest', {
+              requestId,
+              errorReason: 'AddressUnreachable',
+            })
           )
         )
       )
@@ -579,7 +582,9 @@ test('AUTH-16 no tab shows the previous Account’s Reservations: {incident}')
     assert.notInclude(await other.content(), 'Tu l’offres')
   })
 
-test('AUTH-16 an answer prepared for the previous Account is not shown once another is signed in: {answer}')
+test(
+  'AUTH-16 an answer prepared for the previous Account is not shown once another is signed in: {answer}'
+)
   .with([
     { key: 'e00b', answer: 'a page' },
     { key: 'e00c', answer: 'an Inertia visit' },
@@ -595,7 +600,11 @@ test('AUTH-16 an answer prepared for the previous Account is not shown once anot
     const held = production.holdAnswer(new URL(list).pathname)
     const answered = other.waitForResponse(list)
     if (answer === 'a page') await other.evaluate((url) => location.assign(url), list)
-    else await other.locator(`a[href="${new URL(list).pathname}"]`).first().click()
+    else
+      await other
+        .locator(`a[href="${new URL(list).pathname}"]`)
+        .first()
+        .click()
     assert.include(await held.prepared, 'Tu l’offres')
     await signOut(giver)
     await signIn(owner, ownerName)

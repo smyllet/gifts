@@ -389,8 +389,8 @@ test('Scripts read the marker of an Account session, which travels over HTTPS on
 }) => {
   const page = await enroll(assert, browserContext, 'Lunéale')
   const cookies = await browserContext.cookies()
-  const [marker, session] = ['gifts-account-marker', 'gifts-session'].map(
-    (wanted) => cookies.find(({ name }) => name === wanted)!
+  const [marker, session] = ['gifts-account-marker', 'gifts-session'].map((wanted) =>
+    cookies.find(({ name }) => name === wanted)!
   )
   assert.containSubset(marker, { path: '/', secure: true, httpOnly: false, sameSite: 'Lax' })
   assert.containSubset(session, { path: '/', secure: true, httpOnly: true, sameSite: 'Lax' })

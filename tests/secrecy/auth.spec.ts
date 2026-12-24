@@ -91,7 +91,10 @@ test('SEC-9 protects the signed-in home for an Admin and another Account')
         const unmarked = { ...sessionCookies(session), [accountMarkerCookie]: '' }
         const marked = await client.get('/').cookies(unmarked).redirects(0)
         inspect(marked, 302)
-        assert.equal(marked.cookie(accountMarkerCookie)?.value, sessionCookies(session)[accountMarkerCookie])
+        assert.equal(
+          marked.cookie(accountMarkerCookie)?.value,
+          sessionCookies(session)[accountMarkerCookie]
+        )
         for (const path of paths) {
           const response = await client.get(path).cookies(sessionCookies(session)).accept('html')
           inspect(response, 200)
