@@ -44,6 +44,12 @@ function missedRoutes(reads: boolean, admin = false) {
     .filter((name) => (admin || !name.startsWith('admin/')) && !calledRoutes.has(name))
 }
 
+/** The part of SEC-3 that must call this route. A new route belongs to one of them. */
+function partOf(route: string) {
+  if (/reservations|surprises|neutral/.test(route)) return 'gifts'
+  return /^(lists|list_orders|wishes|images)\./.test(route) ? 'lists' : 'people'
+}
+
 /** Every page and image the Recipient can ask for, with the status it answers. */
 function pagesOf(ids: GiftIds, reader: string, admin = false) {
   const pages = new Map<string, number>()
@@ -127,28 +133,67 @@ test('SEC-2 every page of {who} is the same whether gifts are reserved or not')
     assert.deepEqual(missedRoutes(true, reader.admin), [])
   })
 
+// One part at a time: every page is read again after every write, in both worlds.
 test(
-  'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not'
+  'SEC-3 every write of {who} on {part} answers and leaves the same pages whether gifts are reserved or not'
 )
   .with([
-    { who: 'the Recipient', person: memberPerson },
-    { who: 'an Admin', person: adminPerson, admin: true },
-    { who: 'the Manager of a giver', person: memberPerson, managed: true },
+    { who: 'the Recipient', part: 'gifts', person: memberPerson },
+    { who: 'the Recipient', part: 'lists', person: memberPerson },
+    { who: 'the Recipient', part: 'people', person: memberPerson },
+    { who: 'an Admin', part: 'gifts', person: adminPerson, admin: true },
+    { who: 'an Admin', part: 'lists', person: adminPerson, admin: true },
+    { who: 'an Admin', part: 'people', person: adminPerson, admin: true },
+    { who: 'the Manager of a giver', part: 'gifts', person: memberPerson, managed: true },
+    { who: 'the Manager of a giver', part: 'lists', person: memberPerson, managed: true },
+    { who: 'the Manager of a giver', part: 'people', person: memberPerson, managed: true },
     {
       who: 'the Manager of a giver with an Account',
+      part: 'gifts',
+      person: memberPerson,
+      managed: true,
+      account: true,
+    },
+    {
+      who: 'the Manager of a giver with an Account',
+      part: 'lists',
+      person: memberPerson,
+      managed: true,
+      account: true,
+    },
+    {
+      who: 'the Manager of a giver with an Account',
+      part: 'people',
       person: memberPerson,
       managed: true,
       account: true,
     },
     {
       who: 'an Admin who manages a giver',
+      part: 'gifts',
+      person: adminPerson,
+      admin: true,
+      managed: true,
+      account: true,
+    },
+    {
+      who: 'an Admin who manages a giver',
+      part: 'lists',
+      person: adminPerson,
+      admin: true,
+      managed: true,
+      account: true,
+    },
+    {
+      who: 'an Admin who manages a giver',
+      part: 'people',
       person: adminPerson,
       admin: true,
       managed: true,
       account: true,
     },
   ])
-  .run(async ({ assert, client }, { person, ...reader }) => {
+  .run(async ({ assert, client }, { person, part, ...reader }) => {
     const ids = giftIds()
     await managerSession(client, person)
     await managerSession(client, member)
@@ -161,13 +206,17 @@ test(
         },
         async (answered) => {
           const cookies = await managerSession(client, person)
-          return writeEverything(assert, client, cookies, ids, person, reader, answered)
+          return writeEverything(assert, client, cookies, ids, person, part, reader, answered)
         },
         { fixedDraws: true }
       )
     )
     assert.deepEqual(worlds.withoutSecrets, worlds.withSecrets)
-    assert.deepEqual(missedRoutes(false, reader.admin), [])
+    const missed = missedRoutes(false, reader.admin)
+    assert.deepEqual(
+      missed.filter((name) => partOf(name) === part),
+      []
+    )
   })
 
 async function addDevices(personId: string) {
@@ -191,6 +240,7 @@ async function writeEverything(
   cookies: Awaited<ReturnType<typeof managerSession>>,
   ids: GiftIds,
   person: (typeof demoPeople)[number],
+  part: string,
   { admin = false, managed = false, account = false },
   answered: () => void
 ) {
@@ -221,169 +271,175 @@ async function writeEverything(
     return response
   }
 
-  // What does not exist and what must stay unknown answer alike, before any look at the request.
-  const mine = [ids.free, ids.reserved, ids.bought, ids.chosen, ids.unshared, ids.old, ids.lost]
-  for (const id of [...mine, unknown])
-    for (const body of [
+  if (part === 'gifts') {
+    // What does not exist and what must stay unknown answer alike, before any look at the request.
+    const mine = [ids.free, ids.reserved, ids.bought, ids.chosen, ids.unshared, ids.old, ids.lost]
+    for (const id of [...mine, unknown])
+      for (const body of [
+        {},
+        { variantId: ids.red },
+        { variantId: 12 },
+        { giverId: ids.giver },
+        { giverId: ids.ward, variantId: ids.red },
+        { giverId: 'x' },
+      ])
+        inspect(await send('post', `/wishes/${id}/reservation`, body), 404)
+    for (const id of [
+      ids.reservedGift,
+      ids.boughtGift,
+      ids.chosenGift,
+      ids.unsharedGift,
+      ids.oldGift,
+      ids.lostGift,
+      ids.withdrawnGift,
+      ids.surpriseReservedGift,
+      ids.surpriseBoughtGift,
+      ids.surpriseOldGift,
+      ids.surpriseLostGift,
+      ids.surpriseWithdrawnGift,
+      unknown,
+    ]) {
+      for (const body of [{ status: 'bought' }, { variantId: ids.green }, { status: 'x' }, {}])
+        inspect(await send('put', `/reservations/${id}`, body), 404)
+      inspect(await send('delete', `/reservations/${id}`), 404)
+    }
+    await reread()
+
+    // Nor can the Recipient propose anything on their own Lists, or learn that someone did.
+    const kept = await db.from('images').count('* as total').first()
+    const hidden = await sendImage(client, cookies, await picture())
+    inspect(hidden, 201)
+    const forms = [
       {},
-      { variantId: ids.red },
-      { variantId: 12 },
-      { giverId: ids.giver },
-      { giverId: ids.ward, variantId: ids.red },
-      { giverId: 'x' },
-    ])
-      inspect(await send('post', `/wishes/${id}/reservation`, body), 404)
-  for (const id of [
-    ids.reservedGift,
-    ids.boughtGift,
-    ids.chosenGift,
-    ids.unsharedGift,
-    ids.oldGift,
-    ids.lostGift,
-    ids.withdrawnGift,
-    ids.surpriseReservedGift,
-    ids.surpriseBoughtGift,
-    ids.surpriseOldGift,
-    ids.surpriseLostGift,
-    ids.surpriseWithdrawnGift,
-    unknown,
-  ]) {
-    for (const body of [{ status: 'bought' }, { variantId: ids.green }, { status: 'x' }, {}])
-      inspect(await send('put', `/reservations/${id}`, body), 404)
-    inspect(await send('delete', `/reservations/${id}`), 404)
-  }
-  await reread()
+      surpriseForm(),
+      surpriseForm({ giving: true }),
+      surpriseForm({ authorId: person.id }),
+      surpriseForm({ authorId: ids.ward }),
+      surpriseForm({ authorId: ids.giver, giving: true }),
+      surpriseForm({ title: '', url: 'x', imageId: 'x', authorId: 'x' }),
+      surpriseForm({ imageId: hidden.body().id }),
+      surpriseForm({ imageId: ids.surpriseImage }),
+    ]
+    const proposed = await db.from('surprises').count('* as total').first()
+    for (const body of forms) {
+      for (const id of [ids.list, ids.draft, ids.archived, ids.doomed, unknown])
+        inspect(await send('post', `/lists/${id}/surprises`, body), 404)
+      for (const id of [...surpriseIds(ids), unknown])
+        inspect(await send('put', `/surprises/${id}`, body), 404)
+    }
+    for (const id of [...surpriseIds(ids), unknown]) {
+      for (const body of [{}, { giverId: ids.ward }, { giverId: ids.giver }, { giverId: 'x' }])
+        inspect(await send('post', `/surprises/${id}/reservation`, body), 404)
+      inspect(await send('delete', `/surprises/${id}`), 404)
+    }
+    assert.deepEqual(await db.from('surprises').count('* as total').first(), proposed)
+    const files = await db.from('images').count('* as total').first()
+    assert.equal(files.total, kept.total + 1)
+    await reread()
 
-  // Nor can the Recipient propose anything on their own Lists, or learn that someone did.
-  const kept = await db.from('images').count('* as total').first()
-  const hidden = await sendImage(client, cookies, await picture())
-  inspect(hidden, 201)
-  const forms = [
-    {},
-    surpriseForm(),
-    surpriseForm({ giving: true }),
-    surpriseForm({ authorId: person.id }),
-    surpriseForm({ authorId: ids.ward }),
-    surpriseForm({ authorId: ids.giver, giving: true }),
-    surpriseForm({ title: '', url: 'x', imageId: 'x', authorId: 'x' }),
-    surpriseForm({ imageId: hidden.body().id }),
-    surpriseForm({ imageId: ids.surpriseImage }),
-  ]
-  const proposed = await db.from('surprises').count('* as total').first()
-  for (const body of forms) {
-    for (const id of [ids.list, ids.draft, ids.archived, ids.doomed, unknown])
-      inspect(await send('post', `/lists/${id}/surprises`, body), 404)
-    for (const id of [...surpriseIds(ids), unknown])
-      inspect(await send('put', `/surprises/${id}`, body), 404)
-  }
-  for (const id of [...surpriseIds(ids), unknown]) {
-    for (const body of [{}, { giverId: ids.ward }, { giverId: ids.giver }, { giverId: 'x' }])
-      inspect(await send('post', `/surprises/${id}/reservation`, body), 404)
-    inspect(await send('delete', `/surprises/${id}`), 404)
-  }
-  assert.deepEqual(await db.from('surprises').count('* as total').first(), proposed)
-  const files = await db.from('images').count('* as total').first()
-  assert.equal(files.total, kept.total + 1)
-  await reread()
+    // On the List of someone else, they propose, give and remove like anyone.
+    for (const authorId of [person.id, ids.ward]) {
+      const surprise = surpriseForm({ title: 'Kaléidoscope', authorId })
+      const form = { ...surprise, giving: true }
+      await write('post', `/lists/${ids.theirList}/surprises`, form, 201)
+      const own = await db.from('surprises').where('list_id', ids.theirList).firstOrFail()
+      const gift = await db.from('reservations').where('surprise_id', own.id).firstOrFail()
+      await write('put', `/reservations/${gift.id}`, { status: 'bought' }, 200)
+      await write('delete', `/reservations/${gift.id}`, {}, 200)
+      await write('put', `/surprises/${own.id}`, surpriseForm({ title: 'Boussole' }), 200)
+      const giving = { giverId: ids.ward }
+      await write('post', `/surprises/${own.id}/reservation`, giving, 201)
+      await write('delete', `/surprises/${own.id}`, {}, 200)
+    }
+    await write('post', `/lists/${ids.theirList}/surprises`, surpriseForm({ title: '' }), 422)
 
-  // On the List of someone else, they propose, give and remove like anyone.
-  for (const authorId of [person.id, ids.ward]) {
-    const surprise = surpriseForm({ title: 'Kaléidoscope', authorId })
-    const form = { ...surprise, giving: true }
-    await write('post', `/lists/${ids.theirList}/surprises`, form, 201)
-    const own = await db.from('surprises').where('list_id', ids.theirList).firstOrFail()
-    const gift = await db.from('reservations').where('surprise_id', own.id).firstOrFail()
-    await write('put', `/reservations/${gift.id}`, { status: 'bought' }, 200)
-    await write('delete', `/reservations/${gift.id}`, {}, 200)
-    await write('put', `/surprises/${own.id}`, surpriseForm({ title: 'Boussole' }), 200)
-    const giving = { giverId: ids.ward }
-    await write('post', `/surprises/${own.id}/reservation`, giving, 201)
-    await write('delete', `/surprises/${own.id}`, {}, 200)
-  }
-  await write('post', `/lists/${ids.theirList}/surprises`, surpriseForm({ title: '' }), 422)
+    // Leaving a neutral view one never enters leads back to the same page.
+    await write('delete', '/neutral-view', { page: `/lists/${ids.list}` }, 303)
 
-  // Leaving a neutral view one never enters leads back to the same page.
-  await write('delete', '/neutral-view', { page: `/lists/${ids.list}` }, 303)
-
-  // The Recipient gives to others like anyone else, also in the name of a Person they manage.
-  for (const giverId of [person.id, ids.ward]) {
-    await write('post', `/wishes/${ids.theirs}/reservation`, { giverId }, 201)
-    const own = await db.from('reservations').where('wish_id', ids.theirs).firstOrFail()
-    await write('put', `/reservations/${own.id}`, { status: 'bought' }, 200)
-    await write('delete', `/reservations/${own.id}`, {}, 200)
+    // The Recipient gives to others like anyone else, also in the name of a Person they manage.
+    for (const giverId of [person.id, ids.ward]) {
+      await write('post', `/wishes/${ids.theirs}/reservation`, { giverId }, 201)
+      const own = await db.from('reservations').where('wish_id', ids.theirs).firstOrFail()
+      await write('put', `/reservations/${own.id}`, { status: 'bought' }, 200)
+      await write('delete', `/reservations/${own.id}`, {}, 200)
+    }
   }
 
-  const list = `/lists/${ids.list}`
-  for (const id of [ids.reserved, ids.bought, ids.chosen])
-    await write('put', `/wishes/${id}/favorite`, { isFavorite: true }, 200)
-  const wishIds = [ids.chosen, ids.bought, ids.reserved, ids.free]
-  await write('put', `${list}/order`, { wishIds }, 200)
-  await write('put', `${list}/order`, { wishIds: [ids.free] }, 409)
-  const uploaded = await sendImage(client, cookies, await picture())
-  const imageId = uploaded.body().id as string
-  inspect(uploaded, 201)
-  const images = (id: string) => [`/images/${id}/400`, `/images/${id}/1200`]
-  const changed = wishForm({ title: 'Changée', imageId })
-  await write('put', `/wishes/${ids.reserved}`, changed, 200, images(ids.image))
-  await write('put', `/wishes/${ids.reserved}`, wishForm({ imageId: ids.image }), 422)
-  await write('put', `/wishes/${ids.reserved}`, wishForm({ imageId: ids.keptImage }), 422)
-  for (const id of [ids.surpriseImage, ids.surpriseKeptImage])
-    await write('put', `/wishes/${ids.reserved}`, wishForm({ imageId: id }), 422)
-  const variants = [variantForm('Verte', { id: ids.green }), variantForm('Jaune')]
-  const without = wishForm({ title: 'Écharpe', variants })
-  await write('put', `/wishes/${ids.chosen}`, without, 200, images(ids.variantImage))
-  await write('put', `/wishes/${ids.chosen}`, wishForm({ title: 'Écharpe' }), 200)
-  await write('put', `/wishes/${ids.bought}`, wishForm({ title: '' }), 422)
-  await write('post', `${list}/wishes`, wishForm({ title: 'Nouveau' }), 201)
-  for (const id of [ids.reserved, ids.bought, ids.chosen, ids.free])
-    await write('delete', `/wishes/${id}`, {}, 200, [`/wishes/${id}`])
+  if (part === 'lists') {
+    const list = `/lists/${ids.list}`
+    for (const id of [ids.reserved, ids.bought, ids.chosen])
+      await write('put', `/wishes/${id}/favorite`, { isFavorite: true }, 200)
+    const wishIds = [ids.chosen, ids.bought, ids.reserved, ids.free]
+    await write('put', `${list}/order`, { wishIds }, 200)
+    await write('put', `${list}/order`, { wishIds: [ids.free] }, 409)
+    const uploaded = await sendImage(client, cookies, await picture())
+    const imageId = uploaded.body().id as string
+    inspect(uploaded, 201)
+    const images = (id: string) => [`/images/${id}/400`, `/images/${id}/1200`]
+    const changed = wishForm({ title: 'Changée', imageId })
+    await write('put', `/wishes/${ids.reserved}`, changed, 200, images(ids.image))
+    await write('put', `/wishes/${ids.reserved}`, wishForm({ imageId: ids.image }), 422)
+    await write('put', `/wishes/${ids.reserved}`, wishForm({ imageId: ids.keptImage }), 422)
+    for (const id of [ids.surpriseImage, ids.surpriseKeptImage])
+      await write('put', `/wishes/${ids.reserved}`, wishForm({ imageId: id }), 422)
+    const variants = [variantForm('Verte', { id: ids.green }), variantForm('Jaune')]
+    const without = wishForm({ title: 'Écharpe', variants })
+    await write('put', `/wishes/${ids.chosen}`, without, 200, images(ids.variantImage))
+    await write('put', `/wishes/${ids.chosen}`, wishForm({ title: 'Écharpe' }), 200)
+    await write('put', `/wishes/${ids.bought}`, wishForm({ title: '' }), 422)
+    await write('post', `${list}/wishes`, wishForm({ title: 'Nouveau' }), 201)
+    for (const id of [ids.reserved, ids.bought, ids.chosen, ids.free])
+      await write('delete', `/wishes/${id}`, {}, 200, [`/wishes/${id}`])
 
-  const shown = { name: 'Brumefête', occasionOn: null }
-  await write('put', list, { ...shown, groupIds: [ids.group, ids.otherGroup] }, 200)
-  await write('put', list, { ...shown, groupIds: [] }, 200)
-  await write('post', '/lists', { ...shown, groupIds: [ids.group], personId: person.id }, 201)
-  const doomed = `/lists/${ids.doomed}`
-  await write('delete', doomed, {}, 200, [doomed, `/wishes/${ids.lost}`])
+    const shown = { name: 'Brumefête', occasionOn: null }
+    await write('put', list, { ...shown, groupIds: [ids.group, ids.otherGroup] }, 200)
+    await write('put', list, { ...shown, groupIds: [] }, 200)
+    await write('post', '/lists', { ...shown, groupIds: [ids.group], personId: person.id }, 201)
+    const doomed = `/lists/${ids.doomed}`
+    await write('delete', doomed, {}, 200, [doomed, `/wishes/${ids.lost}`])
+  }
 
-  const look = { name: 'Orcelin Sureau', color: 'lilac', shape: 'shield' }
-  await write('put', '/me', look, 200)
-  await write('post', '/me/managers', { personIds: [member.id] }, 200)
-  await write('delete', `/me/managers/${member.id}`, {}, 200)
-  await write('delete', `/me/managed/${ids.ward}`, {}, 200)
-  if (managed) await write('delete', `/me/managed/${ids.giver}`, {}, 200)
-  await write('put', '/me/devices/device-premier', { name: 'Tablette' }, 200)
-  await write('delete', '/me/devices/device-second', {}, 200)
+  if (part === 'people') {
+    const look = { name: 'Orcelin Sureau', color: 'lilac', shape: 'shield' }
+    await write('put', '/me', look, 200)
+    await write('post', '/me/managers', { personIds: [member.id] }, 200)
+    await write('delete', `/me/managers/${member.id}`, {}, 200)
+    await write('delete', `/me/managed/${ids.ward}`, {}, 200)
+    if (managed) await write('delete', `/me/managed/${ids.giver}`, {}, 200)
+    await write('put', '/me/devices/device-premier', { name: 'Tablette' }, 200)
+    await write('delete', '/me/devices/device-second', {}, 200)
 
-  // Before an Admin deletes the givers, and their Reservations with them.
-  const device = await write('post', '/me/devices', {}, 200)
-  assert.match(device.body().code, /^[A-HJ-KM-NP-Z2-9]{10}$/)
-  await write('delete', '/me/sessions', {}, 200)
+    // Before an Admin deletes the givers, and their Reservations with them.
+    const device = await write('post', '/me/devices', {}, 200)
+    assert.match(device.body().code, /^[A-HJ-KM-NP-Z2-9]{10}$/)
+    await write('delete', '/me/sessions', {}, 200)
 
-  if (admin) {
-    const group = `/admin/groups/${ids.group}`
-    const giver = `/admin/people/${ids.giver}`
-    const withGroup = { name: 'Nébuline', groupIds: [ids.group] }
-    inspect(await send('post', '/admin/people', withGroup), 201)
-    // A new Person gets an avatar drawn at random.
-    await db.from('people').where('name', 'Nébuline').update({ color: 'rose', shape: 'arch' })
-    await write('post', '/admin/groups', { name: 'Pervenche' }, 201)
-    await write('put', giver, { name: 'Rosétoile', color: 'lime', shape: 'circle' }, 200)
-    await write('post', `${giver}/managers`, { personIds: [person.id] }, 200)
-    await write('delete', `${giver}/managers/${person.id}`, {}, 200)
-    await write('post', `${giver}/groups`, { groupIds: [ids.otherGroup] }, 200)
-    await write('post', `${giver}/link`, { kind: account ? 'recovery' : 'invitation' }, 201)
-    await write('delete', `${giver}/link`, {}, 200)
-    for (const isAdmin of [true, false])
-      await write('put', `/admin/people/${member.id}/admin`, { isAdmin }, 200)
-    const theirs = [`/lists/${ids.theirList}`, `/wishes/${ids.theirs}`]
-    await write('delete', `${group}/people/${ids.giver}`, {}, 200, theirs)
-    await write('post', `${group}/people`, { personIds: [ids.giver] }, 200)
-    await write('put', group, { name: 'Rives du soir' }, 200)
-    await write('delete', group, {}, 200, [group])
-    await write('delete', giver, { name: 'Rosétoile' }, 200, [giver])
-    await write('delete', `/admin/people/${ids.gone}`, { name: 'Fuselune' }, 200, [
-      `/admin/people/${ids.gone}`,
-    ])
+    if (admin) {
+      const group = `/admin/groups/${ids.group}`
+      const giver = `/admin/people/${ids.giver}`
+      const withGroup = { name: 'Nébuline', groupIds: [ids.group] }
+      inspect(await send('post', '/admin/people', withGroup), 201)
+      // A new Person gets an avatar drawn at random.
+      await db.from('people').where('name', 'Nébuline').update({ color: 'rose', shape: 'arch' })
+      await write('post', '/admin/groups', { name: 'Pervenche' }, 201)
+      await write('put', giver, { name: 'Rosétoile', color: 'lime', shape: 'circle' }, 200)
+      await write('post', `${giver}/managers`, { personIds: [person.id] }, 200)
+      await write('delete', `${giver}/managers/${person.id}`, {}, 200)
+      await write('post', `${giver}/groups`, { groupIds: [ids.otherGroup] }, 200)
+      await write('post', `${giver}/link`, { kind: account ? 'recovery' : 'invitation' }, 201)
+      await write('delete', `${giver}/link`, {}, 200)
+      for (const isAdmin of [true, false])
+        await write('put', `/admin/people/${member.id}/admin`, { isAdmin }, 200)
+      const theirs = [`/lists/${ids.theirList}`, `/wishes/${ids.theirs}`]
+      await write('delete', `${group}/people/${ids.giver}`, {}, 200, theirs)
+      await write('post', `${group}/people`, { personIds: [ids.giver] }, 200)
+      await write('put', group, { name: 'Rives du soir' }, 200)
+      await write('delete', group, {}, 200, [group])
+      await write('delete', giver, { name: 'Rosétoile' }, 200, [giver])
+      await write('delete', `/admin/people/${ids.gone}`, { name: 'Fuselune' }, 200, [
+        `/admin/people/${ids.gone}`,
+      ])
+    }
   }
 
   const signedOut = await send('post', '/logout')
