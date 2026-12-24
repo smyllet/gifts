@@ -270,8 +270,8 @@ test.group('Reservations on behalf of someone', (group) => {
     const ids = [await makeReservation(zoe.id, wish), await makeReservation(papy, other)]
     const hidden = await makeReservation(papy, own)
     const paths = ids.map((id) => `/reservations/${id}`)
-    const { change } = (await secretsOf(client, boss, list)).wishes[wish]
-    assert.isNotNull(change.release)
+    const seen = await secretsOf(client, boss, list)
+    assert.isNotNull(seen.wishes[wish].change.release)
     const rows = () => db.from('reservations').orderBy('id')
     const recipients = async () => {
       const answers = [
@@ -313,8 +313,9 @@ test.group('Reservations on behalf of someone', (group) => {
       const released = await sender.send('delete', paths[index])
       released.assertStatus(200)
     }
+    const left = await rows()
     assert.deepEqual(
-      (await rows()).map(({ id }) => id),
+      left.map(({ id }) => id),
       [hidden]
     )
   })

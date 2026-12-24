@@ -5,16 +5,6 @@ import type { Locator, Page } from 'playwright'
 import { production } from '../bootstrap.js'
 import { card, focused, member, phone, shareList, tabTo } from './gifts.js'
 
-const sizes = [
-  { width: 390, height: 844 },
-  { width: 390, height: 900 },
-  { width: 412, height: 915 },
-  { width: 360, height: 640 },
-  { width: 1280, height: 800 },
-]
-const keyed = (prefix: string) =>
-  sizes.map((size, index) => ({ key: `${prefix}${index}`, ...size }))
-
 /** Height hidden from the element that has the focus: by the window, a fixed bar or the notification. */
 function hiddenPart(target: Locator) {
   return target.evaluate(async (element) => {
@@ -34,7 +24,13 @@ function hiddenPart(target: Locator) {
 const scrolled = (page: Page) => page.evaluate(() => scrollY)
 
 test('The focus goes back to the card of a gift just released at {width}x{height}')
-  .with(keyed('d10'))
+  .with([
+    { key: 'd100', width: 390, height: 844 },
+    { key: 'd101', width: 390, height: 900 },
+    { key: 'd102', width: 412, height: 915 },
+    { key: 'd103', width: 360, height: 640 },
+    { key: 'd104', width: 1280, height: 800 },
+  ])
   .run(async ({ assert, browserContext }, { key, width, height }) => {
     await using giverContext = await browserContext.browser()!.newContext(phone)
     await member(assert, browserContext, `Clémentin-${key}`)
@@ -129,7 +125,13 @@ test('The focus is not lost with the card of a Wish withdrawn before its gift is
 })
 
 test('No fixed bar hides what the keyboard reaches on a Wish at {width}x{height}')
-  .with(keyed('d20'))
+  .with([
+    { key: 'd200', width: 390, height: 844 },
+    { key: 'd201', width: 390, height: 900 },
+    { key: 'd202', width: 412, height: 915 },
+    { key: 'd203', width: 360, height: 640 },
+    { key: 'd204', width: 1280, height: 800 },
+  ])
   .run(async ({ assert, browserContext }, { key, width, height }) => {
     await using giverContext = await browserContext.browser()!.newContext(phone)
     await member(assert, browserContext, `Clémentin-${key}`)
@@ -168,7 +170,13 @@ test('No fixed bar hides what the keyboard reaches on a Wish at {width}x{height}
   })
 
 test('The notification leaves the focused action of the last Wish visible at {width}x{height}')
-  .with(keyed('d30'))
+  .with([
+    { key: 'd300', width: 390, height: 844 },
+    { key: 'd301', width: 390, height: 900 },
+    { key: 'd302', width: 412, height: 915 },
+    { key: 'd303', width: 360, height: 640 },
+    { key: 'd304', width: 1280, height: 800 },
+  ])
   .run(async ({ assert, browserContext }, { key, width, height }) => {
     await using giverContext = await browserContext.browser()!.newContext(phone)
     await member(assert, browserContext, `Clémentin-${key}`)
