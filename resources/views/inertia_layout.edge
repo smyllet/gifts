@@ -4,12 +4,62 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    {{-- Before anything is painted: `inertia/account_history.ts` then replaces the refused page. --}}
-    @if(page.props.accountMarker)
-      <script nonce="{{ cspNonce }}">
-        document.documentElement.hidden = !document.cookie.split('; ').includes('gifts-account-marker={{ page.props.accountMarker }}')
-      </script>
-    @end
+    {{--
+      A page made for an Account only shows while its marker is the one of the browser's session. This
+      guard is whole and set before any content: it needs no other file, since any of them can be lost.
+      `inertia/account_history.ts` asks it before a page is shown, then tells it which one is.
+    --}}
+    <script nonce="{{ cspNonce }}">
+      {
+        /** The marker of the page on screen: `null` for a page without an Account. */
+        let shown = {{{ js.stringify(page.props.accountMarker) }}}
+
+        const isCurrent = (marker) =>
+          marker === null ||
+          (marker && document.cookie.split('; ').includes(`gifts-account-marker=${marker}`))
+
+        const leave = (marker) => {
+          document.documentElement.hidden = true
+          try {
+            // The names Inertia gives to the key of this tab's history.
+            for (const name of ['historyKey', 'historyIv']) sessionStorage.removeItem(name)
+          } catch {}
+          // The same page refused twice in a row would be refused for ever: it stays hidden.
+          const refused = marker ?? ''
+          if (history.state?.refused === refused) return
+          history.replaceState({ refused }, '')
+          location.reload()
+        }
+
+        const check = (event) => {
+          if (isCurrent(shown)) return
+          event?.stopImmediatePropagation()
+          leave(shown)
+        }
+
+        window.accountGuard = {
+          check,
+          /** A partial answer is merged into the page on screen: both must come from the same session. */
+          admits(marker) {
+            if (isCurrent(marker) && (!marker || !shown || marker === shown)) return true
+            leave(marker)
+            return false
+          },
+          show(marker) {
+            shown = marker
+            check()
+          },
+        }
+
+        // Before Inertia, whose own `popstate` listener renders the page it finds. The window alone:
+        // capturing would also catch the focus of every link.
+        for (const type of ['popstate', 'pageshow', 'focus']) addEventListener(type, check)
+        document.addEventListener('visibilitychange', check)
+
+        if (isCurrent(shown) && history.state?.refused !== undefined) history.replaceState(null, '')
+        check()
+      }
+    </script>
 
     @vite(['inertia/app.ts'], { nonce: cspNonce })
     @inertiaHead()

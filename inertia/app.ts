@@ -4,9 +4,7 @@ import { createInertiaApp, router } from '@inertiajs/vue3'
 import { TuyauProvider } from '@adonisjs/inertia/vue'
 import { createApp, createSSRApp, type DefineComponent, h } from 'vue'
 import { resolvePageComponent } from '@adonisjs/inertia/helpers'
-import { admitPage, guardAccountHistory } from '~/account_history'
-
-guardAccountHistory()
+import { admitPage, reportPage } from '~/account_history'
 
 if (document.querySelector('meta[name=clear-guest-history]')) {
   router.clearHistory()
@@ -24,7 +22,8 @@ if (document.querySelector('meta[name=clear-guest-history]')) {
     },
     setup({ el, App, props, plugin }) {
       const create = el.hasChildNodes() ? createSSRApp : createApp
-      create({ render: () => h(TuyauProvider, { client }, { default: () => h(App, props) }) })
+      const app = () => h(App, { ...props, ...reportPage })
+      create({ render: () => h(TuyauProvider, { client }, { default: app }) })
         .use(plugin)
         .mount(el)
     },

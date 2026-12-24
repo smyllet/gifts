@@ -641,7 +641,7 @@ async function expectNoLeftover(
 
   const sightings: string[] = []
   await tab.exposeFunction('sighted', (path: string) => sightings.push(path))
-  await tab.evaluate(watchForSecret)
+  await tab.evaluate(watchForSecret, false)
   await tab.addInitScript(watchForSecret)
   await signOut(giver)
   await signIn(owner, ownerName)
