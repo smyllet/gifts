@@ -5,6 +5,7 @@ import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import AccountMiddleware from '#middleware/account_middleware'
 import { createDemoLogin, demoPeople } from '#services/demo_account'
+import { accountMarkerCookie } from '#services/account_marker'
 import { neutralViewCookie } from '#services/neutral_view'
 import { cookieJar } from '#tests/helpers/browser'
 import { managerSession } from '#tests/helpers/managers'
@@ -269,20 +270,86 @@ test.group('The neutral view of a session', (group) => {
     assert.deepEqual(copies(browser.cookies()), [held])
   })
 
-  test('LST-9 a browser that only holds the former cookie stays in the neutral view: {first}')
-    .with([{ first: 'page' }, { first: 'gift' }, { first: 'exit' }])
+  test('LST-9 a cookie without an entry does not bring back the neutral view one left', async ({
+    assert,
+    client,
+  }) => {
+    const { browser: signedIn, list } = await scene(client)
+    await signedIn.open(`${list}?view=neutral`)
+    const browser = cookieJar(client, { ...signedIn.cookies(), [neutralViewCookie]: '1' })
+    // The answer that clears the copies is lost: the browser still sends them all.
+    const left = await browser.ask('delete', '/neutral-view', { page: list })
+    left.assertStatus(303)
+    const { path, page } = await browser.open(list)
+    assert.equal(path, list)
+    assert.include(page.text(), 'Papy')
+    // Kept, it would have the guard of the <head> ask for the page again and again.
+    assert.isEmpty(copies(browser.cookies()))
+  })
+
+  test('LST-9 a cookie without an entry does not end the neutral view under way: {first}')
+    .with([{ first: 'page' }, { first: 'gift' }])
     .run(async ({ assert, client }, { first }) => {
       const { browser: signedIn, list, wish, free } = await scene(client)
+      await signedIn.open(`${list}?view=neutral`)
+      const held = copies(signedIn.cookies())
+      signedIn.forget(held)
       const browser = cookieJar(client, { ...signedIn.cookies(), [neutralViewCookie]: '1' })
       if (first === 'gift') {
         await assertNoGift(browser, [free, wish])
         assert.lengthOf(await db.from('reservations'), 1)
       }
-      if (first === 'exit') await browser.send('delete', '/neutral-view', { page: list })
       const { path, page } = await browser.open(list)
-      assert.equal(path, first === 'exit' ? list : `${list}?view=neutral`)
-      assert.equal(page.text().includes('Papy'), first === 'exit')
-      assert.notInclude(copies(browser.cookies()), neutralViewCookie)
-      assert.lengthOf(copies(browser.cookies()), first === 'exit' ? 0 : 1)
+      assert.equal(path, `${list}?view=neutral`)
+      assert.notInclude(page.text(), 'Papy')
+      assert.deepEqual(copies(browser.cookies()), held)
     })
+
+  test(
+    'LST-9 a long address is asked again as it is, once the browser has its cookies back: {lost}'
+  )
+    .with([
+      { lost: 'the copy', marker: false },
+      { lost: 'the copy and the marker', marker: true },
+    ])
+    .run(async ({ assert, client }, { marker }) => {
+      const { browser, list } = await scene(client)
+      await browser.open(`${list}?view=neutral`)
+      const held = copies(browser.cookies())
+      const address = `/me?tab=${'a'.repeat(3000)}`
+      browser.forget(marker ? [...held, accountMarkerCookie] : held)
+      const { path, page } = await browser.open(address)
+      page.assertStatus(200)
+      assert.equal(path, address)
+      assert.deepEqual(copies(browser.cookies()), held)
+    })
+
+  test('LST-9 a browser that lost its copy neither changes nor releases its own gift', async ({
+    assert,
+    client,
+  }) => {
+    const { browser, list, free } = await scene(client)
+    const given = await browser.send('post', `${free}/reservation`)
+    given.assertStatus(201)
+    const mine = () => db.from('reservations').where('giver_person_id', zoe.id)
+    const [before] = await mine()
+    await browser.open(`${list}?view=neutral`)
+    browser.forget(copies(browser.cookies()))
+    const change = (method: 'put' | 'delete') =>
+      browser.send(method, `/reservations/${before.id}`, { status: 'bought' })
+    for (const method of ['put', 'delete'] as const) {
+      const refused = await change(method)
+      refused.assertStatus(409)
+      refused.assertBody({ message: refusal })
+      assert.deepEqual(await mine(), [before])
+    }
+    // Out of the neutral view, the same requests go through.
+    await browser.send('delete', '/neutral-view', { page: list })
+    const bought = await change('put')
+    bought.assertStatus(200)
+    assert.containSubset(await mine(), [{ id: before.id, status: 'bought' }])
+    const released = await change('delete')
+    released.assertStatus(200)
+    assert.isEmpty(await mine())
+  })
 })
