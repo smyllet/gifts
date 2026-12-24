@@ -175,3 +175,5 @@ Ces deux tables ne sont lues que par `app/secrecy/`.
 
 ## Tables des paquets
 `sessions` (`@adonisjs/session`) et `rate_limits` (`@adonisjs/limiter`), selon leurs migrations.
+
+L'application ajoute une colonne à `sessions` : `neutral_entry` (texte, null), l'identifiant de l'entrée en [Vue neutre](features/05-lists.md#vue-neutre) en cours, null en vue ordinaire. Elle disparaît avec la session.
