@@ -215,9 +215,12 @@ test('The page of a Surprise and the message of its removal go with the neutral 
   await removing.waitForLoadState('networkidle')
   assert.notInclude(await removing.locator('body').innerText(), 'urprise')
 
-  // Looked at again, the page left open asks for its neutral address, where nothing is.
-  await left.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await left.waitForURL(`${kept}?view=neutral`)
-  await left.getByRole('heading', { level: 1 }).waitFor()
+  // Looked at again, the page left open is asked for again by its address, where nothing is.
+  const [asked] = await Promise.all([
+    left.waitForResponse(kept),
+    left.evaluate(() => window.dispatchEvent(new Event('focus'))),
+  ])
+  assert.equal(asked.status(), 404)
+  await left.getByRole('heading', { level: 1, name: 'Page introuvable' }).waitFor()
   assert.notInclude(await left.locator('body').innerText(), 'Kaléidoscope')
 })

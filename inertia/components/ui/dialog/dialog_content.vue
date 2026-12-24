@@ -56,7 +56,6 @@ defineExpose({ element, show, close })
           @cancel.prevent="!busy && close()"
           @close="onClose"
           @focusin="keepInSight"
-         
         >
           <Button
             type="button"
