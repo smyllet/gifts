@@ -50,3 +50,19 @@ export const demoWishes: DemoWish[] = [
   { list: 6, title: 'Écharpe bien chaude', price: 3000, image: 'echarpe', favorite: true },
   { list: 6, title: 'Service à thé', image: 'theiere-ancienne' },
 ]
+
+/** Who offers what. `wish` is a rank above; `giver`, a rank among the demo People. */
+export const demoReservations: Array<{
+  wish: number
+  giver: number
+  variant?: number
+  bought?: boolean
+}> = [
+  { wish: 1, giver: 1 },
+  { wish: 2, giver: 2, bought: true },
+  { wish: 5, giver: 0, variant: 0 },
+  { wish: 6, giver: 0, bought: true },
+  { wish: 10, giver: 1 },
+  { wish: 11, giver: 0 },
+  { wish: 12, giver: 3, bought: true },
+]

@@ -1,0 +1,36 @@
+import type { HttpContext } from '@adonisjs/core/http'
+import { SecrecyService } from '#secrecy/secrecy_service'
+import { personViewer } from '#secrecy/viewer'
+import { accountTransaction } from '#services/account_session'
+import { notFound } from '#services/list_change'
+import { createReservationValidator } from '#validators/reservation'
+
+export default class WishReservationsController {
+  async store(ctx: HttpContext) {
+    const { i18n, params, request, response } = ctx
+    return accountTransaction(ctx, async (trx, { person_id: me }) => {
+      // The Recipient leaves here, before anything that depends on the state or on the body.
+      const found = await SecrecyService.giftable(trx, personViewer(me), params.id)
+      if (!found) return notFound(ctx)
+      const { variantId } = await createReservationValidator.validate(request.body(), {
+        messagesProvider: i18n.createMessagesProvider('reservation_validation'),
+      })
+      const refusal = await SecrecyService.reserve(trx, me, found, variantId ?? null)
+      if (!refusal) {
+        const recipient = await trx.from('people').where('id', found.list.person_id).firstOrFail()
+        return response.created({ message: i18n.t('reservations.given', { name: recipient.name }) })
+      }
+      if (refusal.reason === 'variant') {
+        const message = i18n.t('reservations.choose_variant')
+        return response.unprocessableEntity({ errors: [{ field: 'variantId', message }] })
+      }
+      if (refusal.reason === 'closed')
+        return response.conflict({ message: i18n.t('reservations.closed') })
+      return response.conflict({
+        message: refusal.mine
+          ? i18n.t('reservations.already_mine')
+          : i18n.t('reservations.taken', { name: refusal.by }),
+      })
+    })
+  }
+}

@@ -398,6 +398,20 @@ section.device-fields > h2 {
   background: #172e70;
 }
 
+.ui-button-soft {
+  border-color: var(--color-primary);
+  background: var(--color-accent);
+  color: var(--color-accent-foreground);
+}
+
+.ui-button-soft:hover {
+  background: #c7dcfc;
+}
+
+.ui-button-soft:active {
+  background: #b4cffa;
+}
+
 .ui-button-secondary {
   border-color: var(--color-input);
   background: var(--color-card);
@@ -932,6 +946,36 @@ a[href],
 .action-status:not(:empty) {
   font-weight: 700;
   color: var(--color-accent-foreground);
+}
+
+/* The result of an action, wherever the page is scrolled: above the navigation and the action bar. */
+.toast:not(:empty) {
+  position: fixed;
+  left: 50%;
+  bottom: calc(60px + 2.5rem + env(safe-area-inset-bottom, 0px));
+  z-index: 30;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  padding: 12px 20px;
+  border-radius: 1.75rem;
+  color: var(--color-card);
+  background: var(--color-foreground);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  translate: -50%;
+}
+
+@media (width >= 48rem) {
+  .toast:not(:empty) {
+    left: calc(50% + min(8.25rem, 20vw));
+    bottom: 32px;
+    max-width: calc(100vw - min(16.5rem, 40vw) - 2rem);
+  }
+}
+
+/* The focused action stays clear of the header, the navigation and the notification. */
+.wish-card :is(a, button) {
+  scroll-margin-block: 5rem calc(60px + 8rem);
 }
 
 .me-page > [role='alert'] + form {
@@ -1740,6 +1784,194 @@ a[href],
   border-radius: inherit;
 }
 
+.wish-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.wish-foot:not(:has(*)) {
+  display: none;
+}
+
+.wish-foot .ui-button {
+  z-index: 2;
+}
+
+.status-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 1rem;
+  background: var(--color-card);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.status-note .person-avatar {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+
+.status-note > :last-child {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--color-muted-foreground);
+}
+
+.status-text {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.status-sub,
+.choice-sub {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.wish-card.is-mine {
+  border: 2px solid var(--color-primary);
+  background: #eff6ff;
+}
+
+.is-mine .status-note {
+  background: var(--color-accent);
+}
+
+.is-mine .status-note,
+.is-mine .status-note > :last-child {
+  color: var(--color-accent-foreground);
+}
+
+.wish-card.is-taken {
+  border-color: rgb(20 33 61 / 10%);
+  background: #f7eff2;
+  box-shadow: none;
+}
+
+.is-taken .wish-media img {
+  opacity: 0.68;
+  filter: saturate(0.6);
+}
+
+.is-taken .wish-title {
+  color: #2e3d59;
+}
+
+.detail .status-note {
+  border: 1.5px solid var(--color-border);
+}
+
+.secrecy-line {
+  display: flex;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.secrecy-banner {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 14px;
+  border-radius: 1.25rem;
+  background: var(--color-foreground);
+  color: var(--color-card);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.secrecy-banner svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.secrecy-banner span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.choice-name {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.choice-name > :first-child {
+  flex: 1 1 7em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.choice-sub {
+  color: var(--color-muted-foreground);
+}
+
+.panel-sub {
+  margin-top: -10px;
+  color: var(--color-muted-foreground);
+  font-weight: 600;
+}
+
+.photo-status {
+  color: var(--color-muted-foreground);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.photo-status:not(:empty) {
+  margin-top: 6px;
+}
+
+/* Very large text leaves no room for a fixed bar. */
+@media (width < 48rem) {
+  @container (width >= 18em) {
+    .has-action .app-sidebar {
+      display: none;
+    }
+
+    .has-action .app-content > main {
+      padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .detail-action {
+      position: fixed;
+      inset: auto 0 0;
+      z-index: 10;
+      padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+      border-top: 1.5px solid var(--color-border);
+      background: var(--color-card);
+    }
+
+    .detail-action .ui-button {
+      width: 100%;
+    }
+  }
+}
+
+.detail-action .ui-button {
+  width: 100%;
+}
+
+.detail-action .ui-button {
+  min-height: 52px;
+}
+
 .wish-price {
   color: var(--color-muted-foreground);
   font-size: 0.9375rem;
@@ -1852,7 +2084,7 @@ a[href],
   font-weight: 700;
 }
 
-.photo-field + .field-error:not(:empty) {
+.photo-field ~ .field-error:not(:empty) {
   margin-top: 6px;
 }
 
@@ -1990,7 +2222,7 @@ a[href],
   align-self: stretch;
   flex: none;
   margin: -6px -6px -6px -12px;
-  padding-inline: 12px 6px;
+  padding-inline: 14px 10px;
   color: var(--color-muted-foreground);
   touch-action: none;
 }
@@ -2010,6 +2242,16 @@ a[href],
 @media (width >= 48rem) {
   .list-hero-action {
     flex: none;
+  }
+
+  .secrecy-banner {
+    flex: 0 1 auto;
+    padding-right: 18px;
+  }
+
+  .detail-action .ui-button {
+    width: auto;
+    min-width: 14rem;
   }
 
   .wish-stack {

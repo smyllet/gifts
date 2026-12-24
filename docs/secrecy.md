@@ -53,7 +53,7 @@ La seconde crée un **angle mort** : si Marie est la seule Manager de Papy, pers
 | Notification push | Texte générique : ni nom, ni cadeau, ni Liste |
 | Suppression d'une Personne, d'un Groupe, retrait d'un Manager | Le texte n'indique jamais « elle avait réservé quelque chose » |
 | Lien copié dans une messagerie | L'aperçu ne contient que le nom de la Liste et celui de D |
-| Historique du navigateur | Chiffré, et vidé à la déconnexion et au retour à la vue neutre (Inertia `encryptHistory` et `clearHistory`) |
+| Historique du navigateur | Chiffré, et vidé à la déconnexion et au retour à la vue neutre (Inertia `encryptHistory` et `clearHistory`). Chaque page porte le repère de sa session : un onglet resté ouvert sous un autre Compte vide son historique avant de rien afficher, et n'affiche pas une réponse arrivée trop tard ([Session](features/02-auth.md#session)) |
 | Cache | Toutes les pages et les images protégées répondent `Cache-Control: private, no-store`. Le service worker ne garde aucune page |
 | Journaux du serveur | Ni titre, ni nom, ni contenu de Réservation ou de Surprise |
 
@@ -62,7 +62,7 @@ Les mesures de temps de réponse ne sont pas couvertes : elles relèvent de la t
 ## Garantie dans le code
 Le secret ne repose pas sur l'attention de celui qui écrit une page.
 
-- Les modèles `Reservation` et `Surprise` vivent dans `app/secrecy/`. **Aucun autre dossier de `app/` ne les importe** ; une règle ESLint (`no-restricted-imports`) le refuse. Les relations Lucid vers eux ne sont pas déclarées sur `Wish` ni `List`.
+- Les modèles `Reservation` et `Surprise` vivent dans `app/secrecy/`. **Aucun autre dossier du dépôt ne les importe**, sauf `tests/` ; les règles ESLint `no-restricted-imports`, `no-restricted-syntax` et `vue/no-restricted-syntax` le refusent, imports dynamiques, `require` et gabarits Vue compris. Un chemin calculé à l'exécution leur échappe : la relecture le contrôle. Les relations Lucid vers eux ne sont pas déclarées sur `Wish` ni `List`.
 - Toute lecture passe par `SecrecyService`, qui reçoit obligatoirement un **lecteur** (`Viewer`) :
   - `{ kind: 'person', personId }` ;
   - `{ kind: 'guest', confirmedNotRecipient: boolean }`.
@@ -76,7 +76,7 @@ Le secret ne repose pas sur l'attention de celui qui écrit une page.
 Dossier `tests/secrecy/`. Elle est une **porte de fusion** : voir le [protocole](protocol.md#portes-de-fusion).
 
 ### Principe : deux mondes
-Chaque scénario est joué deux fois à partir de la même base, avec la même horloge :
+Chaque scénario est joué deux fois à partir de la même base, avec la même horloge. Quand D crée quelque chose, les identifiants, codes et jetons tirés pendant le scénario, ainsi que le repère de session, sont eux aussi les mêmes dans les deux mondes, et les bornes de chaque tirage sont comparées :
 - **monde A** : aucun secret ;
 - **monde B** : les mêmes données, plus des Réservations (réservé, acheté), des Surprises (libres, réservées) et les notifications correspondantes chez les autres.
 
@@ -94,6 +94,8 @@ Les réponses reçues par D doivent être **identiques** : statut, en-têtes, co
 `tests/secrecy/routes.ts` associe **chaque** route de l’application à un scénario ou à une exemption motivée. Une route sans nom, une route sans entrée, une entrée obsolète ou un motif d’exemption vide fait échouer la suite. Renseigner `scenario` avec le titre Japa exact et unique du test qui exerce la route dans la suite `secrecy`. À la fin de la suite, ce test doit avoir été exécuté avec succès. Ce registre existe depuis L02, avant la première Réservation. La relecture signale tout scénario remplacé par une exemption.
 
 Pour une route qui écrit, le scénario exécute l'action de D dans les deux mondes, compare les réponses, puis relit toutes les pages de D et les compare aussi.
+
+Un scénario doit avoir **réellement appelé** la route qu'il couvre : le serveur de test note les routes atteintes par chaque test, et la suite échoue si l'une manque. Chaque observation déclare aussi le **statut attendu**, avec la destination d'une redirection : deux erreurs identiques ne prouvent rien.
 
 ### Preuves que la suite détecte
 - **Contrôle positif** : pour un autre membre, les réponses des deux mondes doivent être différentes.

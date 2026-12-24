@@ -281,6 +281,45 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['destroy']>>>
     }
   }
+  'wish_reservations.store': {
+    methods: ["POST"]
+    pattern: '/wishes/:id/reservation'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/reservation').createReservationValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/reservation').createReservationValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/wish_reservations_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/wish_reservations_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/wish_reservations_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'reservations.update': {
+    methods: ["PUT"]
+    pattern: '/reservations/:id'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/reservation').updateReservationValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/reservation').updateReservationValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/reservations_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/reservations_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/reservations_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'reservations.destroy': {
+    methods: ["DELETE"]
+    pattern: '/reservations/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/reservations_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/reservations_controller').default['destroy']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/reservations_controller').default['destroy']>>>
+    }
+  }
   'wishes.favorite': {
     methods: ["PUT"]
     pattern: '/wishes/:id/favorite'

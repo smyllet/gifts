@@ -2,6 +2,7 @@ import { randomBytes, randomUUIDv7 } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { BaseSeeder } from '@adonisjs/lucid/seeders'
 import db from '@adonisjs/lucid/services/db'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { demoPeople } from '#services/demo_account'
 import { createInvitation } from '#services/one_time_link_service'
 import app from '@adonisjs/core/services/app'
@@ -9,7 +10,9 @@ import router from '@adonisjs/core/services/router'
 import { convertImage, storeImage } from '#services/images'
 import { today } from '#services/list_presenter'
 import env from '#start/env'
-import { demoWishes } from '../demo_wishes.js'
+import { SecrecyService } from '#secrecy/secrecy_service'
+import { personViewer } from '#secrecy/viewer'
+import { demoReservations, demoWishes } from '../demo_wishes.js'
 
 const demoInvitee = {
   id: '019b3f42-8500-7010-8000-000000000003',
@@ -174,6 +177,7 @@ export default class DemoSeeder extends BaseSeeder {
       return person ? createInvitation(trx, person.id, false) : null
     })
     for (const [rank, wish] of demoWishes.entries()) await this.addWish(rank, wish)
+    await db.transaction((trx) => this.addReservations(trx))
     if (token) {
       const path = router.urlBuilder.urlFor('invitations.show', { token })
       process.stdout.write(`${new URL(path, env.get('APP_URL')).href}\n`)
@@ -211,6 +215,21 @@ export default class DemoSeeder extends BaseSeeder {
           position,
         })
     })
+  }
+
+  /** Through the same service as the application, once: what a demo reader released stays free. */
+  private async addReservations(trx: TransactionClientContract) {
+    if (await trx.from('reservations').first()) return
+    for (const { wish, giver, variant, bought } of demoReservations) {
+      const giverId = demoPeople[giver]!.id
+      const wishId = demoId('10', wish)
+      const gift = await SecrecyService.giftable(trx, personViewer(giverId), wishId)
+      if (!gift) continue
+      const variantId = variant === undefined ? null : demoId('30', wish * 10 + variant)
+      await SecrecyService.reserve(trx, giverId, gift, variantId)
+      if (bought)
+        await trx.from('reservations').where('wish_id', wishId).update({ status: 'bought' })
+    }
   }
 
   private async addImage(rank: number, personId: string, name?: string) {

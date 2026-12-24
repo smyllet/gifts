@@ -39,6 +39,13 @@ router
     router.get('/wishes/:id', [controllers.Wishes, 'show']).as('wishes.show')
     router.put('/wishes/:id', [controllers.Wishes, 'update']).as('wishes.update')
     router.delete('/wishes/:id', [controllers.Wishes, 'destroy']).as('wishes.destroy')
+    router
+      .post('/wishes/:id/reservation', [controllers.WishReservations, 'store'])
+      .as('wish_reservations.store')
+    router.put('/reservations/:id', [controllers.Reservations, 'update']).as('reservations.update')
+    router
+      .delete('/reservations/:id', [controllers.Reservations, 'destroy'])
+      .as('reservations.destroy')
     router.put('/wishes/:id/favorite', [controllers.Wishes, 'favorite']).as('wishes.favorite')
     router.post('/images', [controllers.Images, 'store']).as('images.store')
     router.get('/images/:id/:size', [controllers.Images, 'show']).as('images.show')

@@ -3,12 +3,14 @@ import type { HttpContext } from '@adonisjs/core/http'
 import router from '@adonisjs/core/services/router'
 import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { SecrecyService } from '#secrecy/secrecy_service'
 import { accountTransaction } from '#services/account_session'
 import { actedFor, changeList, notFound } from '#services/list_change'
 import { listLabels, occasion, ofPerson } from '#services/list_presenter'
 import { groupsOf, sharedGroups, visibleLists, type Person } from '#services/lists'
 import { managersFor } from '#services/managers'
 import { pageShell } from '#services/page_shell'
+import { giftSecrets } from '#services/reservation_presenter'
 import { wishCards, wishLabels, wishWarning } from '#services/wish_presenter'
 import { createListValidator, updateListValidator } from '#validators/list'
 
@@ -74,6 +76,7 @@ export default class ListsController {
             warning: await wishWarning(ctx, client, person),
           }
         : null,
+      secrets: await giftSecrets(ctx, client, list, person),
       imagesUrl: url.urlFor('images.store'),
       labels: listLabels(ctx),
       wishLabels: wishLabels(ctx),
@@ -119,6 +122,7 @@ export default class ListsController {
     return changeList(
       ctx,
       async (trx, list) => {
+        await SecrecyService.withdrawList(trx, list.id)
         await trx.from('lists').where('id', list.id).delete()
         return { href: url.urlFor('my_lists.index'), message: ctx.i18n.t('lists.deleted') }
       },

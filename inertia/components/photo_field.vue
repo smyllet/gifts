@@ -19,12 +19,14 @@ const emit = defineEmits<{ busy: [change: 1 | -1] }>()
 const id = useId()
 const input = ref<HTMLInputElement>()
 const error = ref('')
+const waiting = ref(false)
 let sending: AbortController | null = null
 
 function stop() {
   if (!sending) return
   sending.abort()
   sending = null
+  waiting.value = false
   emit('busy', -1)
 }
 onUnmounted(stop)
@@ -35,6 +37,7 @@ async function choose() {
   stop()
   const current = new AbortController()
   sending = current
+  waiting.value = true
   emit('busy', 1)
   error.value = ''
   try {
@@ -93,6 +96,7 @@ function remove() {
         </Button>
       </div>
     </div>
+    <p class="photo-status" role="status">{{ waiting ? labels.photo_busy : '' }}</p>
     <p :id="`${id}-error`" class="field-error" role="alert">{{ error || refusal }}</p>
   </div>
 </template>

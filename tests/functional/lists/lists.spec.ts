@@ -462,7 +462,7 @@ test.group('Lists', (group) => {
     const list = await makeList(lea.id, [family])
     const kept = await makeList(lea.id, [family], { name: 'Gardée' })
     const page = await pageProps(client, cookies, `/lists/${list}`)
-    assert.equal(page.removal.title, 'Supprimer « Brumefête » ?')
+    assert.equal(page.removal.title, 'Supprimer « Brumefête » ?')
     assert.equal(
       page.labels.delete_help,
       'La liste et ses souhaits seront supprimés. Si quelqu’un avait réservé un souhait, il sera prévenu.'

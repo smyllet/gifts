@@ -24,6 +24,8 @@ export const controllers = {
   MeDevices: () => import('#controllers/me_devices_controller'),
   MyLists: () => import('#controllers/my_lists_controller'),
   OneTimeLinks: () => import('#controllers/one_time_links_controller'),
+  Reservations: () => import('#controllers/reservations_controller'),
   Sessions: () => import('#controllers/sessions_controller'),
+  WishReservations: () => import('#controllers/wish_reservations_controller'),
   Wishes: () => import('#controllers/wishes_controller'),
 }

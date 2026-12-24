@@ -1,13 +1,21 @@
 <script setup lang="ts">
 import { Link } from '@adonisjs/inertia/vue'
 import { Gift, Heart } from 'lucide-vue-next'
-import type { WishCard } from '~/types'
+import GiftStatus from '~/components/gift_status.vue'
+import type { GiftState, WishCard } from '~/types'
 
-defineProps<{ wish: WishCard; wishLabels: Record<string, string> }>()
+defineProps<{ wish: WishCard; gift?: GiftState; wishLabels: Record<string, string> }>()
 </script>
 
 <template>
-  <li class="wish-card" :class="{ 'no-photo': !wish.image }">
+  <li
+    class="wish-card"
+    :class="{
+      'no-photo': !wish.image,
+      'is-mine': gift?.reservation?.mine,
+      'is-taken': gift?.reservation && !gift.reservation.mine,
+    }"
+  >
     <div v-if="wish.image" class="wish-media"><img :src="wish.image" alt="" loading="lazy" /></div>
     <div v-else class="wish-media is-blank" aria-hidden="true"><Gift /></div>
     <div class="wish-body">
@@ -24,6 +32,10 @@ defineProps<{ wish: WishCard; wishLabels: Record<string, string> }>()
           <p v-if="wish.price" class="wish-price">{{ wish.price }}</p>
         </div>
         <slot />
+      </div>
+      <div v-if="gift" class="wish-foot">
+        <GiftStatus v-if="gift.reservation" :reservation="gift.reservation" />
+        <slot name="action" />
       </div>
     </div>
   </li>

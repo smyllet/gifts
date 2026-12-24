@@ -13,11 +13,11 @@ const props = defineProps<{
   title: string
   labels: Record<string, string>
   submitLabel: string
-  waiting?: string | false
+  waiting?: boolean
   announce: (message: string) => void
   request: () => { method: 'POST' | 'PUT'; url: string; body: unknown }
 }>()
-const emit = defineEmits<{ refused: [errors: FieldError[]]; close: [] }>()
+const emit = defineEmits<{ refused: [errors: FieldError[]]; conflict: []; close: [] }>()
 
 const dialog = ref<InstanceType<typeof DialogContent>>()
 const form = ref<HTMLFormElement>()
@@ -88,6 +88,7 @@ async function submit() {
     } else if (stillOpen()) {
       if (result.errors) emit('refused', result.errors)
       else error.value = result.message ?? props.labels.failure
+      if (response.status === 409) emit('conflict')
     }
   } catch {
     if (stillOpen()) error.value = props.labels.failure!
@@ -114,13 +115,13 @@ defineExpose({ open })
   >
     <form ref="form" class="device-fields" @submit.prevent="submit">
       <DialogTitle tabindex="-1">{{ title }}</DialogTitle>
-      <p class="device-status" role="status">{{ busy ? labels.busy : waiting || '' }}</p>
+      <p class="device-status" role="status">{{ busy ? labels.busy : '' }}</p>
       <p class="device-status" role="alert">{{ error }}</p>
       <DialogDescription v-if="$slots.help" as="div"><slot name="help" /></DialogDescription>
       <slot :busy="busy" />
       <div class="device-actions panel-footer">
         <Button variant="secondary" type="button" @click="close">{{ labels.cancel }}</Button>
-        <Button type="submit" :aria-busy="busy" :aria-disabled="busy || Boolean(waiting)">
+        <Button type="submit" :aria-busy="busy" :aria-disabled="busy || waiting">
           {{ busy ? labels.busy : submitLabel }}
         </Button>
       </div>

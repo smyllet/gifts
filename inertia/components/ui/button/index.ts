@@ -6,6 +6,7 @@ export const buttonVariants = cva('ui-button', {
   variants: {
     variant: {
       default: 'ui-button-primary',
+      soft: 'ui-button-soft',
       secondary: 'ui-button-secondary',
       ghost: 'ui-button-ghost',
       destructive: 'ui-button-destructive',

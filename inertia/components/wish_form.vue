@@ -127,7 +127,7 @@ defineExpose({ open })
     v-slot="{ busy }"
     :title="url ? wishLabels.edit! : wishLabels.add!"
     :submit-label="url ? wishLabels.save! : wishLabels.add_short!"
-    :waiting="sending > 0 && wishLabels.photo_busy"
+    :waiting="sending > 0"
     :labels="labels"
     :announce="announce"
     :request="request"
