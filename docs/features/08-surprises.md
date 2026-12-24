@@ -13,6 +13,9 @@ Noter sur la Liste de quelqu'un une idée à laquelle il n'a pas pensé, visible
 - L'auteur et ses Managers peuvent la modifier et la retirer. Si quelqu'un d'autre l'a réservée, il est prévenu et garde une trace, comme pour un Souhait. Un Admin qui voit la Liste peut la retirer, sauf s'il en est le Destinataire.
 - Elle disparaît avec la Liste. Elle n'est jamais copiée ([14](14-after-occasion.md)) et n'apparaît jamais par un lien de partage.
 - Impossible d'en ajouter sur une Liste archivée.
+- Proposer ou réserver au nom du Destinataire répond 404 à son Manager, avant tout contrôle d'état ou du formulaire, comme pour un Souhait. Qui ne le gère pas reçoit la réponse faite pour une Personne inconnue.
+- Un auteur qui ne voit plus la Liste ne voit plus sa Surprise et reçoit 404. Ses Managers qui voient la Liste peuvent encore la modifier et la retirer.
+- Une Surprise n'a pas de page en [Vue neutre](05-lists.md) : son adresse y répond 404, et rien ne s'y propose ni ne s'y change.
 - Pour le Destinataire, l'adresse d'une Surprise répond 404, et rien n'indique que la fonction existe sur sa Liste.
 
 ## Données

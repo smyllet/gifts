@@ -215,3 +215,19 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - Quand le bouton qui a ouvert un panneau a disparu, le focus va au titre de la carte du Souhait, comme après une action directe (V71). S'il n'y a plus de carte, ou sur la page d'un Souhait, il va au contenu. À l'entrée en Vue neutre, il va à « Quitter la vue neutre » ; à la sortie, au menu de la Liste. Le contenu commence sous l'en-tête : l'y envoyer faisait défiler la page et cachait le bandeau.
 - Sur téléphone, une Liste garde 8 rem sous son dernier Souhait, même sans notification (V70) : un espace qui apparaît et disparaît avec elle ferait bouger la page. Sur un Souhait, la marge de défilement dépasse la barre d'action (V72).
 - `SEC-8` ne parcourt pas l'écran des notifications, qui arrive en L17 : ce lot devra l'ajouter au parcours.
+
+## L11 — Surprises
+
+- Les droits se lisent dans l'ordre : 404 pour le Destinataire et pour qui ne voit pas la Liste, 403 pour un lecteur qui ne peut pas agir, 409 sur une Liste archivée, puis le formulaire. Tout est relu dans la transaction.
+- Un Manager du Destinataire qui n'est pas celui de l'auteur lit la Surprise comme les autres, et reçoit 403 s'il veut la changer.
+- L'auteur qui a perdu l'accès à la Liste reçoit 404 : la page lui montrerait des données récentes, dont la Réservation. Même analogie qu'en L10 pour la Variante. Ses Managers qui voient la Liste gardent la main.
+- « Je l'offre moi-même » engage la Personne au nom de qui la Surprise est proposée. Quand c'est une autre, la case porte son nom (« Lumine l'offre »).
+- Avec plusieurs auteurs possibles, aucun n'est coché d'avance, comme en L10. La maquette cochait « Moi ». Avec un seul qui n'est pas soi, une phrase le nomme.
+- Le retrait garde toujours la trace d'une Réservation, même quand celui qui retire est celui qui offre : la spec ne prévoit pas d'exception, et une trace en trop se supprime. Ensuite, seul celui qui offre et ses Managers y ont accès.
+- L'image d'une Surprise se lit par les lecteurs de la Liste sauf le Destinataire, et, une fois la Surprise retirée, par celui qui offre. Le Destinataire reçoit 404 dans tous les cas, même Admin ou Manager de l'auteur. `SecrecyService.showsImage` répond pour les deux.
+- Une image envoyée et refusée au Destinataire reste une image jamais rattachée : elle suit le nettoyage prévu pour toutes, sans règle à part.
+- Une Surprise n'a pas de page neutre : son adresse répond 404 dès que la page est neutre ou que le navigateur est en Vue neutre. Rediriger vers la Liste aurait dit qu'il y avait quelque chose à cette adresse.
+- La section reste sur une Liste archivée s'il y a des Surprises, sans action : les Managers du Destinataire voient déjà les Réservations de cette Liste. La maquette la retirait.
+- La confirmation de suppression d'une Liste ne parle pas des Surprises : le Destinataire la lit aussi.
+- La migration refait la table `reservations`, seule façon d'y ajouter une clé étrangère avec SQLite. En sens inverse, une Surprise réservée devient une trace de cadeau retiré.
+- `Surprise` est un type et non un modèle Lucid : aucune lecture n'en a besoin, et rien ne peut l'interroger hors de `SecrecyService`.

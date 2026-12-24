@@ -509,24 +509,29 @@ test('SEC-5 the witnesses of a Surprise and its picture reach another member of 
   const ids = giftIds()
   await managerSession(client, memberPerson)
   await managerSession(client, member)
-  await withFrozenClock(async () => {
+  const seen = await withFrozenClock(async () => {
     const clear = await prepareGifts('B', ids, memberPerson.id, member.id)
     try {
       const session = await managerSession(client, member)
-      const page = await client.get(`/surprises/${ids.surpriseFree}`).cookies(session).accept('html')
-      page.assertStatus(200)
-      for (const witness of ['FREE', 'NOTE', 'URL'])
-        assert.include(page.text(), `CANARY-SURPRISE-${witness}`)
-      const bought = await client.get(`/surprises/${ids.surpriseBought}`).cookies(session)
-      assert.include(bought.text(), 'CANARY-GIVER')
-      for (const size of [400, 1200])
-        assert.equal(await imageStatus(client, session, ids.surpriseImage, size), 200)
-      // The copy of a withdrawn Surprise only serves its giver.
-      assert.equal(await imageStatus(client, session, ids.surpriseKeptImage, 400), 404)
+      const read = async (id: string) =>
+        (await client.get(`/surprises/${id}`).cookies(session).accept('html')).text()
+      const image = (id: string, size: number) => imageStatus(client, session, id, size)
+      return {
+        free: await read(ids.surpriseFree),
+        bought: await read(ids.surpriseBought),
+        images: [await image(ids.surpriseImage, 400), await image(ids.surpriseImage, 1200)],
+        kept: await image(ids.surpriseKeptImage, 400),
+      }
     } finally {
       await clear()
     }
   })
+  for (const witness of ['FREE', 'NOTE', 'URL'])
+    assert.include(seen.free, `CANARY-SURPRISE-${witness}`)
+  assert.include(seen.bought, 'CANARY-GIVER')
+  assert.deepEqual(seen.images, [200, 200])
+  // The copy of a withdrawn Surprise only serves its giver.
+  assert.equal(seen.kept, 404)
 })
 
 test('SEC-6 the comparison fails on a route that leaks a counter', async ({ assert, client }) => {
