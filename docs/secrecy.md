@@ -53,7 +53,7 @@ La seconde crée un **angle mort** : si Marie est la seule Manager de Papy, pers
 | Notification push | Texte générique : ni nom, ni cadeau, ni Liste |
 | Suppression d'une Personne, d'un Groupe, retrait d'un Manager | Le texte n'indique jamais « elle avait réservé quelque chose » |
 | Lien copié dans une messagerie | L'aperçu ne contient que le nom de la Liste et celui de D |
-| Historique du navigateur | Chiffré, et vidé à la déconnexion et au retour à la vue neutre (Inertia `encryptHistory` et `clearHistory`). Un onglet resté ouvert sous un autre Compte vide le sien avant de rien afficher ([Session](features/02-auth.md#session)) |
+| Historique du navigateur | Chiffré, et vidé à la déconnexion et au retour à la vue neutre (Inertia `encryptHistory` et `clearHistory`). Chaque page porte le repère de sa session : un onglet resté ouvert sous un autre Compte vide son historique avant de rien afficher, et n'affiche pas une réponse arrivée trop tard ([Session](features/02-auth.md#session)) |
 | Cache | Toutes les pages et les images protégées répondent `Cache-Control: private, no-store`. Le service worker ne garde aucune page |
 | Journaux du serveur | Ni titre, ni nom, ni contenu de Réservation ou de Surprise |
 
@@ -76,7 +76,7 @@ Le secret ne repose pas sur l'attention de celui qui écrit une page.
 Dossier `tests/secrecy/`. Elle est une **porte de fusion** : voir le [protocole](protocol.md#portes-de-fusion).
 
 ### Principe : deux mondes
-Chaque scénario est joué deux fois à partir de la même base, avec la même horloge. Quand D crée quelque chose, les identifiants, codes et jetons tirés pendant le scénario sont eux aussi les mêmes dans les deux mondes :
+Chaque scénario est joué deux fois à partir de la même base, avec la même horloge. Quand D crée quelque chose, les identifiants, codes et jetons tirés pendant le scénario, ainsi que le repère de session, sont eux aussi les mêmes dans les deux mondes, et les bornes de chaque tirage sont comparées :
 - **monde A** : aucun secret ;
 - **monde B** : les mêmes données, plus des Réservations (réservé, acheté), des Surprises (libres, réservées) et les notifications correspondantes chez les autres.
 

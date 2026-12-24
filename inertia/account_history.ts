@@ -47,9 +47,10 @@ export function admitPage({ props }: Page) {
 
 /** Must run before Inertia starts: its own `popstate` listener renders the page it finds. */
 export function guardAccountHistory() {
+  // The window alone: capturing would also catch the focus of every link.
   for (const event of ['popstate', 'pageshow', 'focus'])
-    window.addEventListener(event, leaveOutdatedPage, true)
-  document.addEventListener('visibilitychange', leaveOutdatedPage, true)
+    window.addEventListener(event, leaveOutdatedPage)
+  document.addEventListener('visibilitychange', leaveOutdatedPage)
   // The session can close although the page that follows never arrives.
   router.on('finish', () => leaveOutdatedPage())
 }
