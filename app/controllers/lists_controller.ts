@@ -31,7 +31,7 @@ export default class ListsController {
       .firstOrFail()
     const own = person.id === me
     const path = url.urlFor('lists.show', { id: list.id })
-    if (strays(ctx, person)) return toNeutral(ctx, path)
+    if (await strays(ctx, client, person)) return toNeutral(ctx, path)
     const neutral = await neutralView(ctx, client, person, path)
     const manages = Boolean(await actedFor(client, me, person.id))
     // The neutral view only browses: nothing of the List changes from there.

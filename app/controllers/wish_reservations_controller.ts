@@ -15,7 +15,7 @@ export default class WishReservationsController {
       const named = request.body().giverId
       const found = await SecrecyService.giftable(trx, viewer, params.id, named)
       if (!found) return notFound(ctx)
-      if (inNeutralView(ctx)) return response.conflict({ message: i18n.t('neutral.refused') })
+      if (await inNeutralView(ctx, trx)) return response.conflict({ message: i18n.t('neutral.refused') })
       const { giverId, variantId } = await createReservationValidator.validate(request.body(), {
         messagesProvider: i18n.createMessagesProvider('reservation_validation'),
       })

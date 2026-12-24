@@ -1,12 +1,21 @@
+import { randomUUIDv7 } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import router from '@adonisjs/core/services/router'
+import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import type { Person } from '#services/lists'
 
 /**
- * Held by a browser in the neutral view, for all its tabs. Only its presence counts, its value says
- * nothing, and it never opens anything: it only takes Secrets away. The guard of the `<head>` reads
- * it to refuse an ordinary page made before it, so scripts can.
+ * The neutral view belongs to the session of the Account, in `sessions.neutral_entry`: the identifier
+ * of the current entry, or nothing in the ordinary view. It therefore never ends before the session,
+ * and what counts is the order in which the server handles requests, not the one of its answers.
+ *
+ * The session is written back at the end of each request, but only its own columns: every change
+ * here is a single statement on this one, which a slow request cannot undo.
+ *
+ * The browser holds a copy in a cookie, for the guard of the `<head>` alone, so scripts can read it.
+ * Its name ends with the identifier of the entry: an answer that arrives late can only bring back or
+ * clear the copy of an entry already ended. `NeutralViewMiddleware` puts the copies right.
  */
 export const neutralViewCookie = 'gifts-neutral-view'
 
@@ -14,21 +23,88 @@ function cookieOptions({ session }: HttpContext) {
   return { ...session.config.cookie, httpOnly: false }
 }
 
-/** Whether this browser is in the neutral view: only « Quitter » or the end of the session ends it. */
-export function inNeutralView({ request }: HttpContext) {
-  return neutralViewCookie in request.cookiesList()
+/** Every copy received, those of former entries included. */
+function receivedCopies({ request }: HttpContext) {
+  return Object.keys(request.cookiesList()).filter(
+    (name) => name === neutralViewCookie || name.startsWith(`${neutralViewCookie}-`)
+  )
 }
 
-export function leaveNeutralView(ctx: HttpContext) {
-  if (inNeutralView(ctx)) ctx.response.clearCookie(neutralViewCookie, cookieOptions(ctx))
+function sendCopy(ctx: HttpContext, entry: string) {
+  ctx.response.plainCookie(`${neutralViewCookie}-${entry}`, '1', {
+    ...cookieOptions(ctx),
+    encode: false,
+  })
+}
+
+/** Clears the copies held by the browser, but the one of `entry`. */
+export function clearCopies(ctx: HttpContext, entry?: string | null) {
+  for (const name of receivedCopies(ctx))
+    if (name !== `${neutralViewCookie}-${entry}`)
+      ctx.response.clearCookie(name, cookieOptions(ctx))
+}
+
+/** Keeps the entry under way, if any: two tabs that enter together share it. */
+async function enterNeutralView({ session }: HttpContext, client: QueryClientContract) {
+  const [row] = await client.rawQuery<{ neutral_entry: string }[]>(
+    'UPDATE sessions SET neutral_entry = COALESCE(neutral_entry, ?) WHERE id = ? RETURNING neutral_entry',
+    [randomUUIDv7(), session.sessionId]
+  )
+  return row?.neutral_entry
+}
+
+function currentEntry({ session }: HttpContext, client: QueryClientContract) {
+  return client
+    .query<{ neutral_entry: string | null }>()
+    .from('sessions')
+    .where('id', session.sessionId)
+    .select('neutral_entry')
+    .first()
+}
+
+/**
+ * Whether this browser is in the neutral view: only « Quitter » or the end of the session ends it.
+ * A session closed in the meantime counts as neutral.
+ */
+export async function inNeutralView(ctx: HttpContext, client: QueryClientContract) {
+  const session = await currentEntry(ctx, client)
+  return !session || session.neutral_entry !== null
+}
+
+export async function leaveNeutralView(ctx: HttpContext) {
+  await db
+    .from('sessions')
+    .where('id', ctx.session.sessionId)
+    .update({ neutral_entry: null })
+  clearCopies(ctx)
+}
+
+/** Before the state was kept with the session, the bare cookie alone held it: it still enters. */
+export async function adoptFormerCookie(ctx: HttpContext) {
+  if (receivedCopies(ctx).includes(neutralViewCookie)) await enterNeutralView(ctx, db.connection())
+}
+
+/** Puts the copies of the browser right; returns whether one was wrong. */
+export async function alignCopies(ctx: HttpContext) {
+  const received = receivedCopies(ctx)
+  const session = await currentEntry(ctx, db.connection())
+  if (!session) return false
+  const { neutral_entry: entry } = session
+  const expected = entry ? [`${neutralViewCookie}-${entry}`] : []
+  if (received.length === expected.length && expected.every((name) => received.includes(name)))
+    return false
+  clearCopies(ctx, entry)
+  if (entry) sendCopy(ctx, entry)
+  return true
 }
 
 /**
  * Whether a browser in the neutral view asks for an ordinary page: it must then get `toNeutral`,
  * before any Secret is read. The Recipient reads the same page as ever.
  */
-export function strays(ctx: HttpContext, person: Person) {
-  return person.id !== ctx.auth.user!.personId && inNeutralView(ctx) && !isNeutral(ctx)
+export async function strays(ctx: HttpContext, client: QueryClientContract, person: Person) {
+  if (person.id === ctx.auth.user!.personId || isNeutral(ctx)) return false
+  return inNeutralView(ctx, client)
 }
 
 export function toNeutral({ response }: HttpContext, path: string) {
@@ -63,8 +139,8 @@ export async function neutralView(
   if (active) {
     // The history goes with the ordinary pages, so that « Précédent » finds none of them again.
     ctx.inertia.clearHistory()
-    // Prolonged at each page, like the session: the neutral view never ends by itself.
-    ctx.response.plainCookie(neutralViewCookie, '1', { ...cookieOptions(ctx), encode: false })
+    const entry = await enterNeutralView(ctx, client)
+    if (entry) sendCopy(ctx, entry)
   }
   const account = await client.from('accounts').where('person_id', person.id).select('id').first()
   const text = (key: string) => ctx.i18n.t(`neutral.${key}`, { name: person.name })

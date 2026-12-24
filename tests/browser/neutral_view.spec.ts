@@ -587,3 +587,131 @@ test('LST-9 the message of a gift changed just before the neutral view goes with
     assert.equal(neighbour.url(), `${shown}?view=neutral`)
     assert.notInclude(await neighbour.locator('#main-content').innerText(), 'acheté')
   })
+
+test('LST-9 a neutral page still on its way does not undo « Quitter »', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, errors, list } = await givenList(assert, browserContext, 'b011')
+  const { pathname } = new URL(list)
+  await enter(page)
+  await page.waitForLoadState('networkidle')
+  const late = await browserContext.newPage()
+  late.setDefaultTimeout(8000)
+  const answer = production.holdAnswer(`${pathname}?view=neutral`)
+  const asked = late.goto(`${list}?view=neutral`)
+  assert.include(await answer.prepared, 'Quitter la vue neutre')
+
+  await page.getByRole('button', { name: 'Quitter la vue neutre' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Quitter', exact: true }).click()
+  await page.getByText('Vue normale.').waitFor()
+  answer.release()
+  await asked
+  await banner(late).waitFor()
+
+  // The ordinary page on screen asks the server what to believe, and comes back.
+  const gift = card(page, 'Lanterne').getByText('Tu l’offres · Réservé')
+  const reloaded = page.waitForEvent('framenavigated')
+  await page.evaluate(() => dispatchEvent(new Event('focus')))
+  await reloaded
+  await gift.waitFor()
+  assert.equal(page.url(), list)
+  await page.goto(list)
+  await gift.waitFor()
+  assert.equal(page.url(), list)
+  assert.equal(await banner(page).count(), 0)
+  assert.deepEqual(errors, [])
+})
+
+test('LST-9 a late « Quitter » does not uncover the neutral view opened after it', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, list, lantern } = await givenList(assert, browserContext, 'b012')
+  const [late, other] = [await browserContext.newPage(), await browserContext.newPage()]
+  for (const tab of [late, other]) tab.setDefaultTimeout(8000)
+  const sightings = await watchForGifts(late)
+  // Three answers stay on the network: an ordinary page, « Quitter », then the page it leads to.
+  const ordinary = production.holdAnswer(new URL(lantern).pathname)
+  const asked = late.goto(lantern).catch(() => null)
+  assert.include(await ordinary.prepared, 'Tu l’offres')
+  await page.bringToFront()
+  await enter(page)
+  await page.waitForLoadState('networkidle')
+  const left = production.holdAnswer('/neutral-view')
+  await page.getByRole('button', { name: 'Quitter la vue neutre' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Quitter', exact: true }).click()
+  await left.prepared
+  await other.goto(`${list}?view=neutral`)
+  await banner(other).waitFor()
+  const next = production.holdAnswer(new URL(list).pathname)
+  left.release()
+  assert.notInclude(await next.prepared, 'Tu l’offres')
+
+  ordinary.release()
+  await asked
+  await late.waitForURL(`${lantern}?view=neutral`)
+  await banner(late).waitFor()
+  assert.deepEqual(sightings, [])
+  next.release()
+  await page.waitForURL(`${list}?view=neutral`)
+  await banner(page).waitFor()
+})
+
+/** The shape of the banner: where its button is, and the words cut by the lack of room. */
+const bannerShape = (page: Page) =>
+  page.locator('.secrecy-banner').evaluate((element) => {
+    const text = element.querySelector('p')!
+    const node = text.firstChild!
+    const cut = [...node.textContent!.matchAll(/[^\s’]+/g)].filter(({ 0: word, index }) => {
+      const range = document.createRange()
+      range.setStart(node, index)
+      range.setEnd(node, index + word.length)
+      return new Set([...range.getClientRects()].map(({ top }) => top)).size > 1
+    })
+    const [box, line, button] = [element, text, element.querySelector('button')!].map((part) =>
+      part.getBoundingClientRect()
+    )
+    return {
+      cut: cut.map(([word]) => word),
+      width: line.width,
+      beside: button.left >= line.right && button.top < line.bottom && line.top < button.bottom,
+      inside: button.right <= box.right && button.bottom <= box.bottom,
+      overflow: document.documentElement.scrollWidth - innerWidth,
+    }
+  })
+
+test('LST-9 the banner stays readable with a text at 200 %, its button below', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, errors } = await member(assert, browserContext, 'Mirabelle')
+  const { list } = shareList('b013', 'Mirabelle', [])
+  adopt('b013', 'Mirabelle', 'Clochette')
+  {
+    using fixture = new DatabaseSync(production.databasePath)
+    fixture
+      .prepare(
+        "UPDATE lists SET person_id = (SELECT id FROM people WHERE name = 'Clochette') WHERE id = ?"
+      )
+      .run(list.split('/').at(-1)!)
+  }
+  for (const [address, name] of [
+    [list, 'Vue neutre'],
+    [`${list}?view=neutral`, 'Quitter la vue neutre'],
+  ] as const) {
+    await page.goto(address)
+    await page.locator('.secrecy-banner').getByRole('button', { name }).waitFor()
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 640 })
+      const usual = await bannerShape(page)
+      assert.deepInclude(usual, { cut: [], beside: true, inside: true, overflow: 0 })
+      await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+      const large = await bannerShape(page)
+      assert.deepInclude(large, { cut: [], beside: false, inside: true, overflow: 0 })
+      assert.isAbove(large.width, 200)
+      await page.evaluate(() => (document.documentElement.style.fontSize = ''))
+    }
+  }
+  assert.deepEqual(errors, [])
+})
