@@ -11,8 +11,9 @@ import { calledRoutes } from '#tests/helpers/called_routes'
 import { appoint, visit } from '#tests/helpers/lists'
 import { adminPerson, memberPerson, managerApi, managerSession } from '#tests/helpers/managers'
 import { makeReservation } from '#tests/helpers/reservations'
-import { giftIds, prepareGifts, type GiftIds } from '#tests/helpers/two_worlds_gifts'
-import { picture, sendImage, variantForm, wishForm } from '#tests/helpers/wishes'
+import { giftIds, prepareGifts, surpriseIds, type GiftIds } from '#tests/helpers/two_worlds_gifts'
+import { surpriseForm } from '#tests/helpers/surprises'
+import { imageStatus, picture, sendImage, variantForm, wishForm } from '#tests/helpers/wishes'
 import { observer, observeTwoWorlds } from './two_worlds.js'
 
 // Another Account of the same Group.
@@ -56,9 +57,14 @@ function pagesOf(ids: GiftIds, reader: string, admin = false) {
     [ids.image, 200],
     [ids.variantImage, 200],
     [ids.keptImage, 404],
+    [ids.surpriseImage, 404],
+    [ids.surpriseKeptImage, 404],
     [unknown, 404],
   ] as const)
     for (const size of [400, 1200]) pages.set(`/images/${id}/${size}`, status)
+  // What the others propose answers like what does not exist, in the neutral view as well.
+  for (const id of [...surpriseIds(ids), unknown])
+    for (const view of ['', '?view=neutral']) pages.set(`/surprises/${id}${view}`, 404)
   if (admin) {
     for (const path of ['people', 'groups', `groups/${ids.group}`, `groups/${ids.otherGroup}`])
       pages.set(`/admin/${path}`, 200)
@@ -234,6 +240,11 @@ async function writeEverything(
     ids.oldGift,
     ids.lostGift,
     ids.withdrawnGift,
+    ids.surpriseReservedGift,
+    ids.surpriseBoughtGift,
+    ids.surpriseOldGift,
+    ids.surpriseLostGift,
+    ids.surpriseWithdrawnGift,
     unknown,
   ]) {
     for (const body of [{ status: 'bought' }, { variantId: ids.green }, { status: 'x' }, {}])
@@ -241,6 +252,53 @@ async function writeEverything(
     inspect(await send('delete', `/reservations/${id}`), 404)
   }
   await reread()
+
+  // Nor can the Recipient propose anything on their own Lists, or learn that someone did.
+  const kept = await db.from('images').count('* as total').first()
+  const hidden = await sendImage(client, cookies, await picture())
+  inspect(hidden, 201)
+  const forms = [
+    {},
+    surpriseForm(),
+    surpriseForm({ giving: true }),
+    surpriseForm({ authorId: person.id }),
+    surpriseForm({ authorId: ids.ward }),
+    surpriseForm({ authorId: ids.giver, giving: true }),
+    surpriseForm({ title: '', url: 'x', imageId: 'x', authorId: 'x' }),
+    surpriseForm({ imageId: hidden.body().id }),
+    surpriseForm({ imageId: ids.surpriseImage }),
+  ]
+  const proposed = await db.from('surprises').count('* as total').first()
+  for (const body of forms) {
+    for (const id of [ids.list, ids.draft, ids.archived, ids.doomed, unknown])
+      inspect(await send('post', `/lists/${id}/surprises`, body), 404)
+    for (const id of [...surpriseIds(ids), unknown])
+      inspect(await send('put', `/surprises/${id}`, body), 404)
+  }
+  for (const id of [...surpriseIds(ids), unknown]) {
+    for (const body of [{}, { giverId: ids.ward }, { giverId: ids.giver }, { giverId: 'x' }])
+      inspect(await send('post', `/surprises/${id}/reservation`, body), 404)
+    inspect(await send('delete', `/surprises/${id}`), 404)
+  }
+  assert.deepEqual(await db.from('surprises').count('* as total').first(), proposed)
+  assert.equal((await db.from('images').count('* as total').first()).total, kept.total + 1)
+  await reread()
+
+  // On the List of someone else, they propose, give and remove like anyone.
+  for (const authorId of [person.id, ids.ward]) {
+    const surprise = surpriseForm({ title: 'Kaléidoscope', authorId })
+    const form = { ...surprise, giving: true }
+    await write('post', `/lists/${ids.theirList}/surprises`, form, 201)
+    const own = await db.from('surprises').where('list_id', ids.theirList).firstOrFail()
+    const gift = await db.from('reservations').where('surprise_id', own.id).firstOrFail()
+    await write('put', `/reservations/${gift.id}`, { status: 'bought' }, 200)
+    await write('delete', `/reservations/${gift.id}`, {}, 200)
+    await write('put', `/surprises/${own.id}`, surpriseForm({ title: 'Boussole' }), 200)
+    const giving = { giverId: ids.ward }
+    await write('post', `/surprises/${own.id}/reservation`, giving, 201)
+    await write('delete', `/surprises/${own.id}`, {}, 200)
+  }
+  await write('post', `/lists/${ids.theirList}/surprises`, surpriseForm({ title: '' }), 422)
 
   // The Recipient gives to others like anyone else, also in the name of a Person they manage.
   for (const giverId of [person.id, ids.ward]) {
@@ -264,6 +322,8 @@ async function writeEverything(
   await write('put', `/wishes/${ids.reserved}`, changed, 200, images(ids.image))
   await write('put', `/wishes/${ids.reserved}`, wishForm({ imageId: ids.image }), 422)
   await write('put', `/wishes/${ids.reserved}`, wishForm({ imageId: ids.keptImage }), 422)
+  for (const id of [ids.surpriseImage, ids.surpriseKeptImage])
+    await write('put', `/wishes/${ids.reserved}`, wishForm({ imageId: id }), 422)
   const variants = [variantForm('Verte', { id: ids.green }), variantForm('Jaune')]
   const without = wishForm({ title: 'Écharpe', variants })
   await write('put', `/wishes/${ids.chosen}`, without, 200, images(ids.variantImage))
@@ -357,6 +417,8 @@ test('The neutral view of {who} is the same whether gifts are reserved or not')
       ...gifts.map((id) => [`/wishes/${id}`, 200] as const),
       [`/lists/${ids.archived}`, archived],
       [`/wishes/${ids.old}`, archived],
+      // A Surprise has no neutral page: its address would already tell.
+      ...[...surpriseIds(ids), unknown].map((id) => [`/surprises/${id}`, 404] as const),
     ] as const
     const worlds = await withFrozenClock(() =>
       observeTwoWorlds(
@@ -377,8 +439,10 @@ test('The neutral view of {who} is the same whether gifts are reserved or not')
               inspect(await client.get(page).cookies(session).accept('html'), status)
               const answer = await visit(client, session, page)
               inspect(answer, status)
-              if (status === 200 && /^\/(lists|wishes)/.test(path))
+              if (status === 200 && /^\/(lists|wishes)/.test(path)) {
                 assert.isNull(answer.body().props.secrets, page)
+                assert.notMatch(JSON.stringify(answer.body().props), /surprise/i, page)
+              }
             }
           return observations
         },
@@ -430,6 +494,32 @@ test('SEC-5 the witnesses reach another member of the Group and never the Recipi
   assert.include(list, 'CANARY-VARIANT')
   assert.include(reserved, 'CANARY-VARIANT')
   assert.include(bought, 'CANARY-GIVER')
+  for (const title of ['FREE', 'RESERVED', 'BOUGHT'])
+    assert.include(list, `CANARY-SURPRISE-${title}`)
+})
+
+test('SEC-5 the witnesses of a Surprise and its picture reach another member of the Group', async ({
+  assert,
+  client,
+}) => {
+  const ids = giftIds()
+  await managerSession(client, memberPerson)
+  const session = await managerSession(client, member)
+  const clear = await prepareGifts('B', ids, memberPerson.id, member.id)
+  try {
+    const page = await client.get(`/surprises/${ids.surpriseFree}`).cookies(session).accept('html')
+    page.assertStatus(200)
+    for (const witness of ['FREE', 'NOTE', 'URL'])
+      assert.include(page.text(), `CANARY-SURPRISE-${witness}`)
+    const bought = await client.get(`/surprises/${ids.surpriseBought}`).cookies(session)
+    assert.include(bought.text(), 'CANARY-GIVER')
+    for (const size of [400, 1200])
+      assert.equal(await imageStatus(client, session, ids.surpriseImage, size), 200)
+    // The copy of a withdrawn Surprise only serves its giver.
+    assert.equal(await imageStatus(client, session, ids.surpriseKeptImage, 400), 404)
+  } finally {
+    await clear()
+  }
 })
 
 test('SEC-6 the comparison fails on a route that leaks a counter', async ({ assert, client }) => {
