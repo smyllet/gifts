@@ -98,7 +98,9 @@ test.group('Image maintenance', (group) => {
         await db.from('wishes').delete()
       }
       await unreferenced(image, 48)
-      await run()
+      // A foreign key would keep the row as well, but with a run that fails for everyone.
+      const done = await run()
+      assert.equal(done.exitCode, 0)
       assert.deepEqual(await parts(image), whole)
     })
 
@@ -203,6 +205,9 @@ test.group('Daily maintenance', () => {
     assert,
   }) => {
     let runs = 0
+    const unhandled: unknown[] = []
+    const note = (error: unknown) => unhandled.push(error)
+    process.on('unhandledRejection', note)
     mock.timers.enable({ apis: ['setInterval'] })
     try {
       const stop = runMaintenanceDaily(async () => {
@@ -217,7 +222,11 @@ test.group('Daily maintenance', () => {
       stop()
       mock.timers.tick(48 * hour)
       assert.equal(runs, 2)
+      // An unhandled rejection would stop the server.
+      await new Promise((resolve) => setImmediate(resolve))
+      assert.deepEqual(unhandled, [])
     } finally {
+      process.off('unhandledRejection', note)
       mock.timers.reset()
     }
   })

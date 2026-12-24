@@ -3,6 +3,8 @@ import { test } from '@japa/runner'
 import type { ApiClient } from '@japa/api-client'
 import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
+import { SecrecyService } from '#secrecy/secrecy_service'
+import { personViewer } from '#secrecy/viewer'
 import { demoPeople } from '#services/demo_account'
 import { acknowledge, giftCards, giftScene, giftsPage, onlyCard } from '#tests/helpers/gifts'
 import { appoint, leaveGroup, makeList, makePerson, visit } from '#tests/helpers/lists'
@@ -217,7 +219,11 @@ test.group('Rights on my gifts', (group) => {
       const refused = await visit(client, reader.cookies, `/gifts?person=${person}`)
       refused.assertStatus(404)
     }
+    // Refused where Secrets are read, not only by the page.
+    const read = (person: string) => SecrecyService.gifts(db.connection(), personViewer(paul.id), person)
+    assert.deepEqual([await read(papy), await read(lea.id)], [[], null])
     await db.from('managers').where('manager_person_id', paul.id).delete()
+    assert.isNull(await read(papy))
     const former = await visit(client, giver.cookies, `/gifts?person=${papy}`)
     former.assertStatus(404)
     const { people } = await giftsPage(client, giver)

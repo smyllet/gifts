@@ -8,6 +8,7 @@ import {
   changes,
   giftCards,
   giftScene,
+  giftsPage,
   kinds,
   onlyCard,
   type Card,
@@ -303,6 +304,7 @@ test.group('The copy of a gift', (group) => {
           occasionOn: '2030-01-01',
           groupIds: [rives],
         })
+        await db.from('people').where('id', lea.id).update({ name: 'Marguerite' })
         await db.from('wishes').update({ received_at: new Date().toISOString() })
         await db.from('lists').update({ archived_at: new Date().toISOString() })
       }
@@ -312,11 +314,30 @@ test.group('The copy of a gift', (group) => {
       assert.equal(card.access, 'Tu n’as plus accès à cette liste. Voici ce que tu avais réservé.')
       assert.isNull(card.origin)
       const page = JSON.stringify(await pageProps(client, giver.cookies, card.href))
-      for (const text of ['Bouilloire', 'Solstice']) assert.notInclude(page, text)
+      for (const text of ['Bouilloire', 'Solstice', 'Marguerite']) assert.notInclude(page, text)
       const released = await giver.send('delete', card.gift.change!.url)
       released.assertStatus(200)
       assert.lengthOf(await giftCards(client, giver), 0)
     })
+
+  test('« J’ai vu » also keeps the name and the date of the List, for the day it is out of reach', async ({
+    assert,
+    client,
+  }) => {
+    const { owner, giver, group: rives, list, change } = await reserved(client)
+    await change({ title: 'Bouilloire' })
+    await owner.send('put', `/lists/${list}`, {
+      name: 'Solstice',
+      occasionOn: '2030-01-01',
+      groupIds: [rives],
+    })
+    const seen = await acknowledge(giver, await onlyCard(client, giver), 'changed')
+    seen.assertStatus(200)
+    await leaveGroup(paul.id, rives)
+    const { groups } = await giftsPage(client, giver)
+    assert.equal(groups[0]!.list, 'Solstice')
+    assert.include(groups[0]!.date, '2030')
+  })
 
   test('without access to the List, a withdrawal is still signalled', async ({
     assert,

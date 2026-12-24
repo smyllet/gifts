@@ -255,6 +255,21 @@ test.group('My gifts', (group) => {
     assert.deepEqual(kinds(page.groups[0]!.gifts[0]!), ['withdrawn'])
   })
 
+  test('two Recipients who are gone stay apart', async ({ assert, client }) => {
+    const { boss, giver, group: rives } = await giftScene(client)
+    for (const name of ['Mamie', 'Tonton']) {
+      const person = await makePerson(name, [rives])
+      const wish = await makeWish(await makeList(person, [rives]), `Vase de ${name}`)
+      await makeReservation(paul.id, wish, {}, { recipientName: name })
+      const gone = await boss.send('delete', `/admin/people/${person}`, { name })
+      gone.assertStatus(200)
+    }
+    assert.sameDeepMembers(outline(await giftsPage(client, giver)), [
+      ['Mamie', null, 'Vase de Mamie'],
+      ['Tonton', null, 'Vase de Tonton'],
+    ])
+  })
+
   test('without a session, every address asks to sign in', async ({ assert, client }) => {
     const { list, papy } = await giftScene(client)
     const id = await makeReservation(paul.id, await makeWish(list, 'Théière'))
