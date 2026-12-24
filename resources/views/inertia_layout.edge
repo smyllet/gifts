@@ -24,29 +24,55 @@
             // The names Inertia gives to the key of this tab's history.
             for (const name of ['historyKey', 'historyIv']) sessionStorage.removeItem(name)
           } catch {}
-          // The same page refused twice in a row would be refused for ever: it stays hidden.
+          // The answer of the former session can still arrive after a reload or two. A page refused
+          // again and again would be refused for ever: it stays hidden.
           const refused = marker ?? ''
-          if (history.state?.refused === refused) return
-          history.replaceState({ refused }, '')
+          const tries = history.state?.refused === refused ? history.state.tries : 0
+          if (tries === 3) return
+          history.replaceState({ refused, tries: tries + 1 }, '')
           location.reload()
         }
 
+        /** `false` for an ordinary page of a List, whose Secrets the neutral view takes away. */
+        let neutral = {{{ js.stringify(page.props.neutral?.active ?? null) }}}
+
+        // The server makes no ordinary page for a browser in the neutral view. One made before can
+        // still arrive, wait in the history or be on screen in another tab: it goes the same way.
+        const strays = (active) =>
+          active === false && /(^|; )gifts-neutral-view[-=]/.test(document.cookie)
+        // The cookie is only a copy, which can be late: the server knows, so the page is asked again
+        // by its own address. It answers with the neutral page, or clears the copy before this one.
+        const askAgain = (address) => {
+          document.documentElement.hidden = true
+          const url = new URL(address, location.origin)
+          url.hash = ''
+          location.replace(url)
+        }
+
         const check = (event) => {
-          if (isCurrent(shown)) return
+          const current = isCurrent(shown)
+          if (current && !strays(neutral)) return
           event?.stopImmediatePropagation()
-          leave(shown)
+          if (current) askAgain(location.href)
+          else leave(shown)
         }
 
         window.accountGuard = {
           check,
-          /** A partial answer is merged into the page on screen: both must come from the same session. */
-          admits(marker) {
-            if (isCurrent(marker) && (!marker || !shown || marker === shown)) return true
-            leave(marker)
+          /**
+           * A partial answer is merged into the page on screen: both must come from the same session.
+           * `address` is the one of the page to come: the tab can still be on the former one.
+           */
+          admits(marker, active, address) {
+            if (!isCurrent(marker) || (marker && shown && marker !== shown)) leave(marker)
+            else if (strays(active)) askAgain(address)
+            else return true
             return false
           },
-          show(marker) {
+          /** `active` is only known to the pages of a List: the others show no Secret. */
+          show(marker, active) {
             shown = marker
+            neutral = active
             check()
           },
         }

@@ -4,6 +4,7 @@ import { SecrecyService, type OpenReservation } from '#secrecy/secrecy_service'
 import { personViewer, type Viewer } from '#secrecy/viewer'
 import { accountTransaction } from '#services/account_session'
 import { notFound } from '#services/list_change'
+import { inNeutralView } from '#services/neutral_view'
 import { updateReservationValidator } from '#validators/reservation'
 
 export default class ReservationsController {
@@ -24,10 +25,14 @@ export default class ReservationsController {
   }
 
   destroy(ctx: HttpContext) {
-    return this.change(ctx, async (trx, reservation) => {
-      await SecrecyService.release(trx, reservation)
-      return { message: ctx.i18n.t('reservations.released') }
-    })
+    return this.change(
+      ctx,
+      async (trx, reservation) => {
+        await SecrecyService.release(trx, reservation)
+        return { message: ctx.i18n.t('reservations.released') }
+      },
+      { admin: true }
+    )
   }
 
   /** 404 for the Recipient as for an unknown identifier, before looking at the body. */
@@ -37,13 +42,17 @@ export default class ReservationsController {
       trx: TransactionClientContract,
       reservation: OpenReservation['reservation'],
       viewer: Viewer
-    ) => Promise<T>
+    ) => Promise<T>,
+    { admin = false } = {}
   ) {
-    return accountTransaction(ctx, async (trx, { person_id: me }) => {
+    return accountTransaction(ctx, async (trx, { person_id: me, is_admin: isAdmin }) => {
       const viewer = personViewer(me)
       const found = await SecrecyService.reservation(trx, viewer, ctx.params.id)
       if (!found) return notFound(ctx)
-      if (!found.mine)
+      if (await inNeutralView(ctx, trx))
+        return ctx.response.conflict({ message: ctx.i18n.t('neutral.refused') })
+      // Once the Wish is withdrawn, its Reservation is only the giver's own trace.
+      if (!found.acted && !(admin && isAdmin && found.reservation.wishId))
         return ctx.response.forbidden({ message: ctx.i18n.t('reservations.forbidden') })
       return run(trx, found.reservation, viewer)
     })

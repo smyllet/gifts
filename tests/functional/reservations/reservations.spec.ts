@@ -318,21 +318,31 @@ test.group('Reservations', (group) => {
         assert.equal(answer.body().message, message)
       }
     }
-    const forbidden = 'Seule la Personne qui l’offre peut changer cette réservation.'
+    const forbidden =
+      'Seuls la Personne qui l’offre et ses Managers peuvent changer cette réservation.'
     // An Admin without a link to the List, in another Group.
     await makeGroup('Dunes', admin.id, paul.id)
     await expect(guest, 404, 'Page introuvable')
     const reserve = await guest.send('post', `/wishes/${wish}/reservation`)
     reserve.assertStatus(404)
     await expect(member, 403, forbidden)
-    // A Manager of the Recipient.
+    // A Manager of the Recipient, as any other reader: an Admin releases, and changes nothing.
     await appoint(admin.id, lea.id)
-    await expect(guest, 403, forbidden)
+    const seenByAdmin = await guest.send('put', `/reservations/${id}`, { status: 'bought' })
+    seenByAdmin.assertStatus(403)
+    assert.equal(seenByAdmin.body().message, forbidden)
     const { secrets } = await pageProps(client, guest.cookies, `/wishes/${wish}`)
     assert.equal(secrets.wishes[wish].reservation.label, `Réservé par ${paul.name}`)
-    assert.isNull(secrets.wishes[wish].change)
+    assert.isNull(secrets.wishes[wish].change.buy)
     const statusSaved = await onlyReservation()
     assert.equal(statusSaved.status, 'reserved')
+    const released = await guest.send('delete', `/reservations/${id}`)
+    released.assertStatus(200)
+    await db.from('accounts').where('person_id', admin.id).update({ is_admin: false })
+    const again = await makeReservation(paul.id, wish)
+    const refused = await guest.send('delete', `/reservations/${again}`)
+    refused.assertStatus(403)
+    assert.equal(refused.body().message, forbidden)
   })
 
   test('A Manager of the Recipient reserves for themselves', async ({ client }) => {

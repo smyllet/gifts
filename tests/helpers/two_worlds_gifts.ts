@@ -1,4 +1,5 @@
 import { randomUUIDv7, type UUID } from 'node:crypto'
+import limiter from '@adonisjs/limiter/services/main'
 import db from '@adonisjs/lucid/services/db'
 import { demoPeople } from '#services/demo_account'
 import { appoint, joinGroup, makeList, openAccount } from './lists.js'
@@ -66,6 +67,8 @@ export async function prepareGifts(
   { managed = false, account = false, admin = false } = {}
 ) {
   const clear = async () => {
+    // The tests of the suite all sign in from the same address.
+    await limiter.clear()
     for (const table of [
       'reservations',
       'managers',

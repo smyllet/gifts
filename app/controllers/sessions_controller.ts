@@ -4,6 +4,7 @@ import Account from '#models/account'
 import { instanceBrand } from '#services/instance_brand'
 import { guestSessionAge } from '#services/session_store'
 import { clearAccountMarker } from '#services/account_marker'
+import { clearCopies } from '#services/neutral_view'
 import { openAccountSession } from '#services/account_session'
 import { authenticationOptions, verifyAuthentication } from '#services/passkey_service'
 
@@ -45,6 +46,7 @@ export default class SessionsController {
     ctx.session.regenerate()
     ctx.session.config.cookie.maxAge = guestSessionAge
     clearAccountMarker(ctx)
+    clearCopies(ctx)
     ctx.inertia.clearHistory()
     return ctx.response.redirect().withQs(false).status(303).toRoute('sessions.create')
   }

@@ -47,6 +47,10 @@ function demoLists() {
     { person: second, name: 'Envies de lecture', day: null, groups: [clearing] },
     { person: third, name: 'Noël', day: christmas, groups: [clearing, workshop] },
     { person: { id: managedPersonId }, name: 'Noël', day: christmas, groups: [clearing] },
+    // The first Account only sees these two through the Person it manages: the second one once the
+    // List has left a Group they share, after they had reserved there.
+    { person: third, name: 'Crémaillère', day: inDays(30), groups: [workshop] },
+    { person: third, name: 'Fête de l’atelier', day: inDays(60), groups: [clearing, workshop] },
   ].map((list, index) => ({ id: `019b3f42-8500-7010-8000-00000000003${index}`, ...list }))
 }
 
@@ -220,16 +224,21 @@ export default class DemoSeeder extends BaseSeeder {
   /** Through the same service as the application, once: what a demo reader released stays free. */
   private async addReservations(trx: TransactionClientContract) {
     if (await trx.from('reservations').first()) return
-    for (const { wish, giver, variant, bought } of demoReservations) {
-      const giverId = demoPeople[giver]!.id
+    for (const { wish, giver, managed, variant, bought } of demoReservations) {
+      const actor = personViewer(demoPeople[giver]!.id)
+      const giverId = managed ? managedPersonId : demoPeople[giver]!.id
       const wishId = demoId('10', wish)
-      const gift = await SecrecyService.giftable(trx, personViewer(giverId), wishId)
+      const gift = await SecrecyService.giftable(trx, actor, wishId)
       if (!gift) continue
       const variantId = variant === undefined ? null : demoId('30', wish * 10 + variant)
-      await SecrecyService.reserve(trx, giverId, gift, variantId)
+      await SecrecyService.reserve(trx, actor, gift, { giverId, variantId })
       if (bought)
         await trx.from('reservations').where('wish_id', wishId).update({ status: 'bought' })
     }
+    await trx
+      .from('list_groups')
+      .where({ list_id: demoLists()[8]!.id, group_id: demoGroups.clearing })
+      .delete()
   }
 
   private async addImage(rank: number, personId: string, name?: string) {

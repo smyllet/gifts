@@ -320,6 +320,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/reservations_controller').default['destroy']>>>
     }
   }
+  'neutral_view.destroy': {
+    methods: ["DELETE"]
+    pattern: '/neutral-view'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/neutral_view_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/neutral_view_controller').default['destroy']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/neutral_view_controller').default['destroy']>>>
+    }
+  }
   'wishes.favorite': {
     methods: ["PUT"]
     pattern: '/wishes/:id/favorite'

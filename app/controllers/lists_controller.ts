@@ -9,6 +9,7 @@ import { actedFor, changeList, notFound } from '#services/list_change'
 import { listLabels, occasion, ofPerson } from '#services/list_presenter'
 import { groupsOf, sharedGroups, visibleLists, type Person } from '#services/lists'
 import { managersFor } from '#services/managers'
+import { neutralView, strays, toNeutral } from '#services/neutral_view'
 import { pageShell } from '#services/page_shell'
 import { giftSecrets } from '#services/reservation_presenter'
 import { wishCards, wishLabels, wishWarning } from '#services/wish_presenter'
@@ -29,9 +30,14 @@ export default class ListsController {
       .select('id', 'name', 'color', 'shape')
       .firstOrFail()
     const own = person.id === me
+    const path = url.urlFor('lists.show', { id: list.id })
+    if (await strays(ctx, client, person)) return toNeutral(ctx, path)
+    const neutral = await neutralView(ctx, client, person, path)
     const manages = Boolean(await actedFor(client, me, person.id))
+    // The neutral view only browses: nothing of the List changes from there.
+    const changes = manages && !neutral?.active
     const archived = list.archived_at !== null
-    const editable = manages && !archived
+    const editable = changes && !archived
     const shared = await sharedGroups(client, manages ? [list.id] : [])
     const groups = shared.get(list.id) ?? []
     const sharing = async () => {
@@ -53,7 +59,7 @@ export default class ListsController {
       manages,
       owner: i18n.t('lists.owner', { person: ofPerson(person.name) }),
       // Someone else's reader learns nothing about the Groups of this List.
-      sharing: manages ? await sharing() : null,
+      sharing: changes ? await sharing() : null,
       edit: editable
         ? {
             url: url.urlFor('lists.update', { id: list.id }),
@@ -62,7 +68,7 @@ export default class ListsController {
             selectedGroups: groups.map((group) => group.id),
           }
         : null,
-      removal: manages
+      removal: changes
         ? {
             url: url.urlFor('lists.destroy', { id: list.id }),
             title: i18n.t('lists.delete_title', { name: list.name }),
@@ -76,7 +82,8 @@ export default class ListsController {
             warning: await wishWarning(ctx, client, person),
           }
         : null,
-      secrets: await giftSecrets(ctx, client, list, person),
+      neutral,
+      secrets: neutral?.active ? null : await giftSecrets(ctx, client, list, person),
       imagesUrl: url.urlFor('images.store'),
       labels: listLabels(ctx),
       wishLabels: wishLabels(ctx),

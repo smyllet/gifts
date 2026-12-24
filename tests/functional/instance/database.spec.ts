@@ -120,6 +120,27 @@ test('ADM-18 migrates 144 distinct avatars and preserves dependent rows in both 
   }
 })
 
+test('Keeping the neutral view with the sessions loses none of them, in both directions', async ({
+  assert,
+}) => {
+  const file = '1797732000008_add_neutral_view_to_sessions'
+  const { default: Migration } = await import(`../../../database/migrations/${file}.js`)
+  const trx = await db.transaction()
+  try {
+    await trx.from('sessions').delete()
+    await new Migration(trx, file).execDown()
+    const session = { id: 'open', user_id: null, data: '{}', expires_at: 1700000000000 }
+    await trx.table('sessions').insert(session)
+    await new Migration(trx, file).execUp()
+    assert.deepEqual(await trx.from('sessions'), [{ ...session, neutral_entry: null }])
+    await trx.from('sessions').update({ neutral_entry: 'entry' })
+    await new Migration(trx, file).execDown()
+    assert.deepEqual(await trx.from('sessions'), [session])
+  } finally {
+    await trx.rollback()
+  }
+})
+
 test('The Wish tables go down and up again, and their limits hold in the database', async ({
   assert,
 }) => {

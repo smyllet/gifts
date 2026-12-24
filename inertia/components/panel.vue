@@ -14,6 +14,8 @@ const props = defineProps<{
   labels: Record<string, string>
   submitLabel: string
   waiting?: boolean
+  /** Identifier of what takes the focus once the button that opened the panel is gone. */
+  focusTarget?: string
   announce: (message: string) => void
   request: () => { method: 'POST' | 'PUT'; url: string; body: unknown }
 }>()
@@ -52,7 +54,10 @@ function onClose() {
   const focused = document.activeElement
   if (focused && focused !== document.body && !dialog.value?.element?.contains(focused)) return
   if (opener?.isConnected) opener.focus()
-  else document.getElementById('main-content')?.focus()
+  else {
+    const target = document.getElementById(props.focusTarget ?? '')
+    ;(target ?? document.getElementById('main-content'))?.focus()
+  }
 }
 
 function onPageHide() {

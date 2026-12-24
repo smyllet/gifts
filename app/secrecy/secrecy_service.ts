@@ -1,6 +1,6 @@
 import { randomUUIDv7 } from 'node:crypto'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
-import { visibleLists, type List } from '#services/lists'
+import { giversFor, peopleActedFor, visibleLists, type List } from '#services/lists'
 import { variantsOf, visibleWishes, type Variant, type Wish } from '#services/wishes'
 import type { Avatar } from '../../inertia/avatar_palette.js'
 import Reservation, { type ReservationStatus, type Snapshot } from './reservation.js'
@@ -11,13 +11,18 @@ export type WishReservation = {
   wishId: string
   status: ReservationStatus
   giver: Avatar & { id: string; name: string }
+  /** Whether this reader gives it, or manages the Person who does. */
+  acted: boolean
   variantId: string | null
   variant: string | null
 }
 export type GiftableWish = { wish: Wish; list: List; received: boolean }
-export type OpenReservation = { reservation: Reservation; mine: boolean }
+export type OpenReservation = { reservation: Reservation; acted: boolean }
 export type ReservationRefusal =
-  { reason: 'closed' } | { reason: 'variant' } | { reason: 'taken'; by: string; mine: boolean }
+  | { reason: 'closed' }
+  | { reason: 'giver' }
+  | { reason: 'variant' }
+  | { reason: 'taken'; by: string; mine: boolean }
 
 /**
  * The only reader and writer of Secrets: see docs/secrecy.md. Reading takes a `Viewer`, and the
@@ -30,6 +35,7 @@ export class SecrecyService {
     if (!me) return null
     const list = await visibleLists(client, me).where('lists.id', listId).first()
     if (!list || list.person_id === me) return null
+    const acted = await this.actedFor(client, me)
     const rows = await client
       .from('reservations')
       .join('people', 'people.id', 'reservations.giver_person_id')
@@ -60,6 +66,7 @@ export class SecrecyService {
           wishId: row.wish_id,
           status: row.status,
           giver: { id: row.giver_id, name: row.name, color: row.color, shape: row.shape },
+          acted: acted.has(row.giver_id),
           variantId: row.variant_id,
           variant: row.variant,
         },
@@ -67,11 +74,16 @@ export class SecrecyService {
     )
   }
 
-  /** A Wish this reader could offer, before any look at its state. Never one of their own. */
+  /**
+   * A Wish this reader could offer, before any look at its state. Never one of their own, nor one
+   * offered in the name of its Recipient by who manages them: `giverId` is what the request says,
+   * not checked yet. Someone who does not manage the Recipient is refused later, like for anyone.
+   */
   static async giftable(
     client: QueryClientContract,
     viewer: Viewer,
-    wishId: string
+    wishId: string,
+    giverId?: unknown
   ): Promise<GiftableWish | null> {
     const me = this.person(viewer)
     if (!me) return null
@@ -82,17 +94,27 @@ export class SecrecyService {
     const list =
       wish && (await visibleLists(client, me).where('lists.id', wish.list_id).firstOrFail())
     if (!wish || !list || list.person_id === me) return null
+    if (typeof giverId === 'string' && giverId.toLowerCase() === list.person_id) {
+      const acted = await this.actedFor(client, me)
+      if (acted.has(list.person_id)) return null
+    }
     return { wish, list, received: Reflect.get(wish, 'received_at') !== null }
   }
 
-  /** The unique constraint decides between two givers, not an earlier read. */
+  /**
+   * Gives as `giverId`, who must be one of the People this reader may give for on this List.
+   * The unique constraint decides between two givers, not an earlier read.
+   */
   static async reserve(
     trx: TransactionClientContract,
-    giverId: string,
+    viewer: Viewer,
     { wish, list, received }: GiftableWish,
-    variantId: string | null
+    { giverId, variantId }: { giverId: string; variantId: string | null }
   ): Promise<ReservationRefusal | null> {
+    const me = this.person(viewer)
     if (received || list.archived_at) return { reason: 'closed' }
+    const givers = me ? await giversFor(trx, me, list) : []
+    if (!givers.some(({ id }) => id === giverId)) return { reason: 'giver' }
     const variants = await variantsOf(trx, [wish.id])
     const variant = variants.find(({ id }) => id === variantId)
     if (variants.length ? !variant : variantId) return { reason: 'variant' }
@@ -132,12 +154,12 @@ export class SecrecyService {
       .select('reservations.id', 'people.id as giver_id', 'people.name')
       .firstOrFail()
     if (winner.id === id) return null
-    return { reason: 'taken', by: winner.name, mine: winner.giver_id === giverId }
+    return { reason: 'taken', by: winner.name, mine: winner.giver_id === me }
   }
 
   /**
-   * A Reservation, for whoever may know it exists: its giver, even without access to the List any
-   * more, and the readers of the List. For anyone else, and always for the Recipient, `null`.
+   * A Reservation, for whoever may know it exists: its giver and their Managers, even without
+   * access to the List any more, and the readers of the List. For anyone else, and always for the Recipient, `null`.
    */
   static async reservation(
     client: QueryClientContract,
@@ -148,12 +170,13 @@ export class SecrecyService {
     if (!me) return null
     const reservation = await Reservation.query({ client }).where('id', id).first()
     if (!reservation || reservation.recipientPersonId === me) return null
-    const mine = reservation.giverPersonId === me
-    if (mine) return { reservation, mine }
+    const people = await this.actedFor(client, me)
+    const acted = people.has(reservation.giverPersonId)
+    if (acted) return { reservation, acted }
     const known =
       reservation.listId &&
       (await visibleLists(client, me).where('lists.id', reservation.listId).first())
-    return known ? { reservation, mine } : null
+    return known ? { reservation, acted } : null
   }
 
   static async setStatus(
@@ -164,15 +187,18 @@ export class SecrecyService {
     await trx.from('reservations').where('id', id).update({ status, updated_at: now() })
   }
 
-  /** Follows the Wish as it is now, so only for a giver who still sees it. */
+  /** Follows the Wish as it is now, so only while the giver sees it themselves. */
   static async setVariant(
     trx: TransactionClientContract,
     viewer: Viewer,
-    { id, wishId, snapshot }: Reservation,
+    { id, wishId, giverPersonId, snapshot }: Reservation,
     variantId: string
   ) {
     const found = wishId && (await this.giftable(trx, viewer, wishId))
-    if (!found) return false
+    const me = this.person(viewer)
+    if (!found || !me) return false
+    const givers = await giversFor(trx, me, found.list)
+    if (!givers.some((giver) => giver.id === giverPersonId)) return false
     const variants = await variantsOf(trx, [found.wish.id])
     const variant = variants.find((row) => row.id === variantId)
     if (!variant) return false
@@ -236,6 +262,11 @@ export class SecrecyService {
       .from('reservations')
       .whereIn('wish_id', wishes.select('id'))
       .update({ withdrawn_at: now(), updated_at: now() })
+  }
+
+  private static async actedFor(client: QueryClientContract, me: string) {
+    const people = await peopleActedFor(client, me).select('people.id')
+    return new Set(people.map(({ id }) => id))
   }
 
   /** Guests come with the sharing links: until then they learn nothing. */

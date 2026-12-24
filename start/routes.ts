@@ -46,6 +46,7 @@ router
     router
       .delete('/reservations/:id', [controllers.Reservations, 'destroy'])
       .as('reservations.destroy')
+    router.delete('/neutral-view', [controllers.NeutralView, 'destroy']).as('neutral_view.destroy')
     router.put('/wishes/:id/favorite', [controllers.Wishes, 'favorite']).as('wishes.favorite')
     router.post('/images', [controllers.Images, 'store']).as('images.store')
     router.get('/images/:id/:size', [controllers.Images, 'show']).as('images.show')

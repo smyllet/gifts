@@ -23,6 +23,7 @@ export const controllers = {
   Me: () => import('#controllers/me_controller'),
   MeDevices: () => import('#controllers/me_devices_controller'),
   MyLists: () => import('#controllers/my_lists_controller'),
+  NeutralView: () => import('#controllers/neutral_view_controller'),
   OneTimeLinks: () => import('#controllers/one_time_links_controller'),
   Reservations: () => import('#controllers/reservations_controller'),
   Sessions: () => import('#controllers/sessions_controller'),

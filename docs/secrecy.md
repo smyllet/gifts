@@ -46,14 +46,14 @@ La seconde crée un **angle mort** : si Marie est la seule Manager de Papy, pers
 | Ordre des Souhaits | Ne dépend jamais des Réservations |
 | Identifiants | UUID partout, jamais de numéro qui se suit : un trou révélerait une Surprise |
 | Ressource secrète appelée par D (URL d'une Surprise, d'une Réservation, de son image) | 404, identique à celle d'un identifiant qui n'existe pas |
-| D essaie de réserver sur sa propre Liste | 404, **avant** de regarder si le Souhait est déjà réservé |
+| D, ou son Manager en son nom, essaie de réserver sur la Liste de D | 404, **avant** de regarder si le Souhait est déjà réservé |
 | Image d'un Souhait retiré par D | 404 pour D, même si elle est conservée pour la personne qui avait réservé |
 | « Mes cadeaux » de Papy, lus par sa Manager Marie | Les cadeaux destinés à Marie n'y figurent pas, et rien ne signale leur absence |
 | Notifications | Jamais créées pour D si elles portent sur un cadeau qui lui est destiné, même quand D est Manager de la personne qui offre |
 | Notification push | Texte générique : ni nom, ni cadeau, ni Liste |
 | Suppression d'une Personne, d'un Groupe, retrait d'un Manager | Le texte n'indique jamais « elle avait réservé quelque chose » |
 | Lien copié dans une messagerie | L'aperçu ne contient que le nom de la Liste et celui de D |
-| Historique du navigateur | Chiffré, et vidé à la déconnexion et au retour à la vue neutre (Inertia `encryptHistory` et `clearHistory`). Chaque page porte le repère de sa session : un onglet resté ouvert sous un autre Compte vide son historique avant de rien afficher, et n'affiche pas une réponse arrivée trop tard ([Session](features/02-auth.md#session)) |
+| Historique du navigateur | Chiffré, et vidé à la déconnexion et par chaque page neutre d'une Liste ou d'un Souhait, donc dès l'entrée en Vue neutre (Inertia `encryptHistory` et `clearHistory`). Un navigateur en Vue neutre ne **reçoit** plus aucune page ordinaire d'une Liste ou d'un Souhait avant « Quitter » : le serveur le sait par sa session et n'en calcule pas. Une page ordinaire faite avant l'entrée (réponse en retard, historique, onglet voisin) n'est pas affichée ([Vue neutre](features/05-lists.md#vue-neutre)). Chaque page porte le repère de sa session : un onglet resté ouvert sous un autre Compte vide son historique avant de rien afficher, et n'affiche pas une réponse arrivée trop tard ([Session](features/02-auth.md#session)) |
 | Cache | Toutes les pages et les images protégées répondent `Cache-Control: private, no-store`. Le service worker ne garde aucune page |
 | Journaux du serveur | Ni titre, ni nom, ni contenu de Réservation ou de Surprise |
 

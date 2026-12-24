@@ -98,7 +98,13 @@ function onClose() {
   const focused = document.activeElement
   if (focused && focused !== document.body && !dialog.value?.element?.contains(focused)) return
   if (opener?.isConnected) opener.focus()
-  else document.getElementById(props.focusTarget ?? 'main-content')?.focus()
+  else focusFallback(props.focusTarget)
+}
+
+/** The target can go too, with the Wish it names. */
+function focusFallback(target = '') {
+  const next = document.getElementById(target) ?? document.getElementById('main-content')
+  next?.focus()
 }
 
 function onPageHide() {
@@ -197,8 +203,7 @@ async function submit() {
       router.reload({
         onFinish: async () => {
           await nextTick()
-          if (document.activeElement === document.body)
-            document.getElementById(focusTarget ?? 'main-content')?.focus()
+          if (document.activeElement === document.body) focusFallback(focusTarget)
         },
       })
     }

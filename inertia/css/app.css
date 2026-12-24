@@ -978,6 +978,13 @@ a[href],
   scroll-margin-block: 5rem calc(60px + 8rem);
 }
 
+/* The last card needs room below it to do so. */
+@media (width < 48rem) {
+  .app-content > main:has(.wish-card) {
+    padding-bottom: 8rem;
+  }
+}
+
 .me-page > [role='alert'] + form {
   margin-top: -1rem;
 }
@@ -1877,9 +1884,14 @@ a[href],
   min-width: 0;
 }
 
+.detail-neutral {
+  margin-bottom: 18px;
+}
+
 .secrecy-banner {
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   min-height: 52px;
@@ -1898,9 +1910,24 @@ a[href],
   flex: none;
 }
 
-.secrecy-banner span {
+/* Under seven letters or so per line, the button goes below. The icon and its gap take 32 px. */
+.secrecy-banner p {
+  flex: 1 1 min(7em, calc(100% - 32px));
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.secrecy-banner .ui-button {
+  flex: none;
+  color: var(--color-foreground);
+  margin-right: -8px;
+  padding-inline: 16px;
+}
+
+.secrecy-banner.is-neutral {
+  border: 1.5px solid var(--color-input);
+  background: var(--color-card);
+  color: var(--color-foreground);
 }
 
 .choice-name {
@@ -1947,6 +1974,11 @@ a[href],
 
     .has-action .app-content > main {
       padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+    }
+
+    /* What the keyboard reaches stays above the bar. */
+    .has-action .app-content :is(a, button) {
+      scroll-margin-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
     }
 
     .detail-action {

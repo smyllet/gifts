@@ -152,6 +152,12 @@ const routes = {
     tokens: [[0,"reservations"],[1,"id"]],
     types: placeholder as Registry['reservations.destroy']['types'],
   },
+  'neutral_view.destroy': {
+    methods: ["DELETE"],
+    pattern: '/neutral-view',
+    tokens: [[0,"neutral-view"]],
+    types: placeholder as Registry['neutral_view.destroy']['types'],
+  },
   'wishes.favorite': {
     methods: ["PUT"],
     pattern: '/wishes/:id/favorite',

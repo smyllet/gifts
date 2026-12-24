@@ -3,6 +3,7 @@ import router from '@adonisjs/core/services/router'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { imageUrl } from '#services/images'
 import type { Person } from '#services/lists'
+import { inView } from '#services/neutral_view'
 import { variantsOf, visibleWishes, type Variant, type Wish } from '#services/wishes'
 
 export type WishCard = Awaited<ReturnType<typeof wishCards>>[number]
@@ -77,7 +78,7 @@ export async function wishCards(
     const own = variants.filter(({ wish_id: id }) => id === wish.id)
     return {
       id: wish.id,
-      href: router.urlBuilder.urlFor('wishes.show', { id: wish.id }),
+      href: inView(ctx, router.urlBuilder.urlFor('wishes.show', { id: wish.id })),
       title: wish.title,
       price: priceRange(ctx, wish, own),
       favorite: Boolean(wish.is_favorite),

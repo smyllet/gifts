@@ -172,6 +172,10 @@ export const routeCoverage: Record<string, Coverage> = {
     scenario:
       'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
   },
+  'neutral_view.destroy': {
+    scenario:
+      'A browser in the neutral view gets no Secret at any address, nor in any answer: {who}',
+  },
   'health_checks.live': { exemption: 'The stateless probe returns a constant response.' },
 }
 
