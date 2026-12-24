@@ -9,6 +9,7 @@ import {
   card,
   focused,
   member,
+  phone,
   seriousViolations,
   shareList,
   signIn,
@@ -185,7 +186,10 @@ test('LST-9 Back never finds an ordinary page seen before the neutral view: {way
     await page.waitForLoadState('networkidle')
     const sightings = await watchForGifts(page)
     for (const move of ['back', 'back', 'forward', 'back', 'forward', 'forward'] as const) {
+      // The tab first moves to the entry, which can still be the one of an ordinary page.
+      const moved = page.waitForEvent('framenavigated')
       await page.evaluate((to) => history[to](), move)
+      await moved
       await page.waitForURL(/view=neutral/)
       await page.waitForLoadState('networkidle')
       await page.getByRole('heading', { level: 1 }).waitFor()
@@ -242,7 +246,7 @@ test('LST-9 a reservation under way when the neutral view opens shows nothing th
   assert.equal(page.url(), `${list}?view=neutral`)
   assert.deepEqual(sightings.slice(0, 1), [])
 
-  // The tab still knows that it is neutral.
+  // The browser is still in the neutral view.
   await page.goto(list)
   await banner(page).waitFor()
   assert.deepEqual(sightings.slice(0, 1), [])
@@ -256,7 +260,7 @@ test('LST-9 the neutral view stays as it was when its answer is lost', async ({
   const { page, list } = await givenList(assert, browserContext, 'b006')
   const panel = page.getByRole('dialog')
   const failure = page.getByText('L’action a échoué. Réessaie.')
-  const lost = /\/lists\//
+  const lost = /\/(lists\/|neutral-view)/
   await page.route(lost, (route) => route.abort())
   await page.getByRole('button', { name: 'Actions de la liste' }).click()
   await page.getByRole('menuitem', { name: 'Vue neutre' }).click()
@@ -361,4 +365,195 @@ test('LST-9 a List created from a neutral tab opens in its neutral view', async 
   assert.match(page.url(), /\?view=neutral$/)
   assert.notEqual(page.url(), `${list}?view=neutral`)
   assert.deepEqual(errors, [])
+})
+
+/** What an answer can hold of a Reservation, in a page or in the data of one. */
+const giftsIn = (answers: string[]) =>
+  answers
+    .filter((answer) => /Tu l’offres|Je l’offre|secrets(":|&quot;:)\{/.test(answer))
+    .map((answer) => answer.slice(0, 160))
+
+test('LST-9 the network never brings a gift to a browser in the neutral view', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, list, lantern, scarf } = await givenList(assert, browserContext, 'b00b')
+  await page.getByRole('link', { name: 'Lanterne', exact: true }).click()
+  await page.waitForURL(lantern)
+  await page.getByRole('link', { name: 'Solstice' }).first().click()
+  await page.waitForURL(list)
+  await page.waitForLoadState('networkidle')
+
+  const answers = production.recordAnswers()
+  await enter(page)
+  const at = async (tab: Page, url: string) => {
+    await tab.waitForURL(`${url}?view=neutral`)
+    await banner(tab).waitFor()
+    await tab.waitForLoadState('networkidle')
+  }
+  await at(page, list)
+  const neighbour = await browserContext.newPage()
+  neighbour.setDefaultTimeout(8000)
+  for (const tab of [page, neighbour]) {
+    for (const url of [list, lantern, scarf]) {
+      await tab.goto(url)
+      await at(tab, url)
+      await tab.reload()
+      await at(tab, url)
+    }
+    await tab.goBack()
+    await at(tab, lantern)
+    await tab.goBack()
+    await at(tab, list)
+    await tab.goForward()
+    await at(tab, lantern)
+    await tab.getByRole('link', { name: 'Solstice' }).first().click()
+    await at(tab, list)
+  }
+  // The ordinary pages of before are asked again, as nothing remains of them.
+  await walkBack(page)
+  // What a prefetch or a partial reload written by hand would get.
+  await page.goto(`${list}?view=neutral`)
+  await at(page, list)
+  const [, version] = /"version":"([^"]+)"/.exec(answers.join('\n'))!
+  const inertia = { 'X-Inertia': 'true', 'X-Inertia-Version': version! }
+  for (const [url, component] of [
+    [list, 'lists/show'],
+    [lantern, 'wishes/show'],
+  ] as const)
+    for (const headers of [
+      { ...inertia, Purpose: 'prefetch' },
+      {
+        ...inertia,
+        'X-Inertia-Partial-Component': component,
+        'X-Inertia-Partial-Data': 'secrets',
+      },
+    ]) {
+      const answer = await page.request.get(url, { headers })
+      assert.equal(answer.status(), 200)
+    }
+  const heard = [...answers]
+  assert.deepEqual(giftsIn(heard), [])
+  // Every address was really listened to, by the page and by its data.
+  for (const url of [list, lantern, scarf]) {
+    const { pathname } = new URL(url)
+    for (const start of [`GET ${pathname} 302 `, `GET ${pathname}?view=neutral 200 `])
+      assert.isTrue(
+        heard.some((answer) => answer.startsWith(start)),
+        start
+      )
+  }
+
+  // The same ears hear the gifts as soon as the neutral view is left.
+  const after = production.recordAnswers()
+  await page.getByRole('button', { name: 'Quitter la vue neutre' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Quitter', exact: true }).click()
+  await page.getByText('Vue normale.').waitFor()
+  assert.lengthOf(giftsIn(after), 1)
+  await page.goto(lantern)
+  await page.getByText('Tu l’offres · Réservé').waitFor()
+  assert.lengthOf(giftsIn(after), 2)
+})
+
+test('LST-9 a tab left on an ordinary page follows the browser into the neutral view', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page: neighbour, list, lantern } = await givenList(assert, browserContext, 'b00c')
+  const page = await browserContext.newPage()
+  page.setDefaultTimeout(8000)
+  await page.goto(list)
+  await enter(page)
+  await page.waitForLoadState('networkidle')
+
+  // The tab has not been looked at since: a gift changed there is refused, and the page
+  // that follows is the neutral one.
+  const answers = production.recordAnswers()
+  await neighbour.evaluate(() =>
+    document.querySelector<HTMLElement>('[aria-label="Je l’ai acheté : Lanterne"]')!.click()
+  )
+  await banner(neighbour).waitFor()
+  assert.equal(neighbour.url(), `${list}?view=neutral`)
+  await neighbour.waitForLoadState('networkidle')
+  const [refusal] = answers.filter((answer) => answer.startsWith('PUT '))
+  assert.match(refusal!, /^PUT \S+ 409 .*La vue neutre est activée dans ce navigateur/s)
+  assert.deepEqual(giftsIn(answers), [])
+  using fixture = new DatabaseSync(production.databasePath, { readOnly: true })
+  const reservation = fixture
+    .prepare('SELECT status FROM reservations WHERE wish_id = ?')
+    .get(new URL(lantern).pathname.split('/').at(-1)!)
+  assert.equal(reservation!.status, 'reserved')
+})
+
+test('LST-9 a browser closed without leaving the neutral view opens again in it', async ({
+  assert,
+  browser,
+  browserContext,
+}) => {
+  const { page, list, lantern } = await givenList(assert, browserContext, 'b00d')
+  await enter(page)
+  const storageState = await browserContext.storageState()
+  await browserContext.close()
+
+  const reopened = await browser.newContext({ ...phone, storageState })
+  const tab = await reopened.newPage()
+  tab.setDefaultTimeout(8000)
+  const quit = tab.getByRole('button', { name: 'Quitter la vue neutre' })
+  const answers = production.recordAnswers()
+  for (const url of [list, lantern]) {
+    await tab.goto(url)
+    await quit.waitFor()
+    assert.equal(tab.url(), `${url}?view=neutral`)
+  }
+  assert.deepEqual(giftsIn(answers), [])
+  assert.deepEqual(await seriousViolations(tab), [])
+
+  // The way out is on the page of a Wish too, by the keyboard alone.
+  await tabTo(quit)
+  await tab.keyboard.press('Enter')
+  await tabTo(tab.getByRole('dialog').getByRole('button', { name: 'Quitter', exact: true }))
+  await tab.keyboard.press('Enter')
+  await tab.getByText('Vue normale.').waitFor()
+  await tab.getByText('Tu l’offres · Réservé').waitFor()
+  assert.equal(tab.url(), lantern)
+  await tab.locator('#main-content:focus').waitFor()
+  await reopened.close()
+})
+
+test('LST-9 a page of a Wish made before the neutral view never shows after it', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, list, lantern } = await givenList(assert, browserContext, 'b00e')
+  const late = await browserContext.newPage()
+  late.setDefaultTimeout(8000)
+  const { pathname } = new URL(lantern)
+  const sightings = await watchForGifts(late)
+  // Asked by a link, then by its address.
+  for (const typed of [false, true]) {
+    await late.goto(list)
+    await late.getByRole('heading', { level: 1, name: 'Solstice' }).waitFor()
+    const answer = production.holdAnswer(pathname)
+    const asked = typed
+      ? late.goto(lantern).catch(() => null)
+      : late.getByRole('link', { name: 'Lanterne', exact: true }).click()
+    assert.include(await answer.prepared, 'Tu l’offres')
+    await page.goto(list)
+    await enter(page)
+    sightings.length = 0
+    answer.release()
+    await asked
+    await late.waitForURL(`${lantern}?view=neutral`)
+    await banner(late).waitFor()
+    assert.equal(await late.getByText(/Tu l’offres/).count(), 0)
+    // The List left behind keeps its ordinary screen until the answer: only the Wish counts.
+    assert.deepEqual(
+      sightings.filter((sighting) => sighting.includes(pathname)),
+      []
+    )
+
+    await page.getByRole('button', { name: 'Quitter la vue neutre' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Quitter', exact: true }).click()
+    await page.getByText('Vue normale.').waitFor()
+  }
 })
