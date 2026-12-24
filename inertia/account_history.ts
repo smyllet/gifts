@@ -1,6 +1,6 @@
 import { router, usePage } from '@inertiajs/vue3'
 import type { Page } from '@inertiajs/core'
-import type { NeutralMode } from '~/types'
+import type { NeutralView } from '~/types'
 
 type Marker = string | null | undefined
 
@@ -11,14 +11,15 @@ declare global {
       check(): void
       admits(marker: Marker, neutral: boolean | undefined, address: string): boolean
       show(marker: Marker, neutral?: boolean): void
-      /** Whether this tab shows Lists in their neutral view. */
-      neutral(active: boolean): void
     }
   }
 }
 
 function shownPage({ accountMarker, neutral }: Page['props']) {
-  return [accountMarker as Marker, (neutral as NeutralMode | null | undefined)?.active] as const
+  return [
+    accountMarker as Marker,
+    (neutral as Pick<NeutralView, 'active'> | null | undefined)?.active,
+  ] as const
 }
 
 /** Resolves once Inertia may show the page; never does if the page belongs to another session. */
@@ -34,9 +35,5 @@ export const reportPage = {
   onVnodeUpdated: () => window.accountGuard.show(...shownPage(usePage().props)),
 }
 
-// The session can close, or the neutral view be left, although the page that follows never arrives.
-router.on('finish', () => {
-  const [, neutral] = shownPage(usePage().props)
-  if (neutral !== undefined) window.accountGuard.neutral(neutral)
-  window.accountGuard.check()
-})
+// The session can close, or the neutral view open, although the page that follows never arrives.
+router.on('finish', () => window.accountGuard.check())

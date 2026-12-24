@@ -106,9 +106,16 @@ export async function storeImage(
 
 /**
  * The right to see an image comes from what references it for this reader: a Wish or a Variant of a
- * List they see, their own upload that was never attached, or a Secret they may know.
+ * List they see, their own upload that was never attached, or a Secret they may know. The neutral view
+ * leaves the Secrets out.
  */
-export async function readImage(client: QueryClientContract, me: string, id: string, size: string) {
+export async function readImage(
+  client: QueryClientContract,
+  me: string,
+  id: string,
+  size: string,
+  { secrets }: { secrets: boolean }
+) {
   const known = imageSizes.find((value) => String(value) === size)
   if (!known) return null
   const wishes = () => visibleWishes(client, me).whereColumn('wishes.image_id', 'images.id')
@@ -127,7 +134,10 @@ export async function readImage(client: QueryClientContract, me: string, id: str
     )
     .select('images.id')
     .first()
-  if (!image && !(await SecrecyService.showsImage(client, personViewer(me), id))) return null
+  if (!image) {
+    const shown = secrets && (await SecrecyService.showsImage(client, personViewer(me), id))
+    if (!shown) return null
+  }
   try {
     return Buffer.from(await drive.use().getBytes(file(id, known)))
   } catch (error) {

@@ -6,17 +6,20 @@ import { computed, ref } from 'vue'
 import GiftAction from '~/components/gift_action.vue'
 import GiftPanels from '~/components/gift_panels.vue'
 import GiftStatus from '~/components/gift_status.vue'
+import NeutralPanel from '~/components/neutral_panel.vue'
 import PersonAvatar from '~/components/person_avatar.vue'
+import SecrecyBanner from '~/components/secrecy_banner.vue'
 import { Button } from '~/components/ui/button'
 import Status from '~/components/ui/status.vue'
 import WishMenu from '~/components/wish_menu.vue'
 import WishPanels from '~/components/wish_panels.vue'
 import WishVisit from '~/components/wish_visit.vue'
 import { appShell } from '~/composables/app_shell'
+import { useGiftStatus } from '~/composables/gift_status'
 import AppLayout from '~/layouts/app_layout.vue'
 import type {
   GiftSecrets,
-  NeutralMode,
+  NeutralView,
   PageShell,
   PersonAppearance,
   WishEdit,
@@ -44,7 +47,7 @@ const props = defineProps<
     }>
     edit: WishEdit | null
     secrets: GiftSecrets | null
-    neutral: NeutralMode | null
+    neutral: NeutralView | null
     warning: string | null
     imagesUrl: string
     labels: Record<string, string>
@@ -52,8 +55,10 @@ const props = defineProps<
   }
 >()
 const status = ref('')
+const announceGift = useGiftStatus(status, props)
 const panels = ref<InstanceType<typeof WishPanels>>()
 const gifts = ref<InstanceType<typeof GiftPanels>>()
+const neutralPanel = ref<InstanceType<typeof NeutralPanel>>()
 const gift = computed(() => props.secrets?.wishes[props.id])
 const busy = computed(() => Boolean(gift.value && gifts.value?.pending === gift.value))
 const hasAction = computed(() =>
@@ -91,6 +96,12 @@ const hasAction = computed(() =>
       />
     </template>
     <Status v-model="status" class="toast" />
+    <SecrecyBanner
+      v-if="neutral?.active"
+      class="detail-neutral"
+      :neutral="neutral"
+      @open="neutralPanel?.open($event)"
+    />
     <div class="detail">
       <div v-if="image" class="detail-media">
         <img :src="image.url" :width="image.width" :height="image.height" alt="" />
@@ -161,6 +172,13 @@ const hasAction = computed(() =>
       v-if="secrets"
       ref="gifts"
       :secrets="secrets"
+      :labels="labels"
+      :announce="announceGift"
+    />
+    <NeutralPanel
+      v-if="neutral"
+      ref="neutralPanel"
+      :neutral="neutral"
       :labels="labels"
       :announce="(message) => (status = message)"
     />

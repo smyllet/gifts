@@ -170,3 +170,54 @@ test('The keyboard alone proposes, gives, changes and removes a Surprise at 360p
   assert.equal(await compass.count(), 0)
   assert.deepEqual(errors, [])
 })
+
+test('The page of a Surprise and the message of its removal go with the neutral view', async ({
+  assert,
+  browserContext,
+}) => {
+  await using authorContext = await browserContext.browser()!.newContext(phone)
+  await member(assert, browserContext, 'Oriflore')
+  const { page } = await member(assert, authorContext, 'Tisselune')
+  const { list } = shareList('5a03', 'Oriflore', ['Tisselune'])
+  const panel = page.getByRole('dialog')
+  await page.goto(list)
+  for (const title of ['Kaléidoscope', 'Boussole']) {
+    await page.getByRole('button', { name: 'Proposer une surprise' }).click()
+    await panel.getByLabel('Titre').fill(title)
+    await panel.getByRole('button', { name: 'Proposer', exact: true }).click()
+    await card(page, title).getByText('Proposée par toi').waitFor()
+  }
+  const address = (title: string) =>
+    page.getByRole('link', { name: title, exact: true }).evaluate((link) => {
+      return (link as HTMLAnchorElement).href
+    })
+  const [kept, removed] = [await address('Kaléidoscope'), await address('Boussole')]
+  const left = await authorContext.newPage()
+  const removing = await authorContext.newPage()
+  for (const tab of [left, removing]) tab.setDefaultTimeout(8000)
+  await left.goto(kept)
+  await left.getByRole('heading', { level: 1, name: 'Kaléidoscope' }).waitFor()
+  await removing.goto(removed)
+  await removing.getByRole('button', { name: 'Actions pour Boussole' }).click()
+  await removing.getByRole('menuitem', { name: 'Retirer' }).click()
+  const answer = production.holdAnswer(new URL(removed).pathname)
+  await removing.getByRole('dialog').getByRole('button', { name: 'Retirer', exact: true }).click()
+  assert.include(await answer.prepared, 'Surprise retirée.')
+
+  await page.getByRole('button', { name: 'Actions de la liste' }).click()
+  await page.getByRole('menuitem', { name: 'Vue neutre' }).click()
+  await panel.getByRole('button', { name: 'Vue neutre', exact: true }).click()
+  await page.locator('.secrecy-banner.is-neutral').waitFor()
+
+  answer.release()
+  await removing.waitForURL(`${list}?view=neutral`)
+  await removing.locator('.secrecy-banner.is-neutral').waitFor()
+  await removing.waitForLoadState('networkidle')
+  assert.notInclude(await removing.locator('body').innerText(), 'urprise')
+
+  // Looked at again, the page left open asks for its neutral address, where nothing is.
+  await left.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await left.waitForURL(`${kept}?view=neutral`)
+  await left.getByRole('heading', { level: 1 }).waitFor()
+  assert.notInclude(await left.locator('body').innerText(), 'Kaléidoscope')
+})

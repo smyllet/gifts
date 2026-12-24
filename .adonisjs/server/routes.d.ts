@@ -33,6 +33,7 @@ export type ScannedRoutes = {
     'surprise_reservations.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'reservations.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'reservations.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'neutral_view.destroy': { paramsTuple?: []; params?: {} }
     'wishes.favorite': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'images.store': { paramsTuple?: []; params?: {} }
     'images.show': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'size': ParamValue} }
@@ -145,6 +146,7 @@ export type ScannedRoutes = {
     'wishes.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'surprises.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'reservations.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'neutral_view.destroy': { paramsTuple?: []; params?: {} }
     'me.managers.destroy': { paramsTuple: [ParamValue]; params: {'managerId': ParamValue} }
     'me.managed.destroy': { paramsTuple: [ParamValue]; params: {'personId': ParamValue} }
     'me.devices.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

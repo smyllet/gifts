@@ -191,6 +191,10 @@ export const routeCoverage: Record<string, Coverage> = {
   'surprises.show': {
     scenario: 'SEC-2 every page of {who} is the same whether gifts are reserved or not',
   },
+  'neutral_view.destroy': {
+    scenario:
+      'A browser in the neutral view gets no Secret at any address, nor in any answer: {who}',
+  },
   'health_checks.live': { exemption: 'The stateless probe returns a constant response.' },
 }
 

@@ -6,6 +6,7 @@ import limiter from '@adonisjs/limiter/services/main'
 import { SecrecyService } from '#secrecy/secrecy_service'
 import { personViewer } from '#secrecy/viewer'
 import { demoPeople } from '#services/demo_account'
+import { neutralViewCookie } from '#services/neutral_view'
 import { managerApi } from '#tests/helpers/managers'
 import {
   appoint,
@@ -856,6 +857,78 @@ test.group('Surprises', (surprises) => {
     ]
     assert.equal(opened.status(), 404)
     assert.equal(opened.text().replaceAll(id, 'ID'), missing.text().replaceAll(unknown, 'ID'))
+  })
+
+  test('A browser in the neutral view opens, changes and gives no Surprise, nor its picture', async ({
+    assert,
+    client,
+  }) => {
+    const { owner, author, member, papy, list } = await surpriseScene(client)
+    const picture = await makeImage(papy)
+    const [shown, kept] = [await makeImage(papy), await makeImage(papy)]
+    await makeWish(list, 'Théière', { image_id: picture })
+    const id = await makeSurprise(list, papy, 'CANARY-Kaléidoscope', { image_id: shown })
+    const gift = await makeReservation(paul.id, id, {}, { imageId: kept })
+    const free = await makeSurprise(list, paul.id, 'Boussole')
+    const inside = { [neutralViewCookie]: '1' }
+    const browser = { ...author.cookies, ...inside }
+
+    for (const query of ['', '?page=2', '?view=neutral']) {
+      const [opened, missing] = [
+        await visit(client, browser, `/surprises/${id}${query}`),
+        await visit(client, browser, `/surprises/${unknown}${query}`),
+      ]
+      assert.equal(opened.status(), 404)
+      assert.equal(opened.text().replaceAll(id, 'ID'), missing.text().replaceAll(unknown, 'ID'))
+    }
+    // The address of a picture kept by the browser shows it no more than the page.
+    for (const image of [shown, kept]) {
+      assert.equal(await imageStatus(client, author.cookies, image), 200)
+      assert.equal(await imageStatus(client, browser, image), 404)
+    }
+    assert.equal(await imageStatus(client, browser, picture), 200)
+
+    const rows = () =>
+      Promise.all(['surprises', 'reservations'].map((table) => db.from(table).orderBy('id')))
+    const before = await rows()
+    const send = managerApi(client, browser)
+    for (const answer of [
+      await send('post', `/lists/${list}/surprises`, { title: 'Longue-vue' }),
+      await send('post', `/lists/${list}/surprises`, {}),
+      await send('put', `/surprises/${id}`, surpriseForm()),
+      await send('put', `/surprises/${free}`, {}),
+      await send('post', `/surprises/${id}/reservation`),
+      await send('post', `/surprises/${free}/reservation`, { giverId: 12 }),
+      await send('put', `/reservations/${gift}`, { status: 'bought' }),
+      await send('delete', `/reservations/${gift}`),
+      await send('delete', `/surprises/${free}`),
+      // Refused alike to who may not change it: nothing tells whose it is.
+      await managerApi(client, { ...member.cookies, ...inside })('delete', `/surprises/${free}`),
+    ]) {
+      answer.assertStatus(409)
+      answer.assertBody({
+        message: 'La vue neutre est activée dans ce navigateur : rien n’a changé.',
+      })
+    }
+    assert.deepEqual(await rows(), before)
+
+    // The Recipient, and whoever acts in their name, get the 404 of an unknown Surprise.
+    const asOwner = managerApi(client, { ...owner.cookies, ...inside })
+    await appoint(paul.id, lea.id)
+    const missing = await send('delete', `/surprises/${unknown}`)
+    missing.assertStatus(404)
+    for (const answer of [
+      await asOwner('post', `/lists/${list}/surprises`, { title: 'A' }),
+      await asOwner('put', `/surprises/${id}`, surpriseForm()),
+      await asOwner('delete', `/surprises/${id}`),
+      await asOwner('post', `/surprises/${id}/reservation`),
+      await send('post', `/lists/${list}/surprises`, { title: 'A', authorId: lea.id }),
+      await send('post', `/surprises/${free}/reservation`, { giverId: lea.id }),
+    ]) {
+      answer.assertStatus(404)
+      assert.equal(answer.text(), missing.text())
+    }
+    assert.deepEqual(await rows(), before)
   })
 
   test('Proposing, changing, reserving and removing a Surprise touch neither the List nor its Wishes', async ({

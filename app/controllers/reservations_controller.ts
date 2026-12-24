@@ -4,6 +4,7 @@ import { SecrecyService, type OpenReservation } from '#secrecy/secrecy_service'
 import { personViewer, type Viewer } from '#secrecy/viewer'
 import { accountTransaction } from '#services/account_session'
 import { notFound } from '#services/list_change'
+import { inNeutralView } from '#services/neutral_view'
 import { updateReservationValidator } from '#validators/reservation'
 
 export default class ReservationsController {
@@ -48,6 +49,8 @@ export default class ReservationsController {
       const viewer = personViewer(me)
       const found = await SecrecyService.reservation(trx, viewer, ctx.params.id)
       if (!found) return notFound(ctx)
+      if (inNeutralView(ctx))
+        return ctx.response.conflict({ message: ctx.i18n.t('neutral.refused') })
       // Once the Wish or the Surprise is withdrawn, its Reservation is only the giver's own trace.
       const { wishId, surpriseId } = found.reservation
       if (!found.acted && !(admin && isAdmin && (wishId || surpriseId)))

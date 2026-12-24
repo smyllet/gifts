@@ -108,6 +108,8 @@ export async function surprisePage(
   const { text, ...author } = proposer(ctx, surprise)
   const { name } = person
   return {
+    // An ordinary page, which the guard of the `<head>` takes away once the neutral view is open.
+    neutral: { active: false },
     person: { name, color: person.color, shape: person.shape },
     manages: Boolean(await actedFor(client, ctx.auth.user!.personId, person.id)),
     list: {

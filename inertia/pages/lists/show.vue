@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@adonisjs/inertia/vue'
 import { Head } from '@inertiajs/vue3'
-import { ArrowLeft, ArrowUpDown, Eye, EyeOff, Pencil, Plus, Trash2 } from 'lucide-vue-next'
+import { ArrowLeft, ArrowUpDown, Eye, Pencil, Plus, Trash2 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import ActionMenu from '~/components/action_menu.vue'
 import AdminAction from '~/components/admin_action.vue'
@@ -9,6 +9,7 @@ import GiftAction from '~/components/gift_action.vue'
 import GiftPanels from '~/components/gift_panels.vue'
 import NeutralPanel from '~/components/neutral_panel.vue'
 import PersonAvatar from '~/components/person_avatar.vue'
+import SecrecyBanner from '~/components/secrecy_banner.vue'
 import SurpriseSection from '~/components/surprise_section.vue'
 import { Button } from '~/components/ui/button'
 import Card from '~/components/ui/card.vue'
@@ -20,6 +21,7 @@ import WishOrder from '~/components/wish_order.vue'
 import WishPanels from '~/components/wish_panels.vue'
 import { appShell } from '~/composables/app_shell'
 import { useFlashStatus } from '~/composables/flash_status'
+import { useGiftStatus } from '~/composables/gift_status'
 import AppLayout from '~/layouts/app_layout.vue'
 import type {
   ListSecrets,
@@ -56,6 +58,7 @@ const props = defineProps<
   }
 >()
 const status = useFlashStatus()
+const announceGift = useGiftStatus(status, props)
 const edition = ref<InstanceType<typeof AdminAction>>()
 const deletion = ref<InstanceType<typeof AdminAction>>()
 const panels = ref<InstanceType<typeof WishPanels>>()
@@ -67,11 +70,6 @@ const back = computed(() =>
     ? { href: props.myListsUrl, label: props.myListsLabel }
     : { href: props.homeUrl, label: props.homeLabel }
 )
-
-/** The answer of a reservation can arrive once the page is neutral. */
-function announceGift(message: string) {
-  if (props.secrets) status.value = message
-}
 
 function menuTrigger(id: string) {
   return document.getElementById(id)
@@ -141,21 +139,12 @@ function menuTrigger(id: string) {
         >
           <Plus aria-hidden="true" />{{ wishLabels.add }}
         </Button>
-        <div v-if="neutral" class="secrecy-line">
-          <div class="secrecy-banner" :class="{ 'is-neutral': neutral.active }">
-            <component :is="neutral.active ? Eye : EyeOff" aria-hidden="true" />
-            <p>{{ secrets?.notice ?? neutral.label }}</p>
-            <Button
-              v-if="neutral.active || neutral.suggested"
-              type="button"
-              variant="secondary"
-              :aria-label="neutral.actionLabel"
-              @click="neutralPanel?.open($event.currentTarget as HTMLElement)"
-            >
-              {{ neutral.action }}
-            </Button>
-          </div>
-        </div>
+        <SecrecyBanner
+          v-if="neutral"
+          :neutral="neutral"
+          :notice="secrets?.notice"
+          @open="neutralPanel?.open($event)"
+        />
       </div>
     </template>
     <div class="page-sections">

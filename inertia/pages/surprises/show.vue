@@ -18,6 +18,7 @@ import AppLayout from '~/layouts/app_layout.vue'
 import type {
   GiftState,
   GiftTexts,
+  NeutralView,
   PageShell,
   PersonAppearance,
   Proposer,
@@ -28,6 +29,7 @@ import type {
 
 const props = defineProps<
   PageShell & {
+    neutral: Pick<NeutralView, 'active'>
     person: PersonAppearance
     manages: boolean
     list: { href: string; name: string }

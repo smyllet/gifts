@@ -9,7 +9,7 @@ import { actedFor, changeList, notFound } from '#services/list_change'
 import { listLabels, occasion, ofPerson } from '#services/list_presenter'
 import { groupsOf, sharedGroups, visibleLists, type Person } from '#services/lists'
 import { managersFor } from '#services/managers'
-import { neutralView } from '#services/neutral_view'
+import { neutralView, strays, toNeutral } from '#services/neutral_view'
 import { pageShell } from '#services/page_shell'
 import { giftContext, giftSecrets } from '#services/reservation_presenter'
 import { surpriseSection } from '#services/surprise_presenter'
@@ -31,7 +31,9 @@ export default class ListsController {
       .select('id', 'name', 'color', 'shape')
       .firstOrFail()
     const own = person.id === me
-    const neutral = await neutralView(ctx, client, list, person)
+    const path = url.urlFor('lists.show', { id: list.id })
+    if (strays(ctx, person)) return toNeutral(ctx, path)
+    const neutral = await neutralView(ctx, client, person, path)
     const manages = Boolean(await actedFor(client, me, person.id))
     // The neutral view only browses: nothing of the List changes from there.
     const changes = manages && !neutral?.active

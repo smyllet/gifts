@@ -4,6 +4,7 @@ import { SecrecyService, type Giftable } from '#secrecy/secrecy_service'
 import { personViewer, type Viewer } from '#secrecy/viewer'
 import { accountTransaction } from '#services/account_session'
 import { notFound } from '#services/list_change'
+import { inNeutralView } from '#services/neutral_view'
 import { createReservationValidator } from '#validators/reservation'
 
 type Open = (
@@ -21,6 +22,7 @@ export function giveGift(ctx: HttpContext, open: Open, closed: string) {
     // The Recipient, or their Manager in their name, leaves here: before the state and the form.
     const found = await open(trx, viewer, params.id, request.body().giverId)
     if (!found) return notFound(ctx)
+    if (inNeutralView(ctx)) return response.conflict({ message: i18n.t('neutral.refused') })
     const { giverId, variantId } = await createReservationValidator.validate(request.body(), {
       messagesProvider: i18n.createMessagesProvider('reservation_validation'),
     })

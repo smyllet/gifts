@@ -145,9 +145,10 @@ export type SurpriseSection = {
   items: SurpriseItem[]
 }
 /** The neutral view of a List shows no Secret. The Recipient, who reads none, is not offered it. */
-export type NeutralMode = { active: boolean }
-export type NeutralView = NeutralMode & {
+export type NeutralView = {
+  active: boolean
   url: string
+  leaveUrl: string | null
   suggested: boolean
   label: string
   action: string
@@ -155,6 +156,8 @@ export type NeutralView = NeutralMode & {
   title: string
   help: string
   done: string
+  /** What a gift chosen in the neutral view is answered. */
+  refused: string
 }
 export type GiftAction = 'give' | 'buy' | 'unbuy' | 'variant' | 'release'
 export type WishLink = { url: string; domain: string }

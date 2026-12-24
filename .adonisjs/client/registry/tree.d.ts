@@ -61,6 +61,9 @@ export interface ApiDefinition {
     update: typeof routes['reservations.update']
     destroy: typeof routes['reservations.destroy']
   }
+  neutralView: {
+    destroy: typeof routes['neutral_view.destroy']
+  }
   images: {
     store: typeof routes['images.store']
     show: typeof routes['images.show']

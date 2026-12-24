@@ -145,6 +145,7 @@ defineExpose({
     :labels="labels"
     :submit-label="surpriseLabels.remove"
     :help="surpriseLabels.remove_help"
+    secret
     :announce="announce"
   />
 </template>

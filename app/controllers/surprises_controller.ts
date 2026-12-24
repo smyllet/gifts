@@ -7,7 +7,7 @@ import { SecrecyService, type ReadSurprise } from '#secrecy/secrecy_service'
 import { personViewer, type Viewer } from '#secrecy/viewer'
 import { accountTransaction } from '#services/account_session'
 import { formRefusals, notFound } from '#services/list_change'
-import { isNeutral } from '#services/neutral_view'
+import { inNeutralView, isNeutral } from '#services/neutral_view'
 import { pageShell } from '#services/page_shell'
 import { surprisePage } from '#services/surprise_presenter'
 import { createSurpriseValidator, priceCents, updateSurpriseValidator } from '#validators/wish'
@@ -17,9 +17,10 @@ export default class SurprisesController {
     const client = db.connection()
     const viewer = personViewer(ctx.auth.user!.personId)
     // The whole page is a Secret: a neutral browser, read next to the Recipient, finds nothing.
-    const found = isNeutral(ctx)
-      ? null
-      : await SecrecyService.surprise(client, viewer, ctx.params.id)
+    const found =
+      isNeutral(ctx) || inNeutralView(ctx)
+        ? null
+        : await SecrecyService.surprise(client, viewer, ctx.params.id)
     if (!found) throw new errors.E_ROW_NOT_FOUND()
     return ctx.inertia.render('surprises/show', {
       ...pageShell(ctx),
@@ -35,6 +36,7 @@ export default class SurprisesController {
         // The Recipient, or their Manager in their name, leaves here, whatever they sent.
         const list = await SecrecyService.openList(trx, viewer, params.id, request.body().authorId)
         if (!list) return notFound(ctx)
+        if (inNeutralView(ctx)) return response.conflict({ message: i18n.t('neutral.refused') })
         if (list.archived_at) return response.conflict({ message: i18n.t('lists.archived_help') })
         const { authorId, giving, ...typed } = await createSurpriseValidator.validate(
           request.body(),
@@ -85,6 +87,7 @@ export default class SurprisesController {
       const viewer = personViewer(me)
       const found = await SecrecyService.surprise(trx, viewer, params.id)
       if (!found) return notFound(ctx)
+      if (inNeutralView(ctx)) return response.conflict({ message: i18n.t('neutral.refused') })
       if (!found.surprise.acted && !(action === 'destroy' && isAdmin))
         return response.forbidden({ message: i18n.t(`surprises.forbidden_${action}`) })
       if (found.list.archived_at)

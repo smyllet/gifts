@@ -37,20 +37,22 @@ function onClose() {
   if (focused && focused !== document.body && !dialog.value?.element?.contains(focused)) return
   if (opener?.isConnected) opener.focus()
   else {
-    // One view opens the panel from the menu, the other from the banner.
+    // One view opens the panel from the menu, the other from the banner. A Wish only has the latter.
     const other = '.secrecy-banner button, .list-header .action-menu-trigger'
-    document.querySelector<HTMLElement>(other)?.focus()
+    const next = document.querySelector<HTMLElement>(other)
+    ;(next ?? document.getElementById('main-content'))?.focus()
   }
 }
 
 /** The page replaces this one, so that « Précédent » does not come back to it. */
 function confirm() {
   if (busy.value) return
-  const { active, url, done } = props.neutral
+  const { url, leaveUrl, done } = props.neutral
   let changed = false
   busy.value = true
-  window.accountGuard.neutral(!active)
-  router.visit(url, {
+  router.visit(leaveUrl ?? url, {
+    // Only an action leaves the neutral view, and the server then leads to the ordinary page.
+    ...(leaveUrl && { method: 'delete', data: { page: url } }),
     replace: true,
     preserveState: true,
     // Said below: the page stays as it is.
