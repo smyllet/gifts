@@ -304,7 +304,9 @@ async function writeEverything(
     if (Array.isArray(headers['set-cookie']))
       headers['set-cookie'] = headers['set-cookie'].map((cookie: string) => {
         const [, name, rest] = cookie.match(/^([^=]+)=[^;]*(.*)$/s)!
-        return sessions.includes(name) ? `drawn-session-${sessions.indexOf(name)}=<value>${rest}` : cookie
+        return sessions.includes(name)
+          ? `drawn-session-${sessions.indexOf(name)}=<value>${rest}`
+          : cookie
       })
   return observations
 }

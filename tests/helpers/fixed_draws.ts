@@ -21,10 +21,14 @@ export async function withFixedDraws<T>(run: (answered: () => void) => Promise<T
     }),
     mock.method(crypto, 'randomInt', (max: number) => draw() % max),
     // One size only: that of the tokens of links. The others encrypt cookies.
-    mock.method(crypto, 'randomBytes', (size: number, done?: (error: Error | null, bytes: Buffer) => void) => {
-      if (done) return randomBytes(size, done)
-      return size === 32 ? Buffer.alloc(size, `token-${draw()}.`) : randomBytes(size)
-    }),
+    mock.method(
+      crypto,
+      'randomBytes',
+      (size: number, done?: (error: Error | null, bytes: Buffer) => void) => {
+        if (done) return randomBytes(size, done)
+        return size === 32 ? Buffer.alloc(size, `token-${draw()}.`) : randomBytes(size)
+      }
+    ),
   ]
   syncBuiltinESMExports()
   try {
