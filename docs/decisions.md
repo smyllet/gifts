@@ -233,6 +233,8 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - L'image d'une Surprise se lit par les lecteurs de la Liste sauf le Destinataire, et, une fois la Surprise retirée, par celui qui offre. Le Destinataire reçoit 404 dans tous les cas, même Admin ou Manager de l'auteur. `SecrecyService.showsImage` répond pour les deux.
 - Une image envoyée et refusée au Destinataire reste une image jamais rattachée : elle suit le nettoyage prévu pour toutes, sans règle à part.
 - Une Surprise n'a pas de page neutre : son adresse répond 404 dès que la page est neutre ou que le navigateur est en Vue neutre. Rediriger vers la Liste aurait dit qu'il y avait quelque chose à cette adresse.
+- En Vue neutre, une image que seul un secret fait voir (Surprise, copie d'une Réservation) répond 404 : son adresse, gardée par un onglet ou l'historique, la montrerait sinon à côté du Destinataire.
+- Une page de Surprise restée ouverte dans un onglet voisin suit l'entrée en Vue neutre par la garde du `<head>`, comme celle d'un Souhait. Si le retrait d'une Surprise se termine après cette entrée, son message n'est pas affiché.
 - La section reste sur une Liste archivée s'il y a des Surprises, sans action : les Managers du Destinataire voient déjà les Réservations de cette Liste. La maquette la retirait.
 - La confirmation de suppression d'une Liste ne parle pas des Surprises : le Destinataire la lit aussi.
 - La migration refait la table `reservations`, seule façon d'y ajouter une clé étrangère avec SQLite. En sens inverse, une Surprise réservée devient une trace de cadeau retiré.

@@ -15,7 +15,7 @@ Noter sur la Liste de quelqu'un une idée à laquelle il n'a pas pensé, visible
 - Impossible d'en ajouter sur une Liste archivée.
 - Proposer ou réserver au nom du Destinataire répond 404 à son Manager, avant tout contrôle d'état ou du formulaire, comme pour un Souhait. Qui ne le gère pas reçoit la réponse faite pour une Personne inconnue.
 - Un auteur qui ne voit plus la Liste ne voit plus sa Surprise et reçoit 404. Ses Managers qui voient la Liste peuvent encore la modifier et la retirer.
-- Une Surprise n'a pas de page en [Vue neutre](05-lists.md) : son adresse y répond 404, et rien ne s'y propose ni ne s'y change.
+- Une Surprise n'a pas de page en [Vue neutre](05-lists.md) : son adresse et son image y répondent 404. Proposer, modifier, retirer ou réserver y reçoit le même refus 409 que pour un Souhait.
 - Pour le Destinataire, l'adresse d'une Surprise répond 404, et rien n'indique que la fonction existe sur sa Liste.
 
 ## Données
