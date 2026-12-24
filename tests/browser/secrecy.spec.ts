@@ -169,6 +169,7 @@ test('SEC-8 nothing D receives or reads on a whole journey holds a witness', asy
   await page.goto(lantern)
   await read()
   // Every gift D was to receive is withdrawn or still there: none of it reaches their own gifts.
+  await page.goto(list)
   await page.getByRole('link', { name: 'Mes cadeaux', exact: true }).click()
   await page.getByText('Tu n’as rien réservé pour l’instant.').waitFor()
   await read()

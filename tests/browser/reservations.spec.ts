@@ -587,7 +587,7 @@ test('AUTH-16 no tab shows the previous Account’s Reservations: script {file} 
     await other.goto(browser.list)
     let missing = 0
     const released = Promise.withResolvers<void>()
-    await other.route(new RegExp(`/assets/${file}-[^/]*\\.js$`), async (route) => {
+    await other.route(new RegExp(`/assets/${file}[-_][^/]*\\.js$`), async (route) => {
       missing++
       if (fate === 'lost') return route.abort()
       await released.promise
