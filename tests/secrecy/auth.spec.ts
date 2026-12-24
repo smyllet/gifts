@@ -26,6 +26,8 @@ test('SEC-9 protects the signed-in home for an Admin and another Account')
       '019b3f42-8500-7010-8000-000000000060',
       '019b3f42-8500-7010-8000-000000000061',
     ] as const
+    // Creates the Account, which both worlds then share.
+    await demoSession(client, person)
     const worlds = await observeTwoWorlds(
       async (world) => {
         await db.table('groups').insert({ id: groupId, name: 'Rives', name_key: 'rives' })
@@ -92,7 +94,8 @@ test('SEC-9 protects the signed-in home for an Admin and another Account')
         for (const path of imageIds.flatMap((id) => [`/images/${id}/400`, `/images/${id}/1200`]))
           inspect(await client.get(path).cookies(sessionCookies(session)), 200)
         return observations
-      }
+      },
+      { fixedDraws: true }
     )
     assert.deepEqual(worlds.withoutSecrets, worlds.withSecrets)
   })

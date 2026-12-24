@@ -9,7 +9,6 @@ import db from '@adonisjs/lucid/services/db'
 import { demoPeople } from '#services/demo_account'
 import { sessionCookies } from '#tests/helpers/auth'
 import { calledRoutes } from '#tests/helpers/called_routes'
-import { withFixedDraws } from '#tests/helpers/fixed_draws'
 import { visit } from '#tests/helpers/lists'
 import { adminPerson, memberPerson, managerApi, managerSession } from '#tests/helpers/managers'
 import { giftIds, prepareGifts, type GiftIds } from '#tests/helpers/two_worlds_gifts'
@@ -104,7 +103,8 @@ test('SEC-2 every page of {who} is the same whether gifts are reserved or not')
             if (!path.startsWith('/images')) inspect(await visit(client, session, path), status)
           }
           return observations
-        }
+        },
+        { fixedDraws: true }
       )
     )
     assert.deepEqual(worlds.withoutSecrets, worlds.withSecrets)
@@ -137,12 +137,11 @@ test(
           await addDevices(person.id)
           return clear
         },
-        async () => {
+        async (answered) => {
           const cookies = await managerSession(client, person)
-          return withFixedDraws((answered) =>
-            writeEverything(assert, client, cookies, ids, person, reader, answered)
-          )
-        }
+          return writeEverything(assert, client, cookies, ids, person, reader, answered)
+        },
+        { fixedDraws: true }
       )
     )
     assert.deepEqual(worlds.withoutSecrets, worlds.withSecrets)
@@ -324,9 +323,7 @@ test('SEC-5 the witnesses reach another member of the Group and never the Recipi
       observeTwoWorlds(
         (world) => prepareGifts(world, ids, memberPerson.id, member.id),
         async () => {
-          const session = sessionCookies(
-            await client.get('/').cookies(await managerSession(client, person))
-          )
+          const session = await managerSession(client, person)
           const secrets = await db.from('reservations').count('* as total').first()
           const observations = []
           for (const path of shared) {
@@ -341,7 +338,8 @@ test('SEC-5 the witnesses reach another member of the Group and never the Recipi
             })
           }
           return observations
-        }
+        },
+        { fixedDraws: true }
       )
     )
   const recipient = await observe(memberPerson, false)
@@ -369,7 +367,8 @@ test('SEC-6 the comparison fails on a route that leaks a counter', async ({ asse
           const session = await managerSession(client, memberPerson)
           inspect(await visit(client, session, path), 200)
           return observations
-        }
+        },
+        { fixedDraws: true }
       )
     )
   const leaked = await observe(`/test/leaked-counter/${ids.list}`)
@@ -396,12 +395,11 @@ test('SEC-6 the comparison fails on two different identifiers nobody expects', a
         },
         async () => {
           const session = await managerSession(client, memberPerson)
-          return withFixedDraws(async () => {
-            const { observations, inspect } = observer(assert)
-            inspect(await visit(client, session, path), 200)
-            return observations
-          })
-        }
+          const { observations, inspect } = observer(assert)
+          inspect(await visit(client, session, path), 200)
+          return observations
+        },
+        { fixedDraws: true }
       )
     )
   }

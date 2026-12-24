@@ -1,3 +1,4 @@
+import { randomBytes, randomInt } from 'node:crypto'
 import { test } from '@japa/runner'
 import { neutralizeHeaders } from './neutralized_values.js'
 import { observeTwoWorlds } from './two_worlds.js'
@@ -46,4 +47,63 @@ test('A72 refuses an answer that does not have its expected status', async ({ as
   await assert.rejects(() => answers({ A: 200, B: 302 }), /World B, observation 0: expected 200/)
   const { withSecrets } = await answers({ A: 200, B: 200 })
   assert.lengthOf(withSecrets, 1)
+})
+
+test('SEC-6 the comparison fails when the bounds of a draw depend on a secret', async ({
+  assert,
+}) => {
+  const draw = (one: () => unknown, other: () => unknown) => {
+    let drawIn = one
+    return observeTwoWorlds(
+      async (world) => {
+        if (world === 'B') drawIn = other
+        return async () => {}
+      },
+      async (answered) => {
+        const observations = [{ expected: 200, status: 200, headers: {}, body: '' }]
+        answered()
+        // The value itself is not returned: it is the same in both worlds anyway.
+        drawIn()
+        return observations
+      },
+      { fixedDraws: true }
+    )
+  }
+  await assert.rejects(
+    () =>
+      draw(
+        () => randomInt(1),
+        () => randomInt(2)
+      ),
+    'The worlds draw differently. A: after 1 answers: randomInt(0, 1). B: after 1 answers: randomInt(0, 2).'
+  )
+  await assert.rejects(
+    () =>
+      draw(
+        () => randomInt(0, 6),
+        () => randomInt(3, 6)
+      ),
+    /randomInt\(0, 6\).*randomInt\(3, 6\)/
+  )
+  await assert.rejects(
+    () =>
+      draw(
+        () => {},
+        () => randomInt(1)
+      ),
+    /A: nothing/
+  )
+  await assert.rejects(
+    () =>
+      draw(
+        () => randomBytes(16),
+        () => randomBytes(24)
+      ),
+    /randomBytes/
+  )
+  const same = await draw(
+    () => randomInt(2),
+    () => randomInt(0, 2)
+  )
+  assert.deepEqual(same.withoutSecrets, same.withSecrets)
 })

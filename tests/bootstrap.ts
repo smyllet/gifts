@@ -14,6 +14,7 @@ import { dbAssertions } from '@adonisjs/lucid/plugins/db'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { scenarioCoverageErrors, type ScenarioRun } from './secrecy/routes.js'
+import { markerCookiePlugin } from './helpers/marker_cookie_plugin.js'
 import { calledRoutes } from './helpers/called_routes.js'
 import { startProductionServer } from './browser/production_server.js'
 
@@ -100,6 +101,7 @@ export const plugins: Config['plugins'] = [
     contextOptions: { ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 } },
   }),
   pluginAdonisJS(app),
+  markerCookiePlugin(),
   dbAssertions(app),
   executionReportPlugin(),
 ]

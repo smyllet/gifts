@@ -1,5 +1,6 @@
 import type { Assert } from '@japa/assert'
 import type { ApiClient } from '@japa/api-client'
+import { withFixedDraws } from '#tests/helpers/fixed_draws'
 import { neutralizeHeaders, neutralizeHtml } from './neutralized_values.js'
 
 interface Observation {
@@ -11,15 +12,25 @@ interface Observation {
 }
 type Answer = Awaited<ReturnType<ApiClient['get']>>
 
+/**
+ * With `fixedDraws`, required as soon as `observe` signs in or creates something, both worlds draw
+ * the same values: `observe` calls `answered` after each answer. Two draws made with different
+ * parameters fail here, since the value they give could be the same.
+ */
 export async function observeTwoWorlds(
   prepare: (world: 'A' | 'B') => Promise<() => Promise<void>>,
-  observe: () => Promise<Observation[]>
+  observe: (answered: () => void) => Promise<Observation[]>,
+  { fixedDraws = false } = {}
 ) {
+  const drawn: string[][] = []
   async function run(world: 'A' | 'B') {
     // Prepare the same public data and clock in each world, adding secrets only in B.
     const cleanup = await prepare(world)
     try {
-      const observations = await observe()
+      const { result: observations, draws } = fixedDraws
+        ? await withFixedDraws(observe)
+        : { result: await observe(() => {}), draws: [] }
+      drawn.push(draws)
       if (!observations.length) throw new Error(`World ${world} has no observations`)
       return observations.map(({ expected, status, headers, body }, index) => {
         if (status !== expected)
@@ -39,7 +50,16 @@ export async function observeTwoWorlds(
     }
   }
 
-  return { withoutSecrets: await run('A'), withSecrets: await run('B') }
+  const worlds = { withoutSecrets: await run('A'), withSecrets: await run('B') }
+  const [without, withSecrets] = drawn
+  const index = Array.from({ length: Math.max(without.length, withSecrets.length) }).findIndex(
+    (_, position) => without[position] !== withSecrets[position]
+  )
+  if (index !== -1)
+    throw new Error(
+      `The worlds draw differently. A: ${without[index] ?? 'nothing'}. B: ${withSecrets[index] ?? 'nothing'}.`
+    )
+  return worlds
 }
 
 /** Collects protected answers that must hold no witness. An id created on the way is replaced. */
