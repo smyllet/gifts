@@ -199,6 +199,7 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 ## L10 — Réserver au nom de quelqu'un et Vue neutre
 
 - Le serveur calcule les Personnes proposées (`giversFor`) et refait ce calcul dans la transaction. Une Personne non gérée et une Personne qui ne voit pas la Liste reçoivent le même refus 422.
+- Un Manager qui nomme le Destinataire comme Bénéficiaire reçoit 404, avant l'état et avant la validation du reste du formulaire. Seul l'identifiant nommé est lu avant, et comparé à celui du Destinataire. Le test de RSV-3 attendait 422 : il suit maintenant la spec. Un Acteur qui ne gère pas le Destinataire garde la réponse faite pour une Personne inconnue.
 - « Voir soi-même » compte le cas du Manager du Destinataire et celui du Groupe commun. Une Liste archivée ne propose donc plus que des Managers du Destinataire, et rien ne s'y réserve.
 - Quand plusieurs Personnes sont proposées, aucune n'est cochée d'avance : le choix engage quelqu'un. Avec une seule, son nom est sur le bouton.
 - Changer de Variante demande que la Personne qui offre voie encore elle-même la Liste, même si son Manager la voit par un autre chemin : la nouvelle copie lui révélerait des données récentes.

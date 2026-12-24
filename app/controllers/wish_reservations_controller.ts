@@ -10,8 +10,9 @@ export default class WishReservationsController {
     const { i18n, params, request, response } = ctx
     return accountTransaction(ctx, async (trx, { person_id: me }) => {
       const viewer = personViewer(me)
-      // The Recipient leaves here, before anything that depends on the state or on the body.
-      const found = await SecrecyService.giftable(trx, viewer, params.id)
+      // The Recipient, or their Manager in their name, leaves here: before the state and the form.
+      const named = request.body().giverId
+      const found = await SecrecyService.giftable(trx, viewer, params.id, named)
       if (!found) return notFound(ctx)
       const { giverId, variantId } = await createReservationValidator.validate(request.body(), {
         messagesProvider: i18n.createMessagesProvider('reservation_validation'),

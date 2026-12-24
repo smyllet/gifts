@@ -26,7 +26,6 @@ import {
 const [admin, lea, paul, zoe] = demoPeople
 const unknown = '019b3f42-8500-7010-8000-00000000dead'
 const forbidden = 'Seuls la Personne qui l’offre et ses Managers peuvent changer cette réservation.'
-const refusedGiver = 'Choisis une des Personnes proposées.'
 
 async function signIn(client: ApiClient, person: (typeof demoPeople)[number]) {
   const cookies = await managerSession(client, person)
@@ -88,10 +87,55 @@ test.group('Reservations on behalf of someone', (group) => {
     const gift = await makeWish(papyList, 'Canne')
     assert.deepEqual(await giversOf(client, manager, papyList), [paul.id])
     const refused = await manager.send('post', `/wishes/${gift}/reservation`, { giverId: papy })
-    refused.assertStatus(422)
-    refused.assertBody({ errors: [{ field: 'giverId', message: refusedGiver }] })
+    refused.assertStatus(404)
+    assert.equal(refused.text(), answers[0])
     assert.isNull(await reservationOf(gift))
     assert.isNull(await reservationOf(own))
+  })
+
+  test('RSV-3 naming the Person of the List, whom one manages, is a 404 whatever the state of the Wish', async ({
+    assert,
+    client,
+  }) => {
+    const { manager, member, group: rives, papy } = await scene(client)
+    const list = await makeList(papy, [rives])
+    const archived = await makeList(papy, [rives], { archived: true })
+    const [free, mine, others, received, varied] = [
+      await makeWish(list, 'Canne'),
+      await makeWish(list, 'Casquette'),
+      await makeWish(list, 'Pipe'),
+      await makeWish(list, 'Plaid', { received_at: new Date().toISOString() }),
+      await makeWish(list, 'Bottes'),
+    ]
+    const shelved = await makeWish(archived, 'Loupe')
+    await makeVariants(varied, ['Brunes', 'Noires'])
+    await makeReservation(paul.id, mine)
+    await makeReservation(zoe.id, others)
+    const missing = await manager.send('post', `/wishes/${unknown}/reservation`, { giverId: papy })
+    missing.assertStatus(404)
+    for (const wish of [free, mine, others, received, shelved, varied])
+      for (const body of [
+        { giverId: papy },
+        { giverId: papy.toUpperCase() },
+        { giverId: papy, variantId: unknown },
+        { giverId: papy, variantId: 12 },
+      ]) {
+        const answer = await manager.send('post', `/wishes/${wish}/reservation`, body)
+        answer.assertStatus(404)
+        assert.equal(answer.text(), missing.text())
+      }
+    for (const wish of [free, received, shelved, varied]) assert.isNull(await reservationOf(wish))
+    // Someone who does not manage that Person learns nothing by naming them: they read what any
+    // Person they may not give for would get them, in every state they can see.
+    for (const wish of [free, mine, others, received, varied]) {
+      const [named, stranger] = [
+        await member.send('post', `/wishes/${wish}/reservation`, { giverId: papy }),
+        await member.send('post', `/wishes/${wish}/reservation`, { giverId: unknown }),
+      ]
+      assert.notEqual(named.status(), 404)
+      assert.equal(named.status(), stranger.status())
+      assert.equal(named.text(), stranger.text())
+    }
   })
 
   test('RSV-4 a Manager gives for a Person who sees the List, and the others read that name', async ({
