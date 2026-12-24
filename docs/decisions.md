@@ -190,3 +190,4 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - Un scénario anti-spoil doit avoir appelé sa route et déclarer le statut de chaque réponse (A70, A72). Le serveur de test note les routes atteintes ; la liste des valeurs neutralisées ne change pas.
 - Le script qui porte les données de la première page est retiré du HTML dès qu'Inertia l'a lu (A94).
 - Après chaque réponse, même un refus 409, la page se recharge : quelqu'un a pu être plus rapide.
+- Les écritures de D sont comparées sans remplacer aucun identifiant (R37, R38) : le test fixe les tirages (`tests/helpers/fixed_draws.ts`), l'application n'en sait rien. Un identifiant qui diffère d'un monde à l'autre fait donc échouer la comparaison. Un tirage dépend du rang de la requête : ce que l'instance écrit pour les autres dans le seul monde B ne décale pas la suite.

@@ -43,7 +43,7 @@ export async function observeTwoWorlds(
 }
 
 /** Collects protected answers that must hold no witness. An id created on the way is replaced. */
-export function observer(assert: Assert, clean = (text: string) => text) {
+export function observer(assert: Assert) {
   const observations: Observation[] = []
   const inspect = (response: Answer, expected: number, createdId = '') => {
     response.assertStatus(expected)
@@ -55,7 +55,7 @@ export function observer(assert: Assert, clean = (text: string) => text) {
       expected,
       status: response.status(),
       headers: { ...response.headers() },
-      body: clean(createdId ? text.replaceAll(createdId, 'created') : text),
+      body: createdId ? text.replaceAll(createdId, 'created') : text,
     })
   }
   return { observations, inspect }

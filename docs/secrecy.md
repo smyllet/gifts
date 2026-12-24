@@ -76,7 +76,7 @@ Le secret ne repose pas sur l'attention de celui qui écrit une page.
 Dossier `tests/secrecy/`. Elle est une **porte de fusion** : voir le [protocole](protocol.md#portes-de-fusion).
 
 ### Principe : deux mondes
-Chaque scénario est joué deux fois à partir de la même base, avec la même horloge :
+Chaque scénario est joué deux fois à partir de la même base, avec la même horloge. Quand D crée quelque chose, les identifiants, codes et jetons tirés pendant le scénario sont eux aussi les mêmes dans les deux mondes :
 - **monde A** : aucun secret ;
 - **monde B** : les mêmes données, plus des Réservations (réservé, acheté), des Surprises (libres, réservées) et les notifications correspondantes chez les autres.
 

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { mock } from 'node:test'
 import type { ApiClient } from '@japa/api-client'
 import type { Assert } from '@japa/assert'
@@ -8,6 +9,7 @@ import db from '@adonisjs/lucid/services/db'
 import { demoPeople } from '#services/demo_account'
 import { sessionCookies } from '#tests/helpers/auth'
 import { calledRoutes } from '#tests/helpers/called_routes'
+import { withFixedDraws } from '#tests/helpers/fixed_draws'
 import { visit } from '#tests/helpers/lists'
 import { adminPerson, memberPerson, managerApi, managerSession } from '#tests/helpers/managers'
 import { giftIds, prepareGifts, type GiftIds } from '#tests/helpers/two_worlds_gifts'
@@ -135,7 +137,12 @@ test(
           await addDevices(person.id)
           return clear
         },
-        () => writeEverything(assert, client, ids, person, reader)
+        async () => {
+          const cookies = await managerSession(client, person)
+          return withFixedDraws((answered) =>
+            writeEverything(assert, client, cookies, ids, person, reader, answered)
+          )
+        }
       )
     )
     assert.deepEqual(worlds.withoutSecrets, worlds.withSecrets)
@@ -160,21 +167,17 @@ async function addDevices(personId: string) {
 async function writeEverything(
   assert: Assert,
   client: ApiClient,
+  cookies: Awaited<ReturnType<typeof managerSession>>,
   ids: GiftIds,
   person: (typeof demoPeople)[number],
-  { admin = false, managed = false }
+  { admin = false, managed = false },
+  answered: () => void
 ) {
-  // Identifiers drawn during the scenario differ by nature. Those of the secrets stay as they are.
-  const known = new Set([...Object.values(ids), ...demoPeople.map(({ id }) => id), unknown])
-  const { observations, inspect } = observer(assert, (text) => {
-    const drawn: string[] = []
-    return text.replaceAll(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, (id) => {
-      if (known.has(id)) return id
-      if (!drawn.includes(id)) drawn.push(id)
-      return `drawn-${drawn.indexOf(id)}`
-    })
-  })
-  const cookies = await managerSession(client, person)
+  const { observations, inspect: observe } = observer(assert)
+  const inspect: typeof observe = (response, expected) => {
+    observe(response, expected)
+    answered()
+  }
   const pages = pagesOf(ids, person.id, admin)
   const reread = async () => {
     for (const [path, status] of pages) inspect(await visit(client, cookies, path), status)
@@ -188,7 +191,7 @@ async function writeEverything(
     gone: string[] = []
   ) => {
     const response = await send(method, path, body)
-    inspect(response, status, response.body()?.code ?? response.body()?.link)
+    inspect(response, status)
     for (const page of gone) pages.set(page, 404)
     await reread()
     return response
@@ -229,7 +232,7 @@ async function writeEverything(
   await write('put', `${list}/order`, { wishIds: [ids.free] }, 409)
   const uploaded = await sendImage(client, cookies, await picture())
   const imageId = uploaded.body().id as string
-  inspect(uploaded, 201, imageId)
+  inspect(uploaded, 201)
   const images = (id: string) => [`/images/${id}/400`, `/images/${id}/1200`]
   const changed = wishForm({ title: 'Changée', imageId })
   await write('put', `/wishes/${ids.reserved}`, changed, 200, images(ids.image))
@@ -260,6 +263,11 @@ async function writeEverything(
   await write('put', '/me/devices/device-premier', { name: 'Tablette' }, 200)
   await write('delete', '/me/devices/device-second', {}, 200)
 
+  // Before an Admin deletes the givers, and their Reservations with them.
+  const device = await write('post', '/me/devices', {}, 200)
+  assert.match(device.body().code, /^[A-HJ-KM-NP-Z2-9]{10}$/)
+  await write('delete', '/me/sessions', {}, 200)
+
   if (admin) {
     const group = `/admin/groups/${ids.group}`
     const giver = `/admin/people/${ids.giver}`
@@ -287,20 +295,17 @@ async function writeEverything(
     ])
   }
 
-  const device = await send('post', '/me/devices')
-  // The code is drawn at random, and its picture follows it.
-  assert.isNotEmpty(device.body().code)
-  device.assertStatus(200)
-  assert.notInclude(device.text(), 'CANARY-')
-  inspect(await send('delete', '/me/sessions'), 200)
-  await reread()
-  inspect(await send('post', '/logout'), 303)
+  const signedOut = await send('post', '/logout')
+  inspect(signedOut, 303)
+  signedOut.assertHeader('location', '/login')
   // The tests keep each session in a cookie named after its random id. The instance does not.
+  const sessions = [cookies['gifts-session'], sessionCookies(signedOut)['gifts-session']]
   for (const { headers } of observations)
     if (Array.isArray(headers['set-cookie']))
-      headers['set-cookie'] = headers['set-cookie'].map((cookie: string) =>
-        cookie.replace(/^[0-9a-f-]{36}=[^;]*/, 'drawn-session=<value>')
-      )
+      headers['set-cookie'] = headers['set-cookie'].map((cookie: string) => {
+        const [, name, rest] = cookie.match(/^([^=]+)=[^;]*(.*)$/s)!
+        return sessions.includes(name) ? `drawn-session-${sessions.indexOf(name)}=<value>${rest}` : cookie
+      })
   return observations
 }
 
@@ -369,4 +374,38 @@ test('SEC-6 the comparison fails on a route that leaks a counter', async ({ asse
   assert.throws(() => assert.deepEqual(leaked.withoutSecrets, leaked.withSecrets))
   const honest = await observe(`/lists/${ids.list}`)
   assert.deepEqual(honest.withoutSecrets, honest.withSecrets)
+})
+
+test('SEC-6 the comparison fails on two different identifiers nobody expects', async ({
+  assert,
+  client,
+}) => {
+  const ids = giftIds()
+  await managerSession(client, memberPerson)
+  await managerSession(client, member)
+  // Neither list exists: the two answers differ by this identifier alone.
+  const observe = (shown: Record<'A' | 'B', string>) => {
+    let path = ''
+    return withFrozenClock(() =>
+      observeTwoWorlds(
+        (world) => {
+          path = `/test/leaked-counter/${shown[world]}`
+          return prepareGifts(world, ids, memberPerson.id, member.id)
+        },
+        async () => {
+          const session = await managerSession(client, memberPerson)
+          return withFixedDraws(async () => {
+            const { observations, inspect } = observer(assert)
+            inspect(await visit(client, session, path), 200)
+            return observations
+          })
+        }
+      )
+    )
+  }
+  const [one, other] = [randomUUID(), randomUUID()]
+  const different = await observe({ A: one, B: other })
+  assert.throws(() => assert.deepEqual(different.withoutSecrets, different.withSecrets))
+  const same = await observe({ A: one, B: one })
+  assert.deepEqual(same.withoutSecrets, same.withSecrets)
 })
