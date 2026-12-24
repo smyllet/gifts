@@ -304,7 +304,7 @@ async function writeEverything(
   // The Recipient gives to others like anyone else, also in the name of a Person they manage.
   for (const giverId of [person.id, ids.ward]) {
     await write('post', `/wishes/${ids.theirs}/reservation`, { giverId }, 201)
-    const own = await db.from('reservations').where('giver_person_id', giverId).firstOrFail()
+    const own = await db.from('reservations').where('wish_id', ids.theirs).firstOrFail()
     await write('put', `/reservations/${own.id}`, { status: 'bought' }, 200)
     await write('delete', `/reservations/${own.id}`, {}, 200)
   }
@@ -442,7 +442,10 @@ test('The neutral view of {who} is the same whether gifts are reserved or not')
               inspect(answer, status)
               if (status === 200 && /^\/(lists|wishes)/.test(path)) {
                 assert.isNull(answer.body().props.secrets, page)
-                assert.notMatch(JSON.stringify(answer.body().props), /surprise/i, page)
+                // The banner itself says that no Surprise is shown.
+                const { neutral, ...rest } = answer.body().props
+                assert.isTrue(neutral.active, page)
+                assert.notMatch(JSON.stringify(rest), /surprise/i, page)
               }
             }
           return observations
@@ -505,22 +508,25 @@ test('SEC-5 the witnesses of a Surprise and its picture reach another member of 
 }) => {
   const ids = giftIds()
   await managerSession(client, memberPerson)
-  const session = await managerSession(client, member)
-  const clear = await prepareGifts('B', ids, memberPerson.id, member.id)
-  try {
-    const page = await client.get(`/surprises/${ids.surpriseFree}`).cookies(session).accept('html')
-    page.assertStatus(200)
-    for (const witness of ['FREE', 'NOTE', 'URL'])
-      assert.include(page.text(), `CANARY-SURPRISE-${witness}`)
-    const bought = await client.get(`/surprises/${ids.surpriseBought}`).cookies(session)
-    assert.include(bought.text(), 'CANARY-GIVER')
-    for (const size of [400, 1200])
-      assert.equal(await imageStatus(client, session, ids.surpriseImage, size), 200)
-    // The copy of a withdrawn Surprise only serves its giver.
-    assert.equal(await imageStatus(client, session, ids.surpriseKeptImage, 400), 404)
-  } finally {
-    await clear()
-  }
+  await managerSession(client, member)
+  await withFrozenClock(async () => {
+    const clear = await prepareGifts('B', ids, memberPerson.id, member.id)
+    try {
+      const session = await managerSession(client, member)
+      const page = await client.get(`/surprises/${ids.surpriseFree}`).cookies(session).accept('html')
+      page.assertStatus(200)
+      for (const witness of ['FREE', 'NOTE', 'URL'])
+        assert.include(page.text(), `CANARY-SURPRISE-${witness}`)
+      const bought = await client.get(`/surprises/${ids.surpriseBought}`).cookies(session)
+      assert.include(bought.text(), 'CANARY-GIVER')
+      for (const size of [400, 1200])
+        assert.equal(await imageStatus(client, session, ids.surpriseImage, size), 200)
+      // The copy of a withdrawn Surprise only serves its giver.
+      assert.equal(await imageStatus(client, session, ids.surpriseKeptImage, 400), 404)
+    } finally {
+      await clear()
+    }
+  })
 })
 
 test('SEC-6 the comparison fails on a route that leaks a counter', async ({ assert, client }) => {
