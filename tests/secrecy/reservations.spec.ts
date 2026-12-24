@@ -135,41 +135,46 @@ test('SEC-2 every page of {who} is the same whether gifts are reserved or not')
 
 // One part at a time: every page is read again after every write, in both worlds.
 test(
-  'SEC-3 every write of {who} on {part} answers and leaves the same pages whether gifts are reserved or not'
+  'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not'
 )
   .with([
-    { who: 'the Recipient', part: 'gifts', person: memberPerson },
-    { who: 'the Recipient', part: 'lists', person: memberPerson },
-    { who: 'the Recipient', part: 'people', person: memberPerson },
-    { who: 'an Admin', part: 'gifts', person: adminPerson, admin: true },
-    { who: 'an Admin', part: 'lists', person: adminPerson, admin: true },
-    { who: 'an Admin', part: 'people', person: adminPerson, admin: true },
-    { who: 'the Manager of a giver', part: 'gifts', person: memberPerson, managed: true },
-    { who: 'the Manager of a giver', part: 'lists', person: memberPerson, managed: true },
-    { who: 'the Manager of a giver', part: 'people', person: memberPerson, managed: true },
+    { who: 'the Recipient, on gifts', part: 'gifts', person: memberPerson },
+    { who: 'the Recipient, on lists', part: 'lists', person: memberPerson },
+    { who: 'the Recipient, on people', part: 'people', person: memberPerson },
+    { who: 'an Admin, on gifts', part: 'gifts', person: adminPerson, admin: true },
+    { who: 'an Admin, on lists', part: 'lists', person: adminPerson, admin: true },
+    { who: 'an Admin, on people', part: 'people', person: adminPerson, admin: true },
+    { who: 'the Manager of a giver, on gifts', part: 'gifts', person: memberPerson, managed: true },
+    { who: 'the Manager of a giver, on lists', part: 'lists', person: memberPerson, managed: true },
     {
-      who: 'the Manager of a giver with an Account',
+      who: 'the Manager of a giver, on people',
+      part: 'people',
+      person: memberPerson,
+      managed: true,
+    },
+    {
+      who: 'the Manager of a giver with an Account, on gifts',
       part: 'gifts',
       person: memberPerson,
       managed: true,
       account: true,
     },
     {
-      who: 'the Manager of a giver with an Account',
+      who: 'the Manager of a giver with an Account, on lists',
       part: 'lists',
       person: memberPerson,
       managed: true,
       account: true,
     },
     {
-      who: 'the Manager of a giver with an Account',
+      who: 'the Manager of a giver with an Account, on people',
       part: 'people',
       person: memberPerson,
       managed: true,
       account: true,
     },
     {
-      who: 'an Admin who manages a giver',
+      who: 'an Admin who manages a giver, on gifts',
       part: 'gifts',
       person: adminPerson,
       admin: true,
@@ -177,7 +182,7 @@ test(
       account: true,
     },
     {
-      who: 'an Admin who manages a giver',
+      who: 'an Admin who manages a giver, on lists',
       part: 'lists',
       person: adminPerson,
       admin: true,
@@ -185,7 +190,7 @@ test(
       account: true,
     },
     {
-      who: 'an Admin who manages a giver',
+      who: 'an Admin who manages a giver, on people',
       part: 'people',
       person: adminPerson,
       admin: true,
