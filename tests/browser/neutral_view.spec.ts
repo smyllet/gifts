@@ -565,19 +565,19 @@ test('LST-9 a page of a Wish made before the neutral view never shows after it',
 
 test('LST-9 the message of a gift changed just before the neutral view goes with it: {where}')
   .with([
-    { key: 'b00f', where: 'list' },
-    { key: 'b010', where: 'lantern' },
-  ] as const)
+    { key: 'b00f', where: 'List' },
+    { key: 'b010', where: 'Wish' },
+  ])
   .run(async ({ assert, browserContext }, { key, where }) => {
-    const { page: neighbour, list, ...urls } = await givenList(assert, browserContext, key)
-    const shown = { list, ...urls }[where]
+    const { page: neighbour, list, lantern } = await givenList(assert, browserContext, key)
+    const shown = where === 'List' ? list : lantern
     await neighbour.goto(shown)
     const buy = neighbour.getByRole('button', { name: 'Je l’ai acheté : Lanterne' })
     await buy.waitFor()
     using fixture = new DatabaseSync(production.databasePath, { readOnly: true })
     const reservation = fixture
       .prepare('SELECT id FROM reservations WHERE wish_id = ?')
-      .get(new URL(urls.lantern).pathname.split('/').at(-1)!)
+      .get(new URL(lantern).pathname.split('/').at(-1)!)
     const answer = production.holdAnswer(`/reservations/${reservation!.id}`)
     await buy.click()
     assert.include(await answer.prepared, 'Noté comme acheté.')
