@@ -1,6 +1,7 @@
 import { randomUUIDv7 } from 'node:crypto'
 import { test } from '@japa/runner'
 import type { ApiClient } from '@japa/api-client'
+import emitter from '@adonisjs/core/services/emitter'
 import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import { SecrecyService } from '#secrecy/secrecy_service'
@@ -864,6 +865,31 @@ test.group('Surprises', (surprises) => {
     const props = await pageProps(client, author.cookies, `/lists/${list}?view=neutral`)
     assert.isNull(props.secrets)
     assert.notInclude(JSON.stringify(props), 'CANARY-')
+  })
+
+  test('The neutral view answers for a Surprise without reading it', async ({ assert, client }) => {
+    const { author, papy, list } = await surpriseScene(client)
+    const id = await makeSurprise(list, papy)
+    const { config } = db.getRawConnection('sqlite')!.connection!
+    const originalDebug = config.debug
+    const statements: string[] = []
+    const capture = ({ sql }: { sql: string }) => void statements.push(sql)
+    const reads = async (cookies: Record<string, string>, query = '') => {
+      statements.length = 0
+      const answer = await visit(client, cookies, `/surprises/${id}${query}`)
+      return [answer.status(), statements.some((sql) => sql.includes('surprises'))]
+    }
+    config.debug = true
+    const unsubscribe = emitter.on('db:query', capture)
+    try {
+      assert.deepEqual(await reads(author.cookies), [200, true])
+      assert.deepEqual(await reads(author.cookies, '?view=neutral'), [404, false])
+      const browser = await enterNeutralView(client, author.cookies, `/lists/${list}`)
+      assert.deepEqual(await reads(browser), [404, false])
+    } finally {
+      unsubscribe()
+      config.debug = originalDebug
+    }
   })
 
   test('A browser in the neutral view opens, changes and gives no Surprise, nor its picture', async ({
