@@ -1,4 +1,4 @@
-type DemoWish = {
+export type DemoWish = {
   list: number
   title: string
   price?: number
@@ -89,6 +89,58 @@ export const demoReservations: Array<{
   { wish: 12, giver: 3, bought: true },
   { wish: 13, giver: 0, managed: true },
   { wish: 15, giver: 0, variant: 0 },
+]
+
+/**
+ * What the first Account gives and what became of it since: one state of « Mes cadeaux » each. The
+ * Wish is reserved as first described, then `now` applies. Without access: the List that left a
+ * shared Group, above.
+ */
+export const demoFollowed: Array<
+  DemoWish & {
+    variant?: number
+    bought?: boolean
+    now: {
+      title?: string
+      price?: number
+      withoutVariant?: number
+      received?: true
+      removed?: true
+    }
+  }
+> = [
+  {
+    list: 3,
+    title: 'Un carnet d’aquarelle',
+    price: 1800,
+    now: { title: 'Un grand carnet d’aquarelle', price: 2600 },
+  },
+  {
+    list: 3,
+    title: 'Un foulard en coton',
+    image: 'echarpe',
+    variants: [
+      { name: 'Ocre', price: 2200, image: 'echarpe' },
+      { name: 'Bleu nuit', price: 2400 },
+      { name: 'Vert sauge', price: 2400 },
+    ],
+    variant: 0,
+    now: { withoutVariant: 0 },
+  },
+  {
+    list: 3,
+    title: 'Un moulin à poivre',
+    note: 'En bois clair, pas trop grand.',
+    price: 2900,
+    now: { removed: true },
+  },
+  {
+    list: 4,
+    title: 'Un recueil de nouvelles',
+    price: 1450,
+    bought: true,
+    now: { received: true },
+  },
 ]
 
 /**

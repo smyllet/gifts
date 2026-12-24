@@ -239,3 +239,22 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - La confirmation de suppression d'une Liste ne parle pas des Surprises : le Destinataire la lit aussi.
 - La migration refait la table `reservations`, seule façon d'y ajouter une clé étrangère avec SQLite. En sens inverse, une Surprise réservée devient une trace de cadeau retiré.
 - `Surprise` est un type et non un modèle Lucid : aucune lecture n'en a besoin, et rien ne peut l'interroger hors de `SecrecyService`.
+
+## L12 — Mes cadeaux
+
+- **À confirmer par le propriétaire.** En Vue neutre, « Mes cadeaux » est fermé dans tout le navigateur : un seul écran, le même avec ou sans cadeau, qui propose « Quitter la vue neutre ». Autre possibilité : garder la page accessible, ce qui montrerait des secrets sur l'appareil qu'on vient de prêter.
+- L'accès à la Liste demande que celui qui offre la voie lui-même, et que l'Acteur la voie aussi. Un Manager qui voit la Liste ne rend pas son accès à la Personne gérée ; une Personne gérée ne donne pas à son Manager l'état actuel d'une Liste qu'il ne voit pas.
+- Sans accès, la page ne donne ni lien vers la Liste, ni identifiant de la Variante : sa disparition aurait dit que la Liste a changé. Le nom et la couleur du Destinataire sont les actuels si l'Acteur le voit encore, ceux de la copie sinon.
+- Le Destinataire est lu sur la Réservation, jamais sur la Liste : c'est ce qui tient GFT-6 après une suppression. Le Manager destinataire reçoit le même 404 que pour un identifiant inconnu, et aucun groupe ni onglet ne change.
+- Un cadeau reçu ou d'une Liste archivée va dans Passés sans être comparé : il n'y a plus rien à décider. Supprimer une Liste archivée le ramène dans À offrir, en retrait signalé, puisque la spec demande alors une réponse.
+- La carte montre la copie jusqu'à « J'ai vu », avec l'avant et l'après. Le nom de la Liste et la date sont toujours les actuels, si l'accès le permet.
+- Le total additionne des centimes entiers. Un prix absent n'est pas compté, et sans aucun prix il n'y a pas de total : afficher zéro serait faux.
+- « J'ai vu » envoie une empreinte de l'état affiché. Si elle ne correspond plus, la réponse est 409 et la copie reste. Répondre deux fois à un retrait garde la première date.
+- « Je garde l'ancienne » n'accepte que la perte de la Variante. Les autres changements restent signalés.
+- La copie garde l'identifiant de chaque Variante : un renommage se lit comme un changement, et non comme un retrait suivi d'un ajout. Les anciennes copies se comparent par le nom.
+- L'auteur d'une Surprise qui l'offre lui-même voit aussi l'alerte quand il la modifie : une exception demanderait de retenir qui a modifié.
+- La maquette groupe par Liste ; la spec, qui l'emporte, par Destinataire. Le nom de la Liste est sur chaque carte.
+- `acknowledged_at` existait depuis la migration de L09 : ce lot n'en ajoute aucune.
+- L'entretien compte les 24 heures depuis le premier passage qui constate l'absence de référence, ou depuis l'envoi si l'image n'a jamais été rattachée. Une image peut donc rester jusqu'à deux jours. Il passe au démarrage du conteneur, puis toutes les 24 heures dans le serveur : la commande n'était jusque-là lancée qu'au démarrage.
+- La ligne d'une image est supprimée avant ses fichiers, dans une transaction qui prend le verrou d'écriture avant de lire. Un rattachement arrive donc avant, et l'image est gardée, ou après, et il est refusé comme une image inconnue. Un fichier resté sans ligne est retiré au passage suivant.
+- `POST /images` accepte 60 envois par Compte en dix minutes (A98). C'est plus qu'une longue Liste remplie d'un coup. Le refus est celui du framework et ne dépend que des envois du Compte.

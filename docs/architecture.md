@@ -109,10 +109,13 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 - Elle est servie par un contrôleur qui vérifie les droits ([06](features/06-wishes.md#images)).
 - Seule `POST /images` lit le multipart. Le fichier est lu **en mémoire**, après le contrôle de la session et du CSRF : rien n'est écrit dans le dossier temporaire, quelle que soit l'issue. `multipart.autoProcess` reste vide dans `config/bodyparser.ts`, car AdonisJS y écrit le fichier avant ces contrôles et ne l'efface pas. Une nouvelle route qui attend un fichier reprend `readUpload`, sans changer cette configuration.
 - Le type est lu dans les premiers octets, jamais dans le nom ni dans le type annoncé. Au-delà de 50 millions de pixels, l'image est refusée d'après son en-tête, avant décodage.
+- `POST /images` accepte 60 envois par Compte en dix minutes (`throttleImages`), puis répond 429.
 - Les deux WebP sont écrits avant l'insertion de la ligne, hors transaction, et effacés si elle échoue.
 
 ## Entretien
-`node ace maintenance:run` supprime les liens à usage unique expirés, les sessions expirées, les notifications lues de plus de 90 jours et les images que plus rien ne référence depuis 24 heures (`unreferenced_at`, ou date d'envoi si elle n'a jamais été rattachée). Chaque lot y ajoute le nettoyage de ses propres tables. La commande est sans risque si on la relance. Le conteneur l'exécute au démarrage, puis le serveur l'exécute chaque jour.
+`node ace maintenance:run` supprime les liens à usage unique expirés, les sessions expirées, les notifications lues de plus de 90 jours et les images que plus rien ne référence depuis 24 heures (`unreferenced_at`, ou date d'envoi si elle n'a jamais été rattachée). Chaque lot y ajoute le nettoyage de ses propres tables. La commande est sans risque si on la relance. Le conteneur l'exécute au démarrage, puis le serveur l'exécute chaque jour (`runMaintenanceDaily`, lancé par `bin/server.ts`).
+
+Pour les images, les lignes sont supprimées dans une transaction, puis les fichiers. Les 24 heures partent du premier passage qui constate l'absence de référence. Chaque passage retire aussi les fichiers de plus de 24 heures qui n'ont plus de ligne : une suppression ou un envoi interrompu se rattrape ainsi au passage suivant.
 
 ## Environnement
 | Variable | Obligatoire | Rôle |

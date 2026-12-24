@@ -24,6 +24,13 @@ Retrouver tout ce qu'on s'est engagé à offrir, et savoir ce qui a changé depu
 - **Reçu** : « Léa a noté l'avoir reçu ». Va dans Passés.
 - Si l'on n'a plus accès à la Liste, la ligne le dit et montre la copie, sans comparer. Un retrait est tout de même signalé.
 
+### Précisions
+- **Accès à la Liste** : celui qui offre la voit lui-même, et l'Acteur la voit aussi. Quand l'un des deux ne la voit plus, seule la copie est montrée, et rien ne dit que la Liste a changé, hors un retrait.
+- **Accepter ce qu'on a lu** : si le Souhait change entre l'affichage et « J'ai vu », la réponse est un 409 et la page montre le nouvel état.
+- **Total** : la Variante choisie compte d'abord, sinon le Souhait. Un prix absent n'est pas compté. Sans aucun prix, aucun total n'est affiché.
+- **Passés** ne compare plus la copie à l'état actuel.
+- **Vue neutre** : la page et l'adresse d'un cadeau ne montrent ni cadeau, ni nombre, ni total, qu'il y en ait ou non. Leurs actions répondent 409.
+
 ### Côté Destinataire
 Rien ne change, et rien ne s'affiche. Les appels à `SecrecyService` ne rendent aucune valeur ([secrecy.md](../secrecy.md#garantie-dans-le-code)).
 
