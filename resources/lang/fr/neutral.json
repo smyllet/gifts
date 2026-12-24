@@ -5,6 +5,7 @@
   "enter_title": "Passer en vue neutre ?",
   "enter_help": "La liste s’affiche sans aucune réservation, pour la parcourir avec {name}.",
   "enter_done": "Vue neutre activée.",
+  "refused": "La vue neutre est activée dans ce navigateur : rien n’a changé.",
   "quit": "Quitter",
   "quit_label": "Quitter la vue neutre",
   "quit_title": "Quitter la vue neutre ?",

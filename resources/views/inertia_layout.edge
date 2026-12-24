@@ -33,28 +33,13 @@
           location.reload()
         }
 
-        // A tab in the neutral view of a List never shows an ordinary one again, whatever the way:
-        // history, typed address, late answer. Only « Quitter » ends it, or the end of the session.
-        const neutral = (active) => {
-          try {
-            if (active) sessionStorage.setItem('gifts-neutral', '1')
-            else sessionStorage.removeItem('gifts-neutral')
-          } catch {}
-        }
-        /** An error page has no Account either, but the tab goes on in its session. */
-        const forget = () => {
-          if (!/(^|; )gifts-account-marker=/.test(document.cookie)) neutral(false)
-        }
-        const wantsNeutral = () => {
-          try {
-            return sessionStorage.getItem('gifts-neutral') !== null
-          } catch {
-            return false
-          }
-        }
-        const isOrdinary = () =>
-          /^\/(lists|wishes)\//.test(location.pathname) &&
-          !new URLSearchParams(location.search).has('view')
+        /** `false` for an ordinary page of a List, whose Secrets the neutral view takes away. */
+        let neutral = {{{ js.stringify(page.props.neutral?.active ?? null) }}}
+
+        // The server makes no ordinary page for a browser in the neutral view. One made before can
+        // still arrive, wait in the history or be on screen in another tab: it goes the same way.
+        const strays = (active) =>
+          active === false && /(^|; )gifts-neutral-view=/.test(document.cookie)
         const toNeutral = (address) => {
           document.documentElement.hidden = true
           const url = new URL(address, location.origin)
@@ -65,7 +50,7 @@
 
         const check = (event) => {
           const current = isCurrent(shown)
-          if (current && !(wantsNeutral() && isOrdinary())) return
+          if (current && !strays(neutral)) return
           event?.stopImmediatePropagation()
           if (current) toNeutral(location.href)
           else leave(shown)
@@ -79,18 +64,16 @@
            */
           admits(marker, active, address) {
             if (!isCurrent(marker) || (marker && shown && marker !== shown)) leave(marker)
-            else if (active === false && wantsNeutral()) toNeutral(address)
+            else if (strays(active)) toNeutral(address)
             else return true
             return false
           },
-          /** `active` is only known to the pages of a List: the others change nothing. */
+          /** `active` is only known to the pages of a List: the others show no Secret. */
           show(marker, active) {
             shown = marker
-            if (marker === null) forget()
-            else if (typeof active === 'boolean') neutral(active)
+            neutral = active
             check()
           },
-          neutral,
         }
 
         // Before Inertia, whose own `popstate` listener renders the page it finds. The window alone:
@@ -98,8 +81,6 @@
         for (const type of ['popstate', 'pageshow', 'focus']) addEventListener(type, check)
         document.addEventListener('visibilitychange', check)
 
-        if (shown === null) forget()
-        if ({{{ js.stringify(page.props.neutral?.active ?? false) }}}) neutral(true)
         if (isCurrent(shown) && history.state?.refused !== undefined) history.replaceState(null, '')
         check()
       }

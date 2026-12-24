@@ -1884,6 +1884,10 @@ a[href],
   min-width: 0;
 }
 
+.detail-neutral {
+  margin-bottom: 18px;
+}
+
 .secrecy-banner {
   display: flex;
   flex: 1;

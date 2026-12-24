@@ -6,9 +6,10 @@ import { test } from '@japa/runner'
 import router from '@adonisjs/core/services/router'
 import db from '@adonisjs/lucid/services/db'
 import { demoPeople } from '#services/demo_account'
+import { neutralViewCookie } from '#services/neutral_view'
 import { sessionCookies } from '#tests/helpers/auth'
 import { calledRoutes } from '#tests/helpers/called_routes'
-import { appoint, visit } from '#tests/helpers/lists'
+import { appoint, pageProps, visit } from '#tests/helpers/lists'
 import { adminPerson, memberPerson, managerApi, managerSession } from '#tests/helpers/managers'
 import { makeReservation } from '#tests/helpers/reservations'
 import { giftIds, prepareGifts, type GiftIds } from '#tests/helpers/two_worlds_gifts'
@@ -242,6 +243,9 @@ async function writeEverything(
   }
   await reread()
 
+  // Leaving a neutral view one never enters leads back to the same page.
+  await write('delete', '/neutral-view', { page: `/lists/${ids.list}` }, 303)
+
   // The Recipient gives to others like anyone else, also in the name of a Person they manage.
   for (const giverId of [person.id, ids.ward]) {
     await write('post', `/wishes/${ids.theirs}/reservation`, { giverId }, 201)
@@ -387,6 +391,137 @@ test('The neutral view of {who} is the same whether gifts are reserved or not')
     )
     assert.deepEqual(worlds.withoutSecrets, worlds.withSecrets)
   })
+
+test('A browser in the neutral view gets no Secret at any address, nor in any answer: {who}')
+  .with([
+    { who: 'a member', person: member },
+    { who: 'an Admin', person: adminPerson, admin: true },
+    { who: 'the Manager of a giver', person: member, manages: 'giver' },
+    { who: 'the Manager of the Recipient', person: member, manages: 'recipient' },
+  ])
+  .run(async ({ assert, client }, { person, manages, ...reader }) => {
+    const ids = giftIds()
+    await managerSession(client, memberPerson)
+    await managerSession(client, person)
+    const gifts = [ids.free, ids.reserved, ids.bought, ids.chosen]
+    const pages = [`/lists/${ids.list}`, ...gifts.map((id) => `/wishes/${id}`)]
+    const worlds = await withFrozenClock(() =>
+      observeTwoWorlds(
+        async (world) => {
+          const clear = await prepareGifts(world, ids, memberPerson.id, person.id, reader)
+          if (manages) await appoint(person.id, manages === 'giver' ? ids.giver : memberPerson.id)
+          return clear
+        },
+        async (answered) => {
+          const { observations, inspect: observe } = observer(assert)
+          const inspect: typeof observe = (response, expected) => {
+            observe(response, expected)
+            answered()
+          }
+          const session = await managerSession(client, person)
+          const browser = { ...session, [neutralViewCookie]: '1' }
+          for (const page of pages) {
+            const get = (address = page) => client.get(address).cookies(browser).redirects(0)
+            inspect(await get().accept('html'), 302)
+            inspect(await get().accept('html').header('Sec-Purpose', 'prefetch'), 302)
+            inspect(await visit(client, browser, page), 302)
+            inspect(await visit(client, browser, `${page}?page=2`), 302)
+            const partial = { 'X-Inertia-Partial-Data': 'secrets' }
+            for (const component of ['lists/show', 'wishes/show'])
+              inspect(
+                await get()
+                  .header('X-Inertia', 'true')
+                  .header('X-Inertia-Version', '1')
+                  .header('X-Inertia-Partial-Component', component)
+                  .headers(partial),
+                302
+              )
+            const neutral = await visit(client, browser, `${page}?view=neutral`)
+            inspect(neutral, 200)
+            assert.isNull(neutral.body().props.secrets, page)
+          }
+          // A tab left on an ordinary page still knows its Wishes: no answer says more.
+          const send = managerApi(client, browser)
+          const refusals = []
+          for (const id of gifts)
+            for (const body of [{}, { giverId: ids.giver }, { variantId: ids.red }]) {
+              const refused = await send('post', `/wishes/${id}/reservation`, body)
+              inspect(refused, 409)
+              refusals.push(refused.text())
+            }
+          assert.lengthOf(new Set(refusals), 1)
+          for (const page of pages) inspect(await send('delete', '/neutral-view', { page }), 303)
+          return observations
+        },
+        { fixedDraws: true }
+      )
+    )
+    assert.deepEqual(worlds.withoutSecrets, worlds.withSecrets)
+    // Positive control: out of the neutral view, the same reader gets the gifts these answers lack.
+    const clear = await prepareGifts('B', ids, memberPerson.id, person.id, reader)
+    try {
+      if (manages) await appoint(person.id, manages === 'giver' ? ids.giver : memberPerson.id)
+      const session = await managerSession(client, person)
+      for (const page of pages.filter((path) => !path.endsWith(ids.free))) {
+        const { secrets } = await pageProps(client, session, page)
+        const wishes = Object.values(secrets.wishes) as { reservation: object | null }[]
+        assert.isTrue(
+          wishes.some(({ reservation }) => reservation),
+          page
+        )
+      }
+    } finally {
+      await clear()
+    }
+  })
+
+test('The Recipient reads and changes the same whether their browser is in the neutral view or not', async ({
+  assert,
+  client,
+}) => {
+  const ids = giftIds()
+  await managerSession(client, memberPerson)
+  const gifts = [ids.free, ids.reserved, ids.bought, ids.chosen]
+  let inside = {}
+  const worlds = await withFrozenClock(() =>
+    observeTwoWorlds(
+      (world) => {
+        // The test encrypts what it sends: both worlds must draw for a cookie.
+        inside = { [world === 'B' ? neutralViewCookie : 'another-cookie']: '1' }
+        return prepareGifts('B', ids, memberPerson.id, member.id)
+      },
+      async (answered) => {
+        const { observations, inspect: observe } = observer(assert)
+        const inspect: typeof observe = (response, expected) => {
+          observe(response, expected)
+          answered()
+        }
+        const browser = { ...(await managerSession(client, memberPerson)), ...inside }
+        const send = managerApi(client, browser)
+        for (const page of [`/lists/${ids.list}`, ...gifts.map((id) => `/wishes/${id}`)])
+          for (const query of ['', '?view=neutral']) {
+            inspect(
+              await client
+                .get(page + query)
+                .cookies(browser)
+                .accept('html'),
+              200
+            )
+            inspect(await visit(client, browser, page + query), 200)
+          }
+        for (const id of [...gifts, unknown])
+          inspect(await send('post', `/wishes/${id}/reservation`), 404)
+        for (const id of [ids.reservedGift, ids.boughtGift, unknown]) {
+          inspect(await send('put', `/reservations/${id}`, { status: 'bought' }), 404)
+          inspect(await send('delete', `/reservations/${id}`), 404)
+        }
+        return observations
+      },
+      { fixedDraws: true }
+    )
+  )
+  assert.deepEqual(worlds.withoutSecrets, worlds.withSecrets)
+})
 
 test('SEC-5 the witnesses reach another member of the Group and never the Recipient', async ({
   assert,

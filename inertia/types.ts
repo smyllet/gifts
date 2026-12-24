@@ -117,9 +117,10 @@ export type GiftSecrets = {
   wishes: Record<string, GiftState>
 }
 /** The neutral view of a List shows no Secret. The Recipient, who reads none, is not offered it. */
-export type NeutralMode = { active: boolean }
-export type NeutralView = NeutralMode & {
+export type NeutralView = {
+  active: boolean
   url: string
+  leaveUrl: string | null
   suggested: boolean
   label: string
   action: string
