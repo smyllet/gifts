@@ -21,7 +21,8 @@ const gifts = () => `${production.httpsUrl}/gifts`
 const panelOf = (page: Page) => page.getByRole('dialog')
 
 function change(sql: string, ...values: string[]) {
-  using fixture = new DatabaseSync(production.databasePath)
+  // The instance may be writing at the same moment: wait for it.
+  using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   if (!fixture.prepare(sql).run(...values).changes) throw new Error(`Nothing changed: ${sql}`)
 }
 
