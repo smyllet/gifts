@@ -90,7 +90,7 @@ test.group('Rights on my gifts', (group) => {
       const { owner, giver, papy, list } = await giftScene(client)
       const image = await makeImage(lea.id)
       const wish = await makeWish(list, 'Théière', { price_cents: 5000, image_id: image })
-      const id = await makeReservation(papy, wish)
+      const id = await makeReservation(papy, wish, {}, { recipientName: lea.name })
       if (removed) await owner.send('delete', `/lists/${list}`)
       const card = await onlyCard(client, giver, `?person=${papy}`)
       assert.equal(card.title, 'Théière')

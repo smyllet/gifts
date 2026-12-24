@@ -57,6 +57,11 @@ router
     router.put('/wishes/:id/favorite', [controllers.Wishes, 'favorite']).as('wishes.favorite')
     router.post('/images', [controllers.Images, 'store']).as('images.store')
     router.get('/images/:id/:size', [controllers.Images, 'show']).as('images.show')
+    router.get('/gifts', [controllers.Gifts, 'index']).as('gifts.index')
+    router.get('/gifts/:reservationId', [controllers.Gifts, 'show']).as('gifts.show')
+    router
+      .post('/gifts/:reservationId/acknowledge', [controllers.Gifts, 'acknowledge'])
+      .as('gifts.acknowledge')
     router.get('/me', [controllers.Me, 'show']).as('me.show')
     router.put('/me', [controllers.Me, 'update']).as('me.update')
     router.post('/me/managers', [controllers.Managers, 'store']).as('me.managers.store')

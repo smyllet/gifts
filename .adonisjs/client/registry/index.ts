@@ -206,6 +206,24 @@ const routes = {
     tokens: [[0,"images"],[1,"id"],[1,"size"]],
     types: placeholder as Registry['images.show']['types'],
   },
+  'gifts.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/gifts',
+    tokens: [[0,"gifts"]],
+    types: placeholder as Registry['gifts.index']['types'],
+  },
+  'gifts.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/gifts/:reservationId',
+    tokens: [[0,"gifts"],[1,"reservationId"]],
+    types: placeholder as Registry['gifts.show']['types'],
+  },
+  'gifts.acknowledge': {
+    methods: ["POST"],
+    pattern: '/gifts/:reservationId/acknowledge',
+    tokens: [[0,"gifts"],[1,"reservationId"],[0,"acknowledge"]],
+    types: placeholder as Registry['gifts.acknowledge']['types'],
+  },
   'me.show': {
     methods: ["GET","HEAD"],
     pattern: '/me',

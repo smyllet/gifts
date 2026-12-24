@@ -253,7 +253,7 @@ test.group('Reservations', (group) => {
       { note: 'En fonte', url: 'https://example.com/a', price_cents: 4200, image_id: photo },
       { name: 'Noël', occasionOn: '2030-12-24' }
     )
-    const [red] = await makeVariants(wish, ['Rouge', 'Bleue'], {
+    const [red, blue] = await makeVariants(wish, ['Rouge', 'Bleue'], {
       price_cents: 3900,
       url: 'https://example.com/v',
     })
@@ -270,11 +270,11 @@ test.group('Reservations', (group) => {
       url: 'https://example.com/a',
       priceCents: 4200,
       imageId: photo,
-      variant: { ...variant, imageId: small },
+      variant: { ...variant, id: red, imageId: small },
       variantKept: false,
       variants: [
-        { ...variant, imageId: small },
-        { ...variant, name: 'Bleue', imageId: null },
+        { ...variant, id: red, imageId: small },
+        { ...variant, id: blue, name: 'Bleue', imageId: null },
       ],
     }
     const snapshotSaved = await onlyReservation()

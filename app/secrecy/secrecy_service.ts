@@ -3,6 +3,14 @@ import type { QueryClientContract, TransactionClientContract } from '@adonisjs/l
 import { giversFor, peopleActedFor, visibleLists, type List } from '#services/lists'
 import { columns, variantsOf, visibleWishes, type Variant, type WishInput } from '#services/wishes'
 import type { Avatar } from '../../inertia/avatar_palette.js'
+import {
+  changesOf,
+  fingerprint,
+  lostVariant,
+  renewed,
+  withVariant,
+  type Current,
+} from './gift_copy.js'
 import Reservation, { type ReservationStatus, type Snapshot } from './reservation.js'
 import type { ReadSurprise, Surprise } from './surprise.js'
 import type { Viewer } from './viewer.js'
@@ -25,6 +33,23 @@ export type Giftable = {
   gift: Described
   list: List
   closed: boolean
+}
+/** A Reservation as its giver finds it in « Mes cadeaux ». */
+export type KeptGift = {
+  id: string
+  status: ReservationStatus
+  copy: Snapshot
+  variantId: string | null
+  isSurprise: boolean
+  recipient: (Avatar & { id: string; name: string }) | null
+  /** The List as it is now, or `null` once withdrawn or no longer shown to the giver. */
+  list: List | null
+  state: 'open' | 'received' | 'archived' | 'withdrawn' | 'inaccessible'
+  acknowledged: boolean
+  /** What the Wish or the Surprise says now. Only an open gift is compared to its copy. */
+  now: ReturnType<typeof compared> | null
+  /** The Wish or the Surprise to open, while its page is still shown. */
+  giftId: string | null
 }
 export type SurpriseInput = Pick<WishInput, 'title' | 'note' | 'url' | 'priceCents' | 'imageId'>
 export type OpenReservation = { reservation: Reservation; acted: boolean }
@@ -172,6 +197,7 @@ export class SecrecyService {
       variant: variant ? description(variant) : null,
       variantKept: false,
       variants: variants.map(description),
+      ...(column === 'surprise_id' ? { surprise: true } : {}),
     }
     await trx
       .table('reservations')
@@ -231,7 +257,7 @@ export class SecrecyService {
   static async setVariant(
     trx: TransactionClientContract,
     viewer: Viewer,
-    { id, wishId, giverPersonId, snapshot }: Reservation,
+    { id, wishId, giverPersonId, variantId: current, snapshot }: Reservation,
     variantId: string
   ) {
     const found = wishId && (await this.giftable(trx, viewer, wishId))
@@ -242,7 +268,7 @@ export class SecrecyService {
     const variants = await variantsOf(trx, [found.gift.id])
     const variant = variants.find((row) => row.id === variantId)
     if (!variant) return false
-    const changed: Snapshot = { ...snapshot, variant: description(variant), variantKept: false }
+    const changed = withVariant(snapshot, description(variant), current === null)
     await trx
       .from('reservations')
       .where('id', id)
@@ -256,6 +282,152 @@ export class SecrecyService {
 
   static async release(trx: TransactionClientContract, { id }: Reservation) {
     await trx.from('reservations').where('id', id).delete()
+  }
+
+  /**
+   * What a Person gives, or `null` when this reader does not act for them. What is meant for the
+   * reader is left out before anything is counted, whatever became of its List.
+   */
+  static async gifts(client: QueryClientContract, viewer: Viewer, giverId: string) {
+    const me = this.person(viewer)
+    if (!me) return null
+    const people = await this.actedFor(client, me)
+    if (!people.has(giverId)) return null
+    const reservations = await Reservation.query({ client })
+      .where('giverPersonId', giverId)
+      .where((query) => query.whereNull('recipientPersonId').orWhereNot('recipientPersonId', me))
+      .orderBy('id')
+    return this.keptGifts(client, me, giverId, reservations)
+  }
+
+  /** One of these gifts and who gives it, or `null`, for the Recipient as for a reader of the List. */
+  static async gift(client: QueryClientContract, viewer: Viewer, id: string) {
+    const me = this.person(viewer)
+    const found = await this.reservation(client, viewer, id)
+    if (!me || !found?.acted) return null
+    const giverId = found.reservation.giverPersonId
+    const [gift] = await this.keptGifts(client, me, giverId, [found.reservation])
+    return { gift: gift!, giverId }
+  }
+
+  /**
+   * The giver has seen a change, a withdrawal, or keeps a Variant that was taken away. `seen` names
+   * the state they were shown: `stale` when it is not the current one, whatever the reason.
+   */
+  static async acknowledge(
+    trx: TransactionClientContract,
+    viewer: Viewer,
+    id: string,
+    { seen, keepVariant }: { seen: unknown; keepVariant: boolean }
+  ): Promise<'missing' | 'stale' | null> {
+    const found = await this.gift(trx, viewer, id)
+    if (!found) return 'missing'
+    const { copy, list, now: current, state, variantId } = found.gift
+    // Nothing here touches `updated_at`: the Reservation itself has not changed.
+    const row = trx.from('reservations').where('id', id)
+    if (state === 'withdrawn') {
+      if (seen !== 'withdrawn' || keepVariant) return 'stale'
+      await row.whereNull('acknowledged_at').update({ acknowledged_at: now() })
+      return null
+    }
+    if (!current || !list || seen !== current.seen) return 'stale'
+    if (keepVariant && !current.lostVariant) return 'stale'
+    const snapshot: Snapshot = keepVariant
+      ? { ...copy, variantKept: true }
+      : {
+          ...renewed(copy, current.state, variantId),
+          listName: list.name,
+          occasionOn: list.occasion_on,
+        }
+    await row.update({ snapshot: JSON.stringify(snapshot) })
+    return null
+  }
+
+  /**
+   * The gifts of one giver next to the current state of their Wish or Surprise. It is only read
+   * where the giver still sees the List themselves, and this reader too.
+   */
+  private static async keptGifts(
+    client: QueryClientContract,
+    me: string,
+    giverId: string,
+    reservations: Reservation[]
+  ): Promise<KeptGift[]> {
+    const lists = await visibleLists(client, me, { evenArchived: true })
+      .whereIn(
+        'lists.id',
+        reservations.flatMap(({ listId }) => listId ?? [])
+      )
+      .whereIn(
+        'lists.id',
+        visibleLists(client, giverId, { evenArchived: true, alone: true })
+          .clearSelect()
+          .select('lists.id')
+      )
+    const listIds = lists.map(({ id }) => id)
+    const wishIds = reservations.flatMap(({ wishId }) => wishId ?? [])
+    const wishes = await client
+      .query<Described & { received_at: string | null }>()
+      .from('wishes')
+      .whereIn('id', wishIds)
+      .whereIn('list_id', listIds)
+    const surprises = await client
+      .query<Described>()
+      .from('surprises')
+      .whereIn(
+        'id',
+        reservations.flatMap(({ surpriseId }) => surpriseId ?? [])
+      )
+      .whereIn('list_id', listIds)
+    const gifts = new Map(
+      [...surprises.map((row) => ({ ...row, received_at: null })), ...wishes].map((row) => [
+        row.id,
+        row,
+      ])
+    )
+    const variants = await variantsOf(client, wishIds)
+    const recipients = await client
+      .query<Avatar & { id: string; name: string }>()
+      .from('people')
+      .whereIn(
+        'id',
+        reservations.flatMap(({ recipientPersonId }) => recipientPersonId ?? [])
+      )
+      .select('id', 'name', 'color', 'shape')
+    return reservations.map((reservation) => {
+      const { id, status, snapshot: copy, variantId, wishId, surpriseId } = reservation
+      const gift = gifts.get(wishId ?? surpriseId ?? '')
+      const list = (gift && lists.find((row) => row.id === reservation.listId)) ?? null
+      const state = reservation.withdrawnAt
+        ? 'withdrawn'
+        : !gift || !list
+          ? 'inaccessible'
+          : gift.received_at
+            ? 'received'
+            : list.archived_at
+              ? 'archived'
+              : 'open'
+      return {
+        id,
+        status,
+        copy,
+        variantId,
+        isSurprise: surpriseId !== null || copy.surprise === true,
+        recipient: recipients.find((person) => person.id === reservation.recipientPersonId) ?? null,
+        list,
+        state,
+        acknowledged: reservation.acknowledgedAt !== null,
+        now:
+          state === 'open'
+            ? compared(
+                gift!,
+                variants.filter((variant) => variant.wish_id === wishId),
+                reservation
+              )
+            : null,
+        giftId: list && gift ? gift.id : null,
+      }
+    })
   }
 
   /**
@@ -336,7 +508,7 @@ export class SecrecyService {
 
   /**
    * Whether a Secret shows this image to the reader: a Surprise they see, or the description they
-   * reserved, which they keep even once the gift is gone.
+   * or someone they manage reserved, which they keep even once the gift is gone.
    */
   static async showsImage(client: QueryClientContract, viewer: Viewer, imageId: string) {
     const me = this.person(viewer)
@@ -350,7 +522,7 @@ export class SecrecyService {
     const kept = await client
       .from('reservations')
       .joinRaw('join json_tree(reservations.snapshot) as part')
-      .where('reservations.giver_person_id', me)
+      .whereIn('reservations.giver_person_id', peopleActedFor(client, me).select('people.id'))
       .where((query) =>
         query
           .whereNull('reservations.recipient_person_id')
@@ -433,6 +605,25 @@ function now() {
   return new Date().toISOString()
 }
 
-function description({ name, price_cents: priceCents, url, image_id: imageId }: Variant) {
-  return { name, priceCents, url, imageId }
+function description({ id, name, price_cents: priceCents, url, image_id: imageId }: Variant) {
+  return { id, name, priceCents, url, imageId }
+}
+
+function compared(gift: Described, variants: Variant[], reservation: Reservation) {
+  const { snapshot, variantId } = reservation
+  const state: Current = {
+    title: gift.title,
+    note: gift.note,
+    url: gift.url,
+    priceCents: gift.price_cents,
+    imageId: gift.image_id,
+    variants: variants.map(description),
+  }
+  return {
+    state,
+    variants,
+    changes: changesOf(snapshot, state, variantId),
+    lostVariant: lostVariant(snapshot, variantId),
+    seen: fingerprint(state, variantId),
+  }
 }

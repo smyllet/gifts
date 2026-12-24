@@ -1,6 +1,8 @@
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 
-type Description = {
+export type Description = {
+  /** Missing from the copies made before this identifier was kept. */
+  id?: string
   name: string
   priceCents: number | null
   url: string | null
@@ -20,6 +22,8 @@ export type Snapshot = {
   variant: Description | null
   variantKept: boolean
   variants: Description[]
+  /** Only on the copy of a Surprise: once it is withdrawn, nothing else tells it from a Wish. */
+  surprise?: true
 }
 
 export type ReservationStatus = 'reserved' | 'bought'
@@ -56,4 +60,12 @@ export default class Reservation extends BaseModel {
     consume: (value: string) => JSON.parse(value),
   })
   declare snapshot: Snapshot
+
+  /** When the Wish, the Surprise or their List went away. */
+  @column()
+  declare withdrawnAt: string | null
+
+  /** When the giver chose to give a withdrawn gift anyway. */
+  @column()
+  declare acknowledgedAt: string | null
 }
