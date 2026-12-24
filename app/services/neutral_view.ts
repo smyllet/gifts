@@ -40,8 +40,7 @@ function sendCopy(ctx: HttpContext, entry: string) {
 /** Clears the copies held by the browser, but the one of `entry`. */
 export function clearCopies(ctx: HttpContext, entry?: string | null) {
   for (const name of receivedCopies(ctx))
-    if (name !== `${neutralViewCookie}-${entry}`)
-      ctx.response.clearCookie(name, cookieOptions(ctx))
+    if (name !== `${neutralViewCookie}-${entry}`) ctx.response.clearCookie(name, cookieOptions(ctx))
 }
 
 /** Keeps the entry under way, if any: two tabs that enter together share it. */
@@ -72,10 +71,7 @@ export async function inNeutralView(ctx: HttpContext, client: QueryClientContrac
 }
 
 export async function leaveNeutralView(ctx: HttpContext) {
-  await db
-    .from('sessions')
-    .where('id', ctx.session.sessionId)
-    .update({ neutral_entry: null })
+  await db.from('sessions').where('id', ctx.session.sessionId).update({ neutral_entry: null })
   clearCopies(ctx)
 }
 

@@ -164,10 +164,7 @@ test.group('The neutral view of a browser', (group) => {
     const [variant] = await makeVariants(varied, ['Brunes', 'Noires'])
     const own = await makeReservation(zoe.id, mine)
     const before = await db.from('reservations').orderBy('id')
-    const send = managerApi(
-      client,
-      await enterNeutralView(client, session, `/lists/${list}`)
-    )
+    const send = managerApi(client, await enterNeutralView(client, session, `/lists/${list}`))
     const answers = []
     for (const id of [free, wish, mine, received, varied])
       for (const body of [{}, { variantId: variant }, { variantId: 12 }, { giverId: papy }])
@@ -184,10 +181,7 @@ test.group('The neutral view of a browser', (group) => {
     assert.deepEqual(await db.from('reservations').orderBy('id'), before)
 
     // Who gets a 404 gets the same one.
-    const asManager = managerApi(
-      client,
-      await enterNeutralView(client, manager, `/lists/${list}`)
-    )
+    const asManager = managerApi(client, await enterNeutralView(client, manager, `/lists/${list}`))
     const papyWish = await makeWish(await makeList(papy, [rives]), 'Loupe')
     const missing = await send('post', `/wishes/${unknown}/reservation`)
     missing.assertStatus(404)
@@ -244,10 +238,7 @@ test.group('The neutral view of a browser', (group) => {
     left.assertStatus(303)
     assert.match(sent(left)[0], /=; Max-Age=0;/)
     // The answer to a request of the closed session can arrive after a new one has entered.
-    const late = await client
-      .get('/')
-      .cookies(browser)
-      .redirects(0)
+    const late = await client.get('/').cookies(browser).redirects(0)
     assert.isEmpty(sent(late))
     // The next session starts in the ordinary view, however the former one ended.
     const token = await createDemoLogin(zoe.name)

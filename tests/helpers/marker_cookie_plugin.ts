@@ -6,8 +6,7 @@ import app from '@adonisjs/core/services/app'
 import { accountMarkerCookie } from '#services/account_marker'
 import { neutralViewCookie } from '#services/neutral_view'
 
-const isBare = (name: string) =>
-  name === accountMarkerCookie || name.startsWith(neutralViewCookie)
+const isBare = (name: string) => name === accountMarkerCookie || name.startsWith(neutralViewCookie)
 
 /**
  * The marker and the copy of the neutral view are sent bare, since scripts read them. Tests hand all
@@ -22,8 +21,7 @@ export function markerCookiePlugin(): PluginFn {
         isBare(name)
           ? (cookies.unsign(name, value) ?? cookies.decrypt(name, value) ?? value)
           : value,
-      process: (name, value) =>
-        !value || isBare(name) ? value : cookies.parse(name, value),
+      process: (name, value) => (!value || isBare(name) ? value : cookies.parse(name, value)),
     })
   }
 }
