@@ -97,6 +97,8 @@ export default class HttpExceptionHandler extends ExceptionHandler {
       const inertiaManager = await ctx.containerResolver.make(InertiaManager)
       const inertia = inertiaManager.createForRequest(ctx)
       if (clearGuestHistory) inertia.clearHistory()
+      // Nothing here depends on the Account, not even on whether one is signed in.
+      inertia.share({ accountMarker: inertia.always(null) })
       return response.send(
         await inertia.render('error', {
           title: inertia.always(props.title),

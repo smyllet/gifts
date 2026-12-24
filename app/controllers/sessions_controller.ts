@@ -3,6 +3,7 @@ import router from '@adonisjs/core/services/router'
 import Account from '#models/account'
 import { instanceBrand } from '#services/instance_brand'
 import { guestSessionAge } from '#services/session_store'
+import { clearAccountMarker } from '#services/account_marker'
 import { openAccountSession } from '#services/account_session'
 import { authenticationOptions, verifyAuthentication } from '#services/passkey_service'
 
@@ -43,6 +44,7 @@ export default class SessionsController {
     ctx.session.clear()
     ctx.session.regenerate()
     ctx.session.config.cookie.maxAge = guestSessionAge
+    clearAccountMarker(ctx)
     ctx.inertia.clearHistory()
     return ctx.response.redirect().withQs(false).status(303).toRoute('sessions.create')
   }

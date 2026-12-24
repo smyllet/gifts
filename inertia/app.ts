@@ -4,7 +4,7 @@ import { createInertiaApp, router } from '@inertiajs/vue3'
 import { TuyauProvider } from '@adonisjs/inertia/vue'
 import { createApp, createSSRApp, type DefineComponent, h } from 'vue'
 import { resolvePageComponent } from '@adonisjs/inertia/helpers'
-import { guardAccountHistory } from '~/account_history'
+import { admitPage, guardAccountHistory } from '~/account_history'
 
 guardAccountHistory()
 
@@ -13,11 +13,14 @@ if (document.querySelector('meta[name=clear-guest-history]')) {
 } else {
   createInertiaApp({
     progress: false,
-    resolve: (name) => {
-      return resolvePageComponent(
+    resolve: async (name, page) => {
+      const component = await resolvePageComponent(
         `./pages/${name}.vue`,
         import.meta.glob<DefineComponent>('./pages/**/*.vue')
       )
+      // Last, because the session can change while the component loads.
+      await admitPage(page!)
+      return component
     },
     setup({ el, App, props, plugin }) {
       const create = el.hasChildNodes() ? createSSRApp : createApp

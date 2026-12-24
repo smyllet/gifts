@@ -1,74 +1,55 @@
 import { router } from '@inertiajs/vue3'
+import type { Page } from '@inertiajs/core'
 
 /**
- * Inertia keeps each tab's history readable with a key only that tab can delete, and « Back »
- * renders it without asking the server. All tabs therefore share an opaque marker, renewed
- * whenever the Account may change: a tab whose marker is out of date drops its history first.
+ * Inertia renders « Back » from the tab itself, and an answer can arrive after another Account
+ * signed in. Every page therefore carries the marker of the session it was made for, and the
+ * server keeps the current one in a cookie: a tab only shows a page whose marker is current.
+ * Any doubt counts as a difference.
  */
-const key = 'gifts-account-marker'
-const signedOut = 'signed-out'
-let known: string | null = null
+const cookie = 'gifts-account-marker='
 
-// A browser that refuses storage cannot sign in either, but must still show why.
-function read(storage: () => Storage) {
-  try {
-    return storage().getItem(key)
-  } catch {
-    return null
-  }
+/** The marker of the page on screen: `null` for a page without an Account. */
+let shown: string | null | undefined
+
+function current() {
+  const entry = document.cookie.split('; ').find((value) => value.startsWith(cookie))
+  return entry?.slice(cookie.length)
 }
 
-function write(storage: () => Storage, value: string) {
-  try {
-    storage().setItem(key, value)
-  } catch {}
-}
-
-const shared = () => window.localStorage
-const ownTab = () => window.sessionStorage
-
-function remember() {
-  known = read(shared)
-  if (known) write(ownTab, known)
-}
-
-/** To call once a session is open, before leaving the page: every other tab starts over. */
-export function accountChanged() {
-  write(shared, crypto.randomUUID())
-}
-
-function markSignedOut() {
-  write(shared, signedOut)
-  remember()
-}
-
-function leaveOutdatedPage(event: Event) {
-  if (read(shared) === known) return
-  event.stopImmediatePropagation()
+function leave(marker: string | null | undefined) {
   document.documentElement.hidden = true
   router.clearHistory()
+  // The same page refused twice in a row would be refused for ever: it stays hidden.
+  const refused = marker ?? ''
+  if (window.history.state?.refused === refused) return
+  window.history.replaceState({ refused }, '')
   window.location.reload()
+}
+
+function leaveOutdatedPage(event?: Event) {
+  if (!shown || shown === current()) return
+  event?.stopImmediatePropagation()
+  leave(shown)
+}
+
+/** Resolves once Inertia may show the page; never does if the page belongs to another session. */
+export function admitPage({ props }: Page) {
+  const marker = props.accountMarker as string | null | undefined
+  // A partial answer is merged into the page on screen: both must come from the same session.
+  if (marker === null || (marker && marker === current() && (shown ?? marker) === marker)) {
+    shown = marker
+    return
+  }
+  leave(marker)
+  return new Promise<never>(() => {})
 }
 
 /** Must run before Inertia starts: its own `popstate` listener renders the page it finds. */
 export function guardAccountHistory() {
-  if (read(shared) !== read(ownTab)) router.clearHistory()
-
-  const source = document.querySelector('script[data-page="app"]')?.textContent
-  const page = source ? JSON.parse(source) : null
-  // The error page clears the history without knowing whether someone is signed in.
-  const isGuest = (candidate: typeof page) =>
-    Boolean(candidate?.clearHistory) && candidate.component !== 'error'
-  if (isGuest(page)) markSignedOut()
-  else if (page?.props.meUrl && [null, signedOut].includes(read(shared))) accountChanged()
-  remember()
-
-  router.on('success', ({ detail }) => {
-    if (isGuest(detail.page)) markSignedOut()
-  })
-  window.addEventListener('popstate', leaveOutdatedPage, true)
-  window.addEventListener('pageshow', leaveOutdatedPage, true)
-  document.addEventListener('visibilitychange', (event) => {
-    if (document.visibilityState === 'visible') leaveOutdatedPage(event)
-  })
+  for (const event of ['popstate', 'pageshow', 'focus'])
+    window.addEventListener(event, leaveOutdatedPage, true)
+  document.addEventListener('visibilitychange', leaveOutdatedPage, true)
+  // The session can close although the page that follows never arrives.
+  router.on('finish', () => leaveOutdatedPage())
 }

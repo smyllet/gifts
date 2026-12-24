@@ -4,6 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
 
+    {{-- Before anything is painted: `inertia/account_history.ts` then replaces the refused page. --}}
+    @if(page.props.accountMarker)
+      <script nonce="{{ cspNonce }}">
+        document.documentElement.hidden = !document.cookie.split('; ').includes('gifts-account-marker={{ page.props.accountMarker }}')
+      </script>
+    @end
+
     @vite(['inertia/app.ts'], { nonce: cspNonce })
     @inertiaHead()
   </head>

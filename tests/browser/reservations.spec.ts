@@ -397,18 +397,26 @@ async function signOut(page: Page) {
   await page.getByRole('button', { name: 'Se connecter' }).waitFor()
 }
 
+async function signIn(page: Page, name: string) {
+  await page.goto(`${production.httpsUrl}/login`)
+  await page.getByRole('button', { name: 'Se connecter' }).click()
+  await page.getByRole('heading', { name: `Bonjour ${name}` }).waitFor()
+}
+
 /** Reports a Reservation on screen at any time after the tab moves in its history or comes back. */
-function watchForSecret() {
-  const watch = () =>
-    setInterval(() => {
+function watchForSecret(always = false) {
+  const watch = () => {
+    const timer = setInterval(() => {
       const shown = [...document.querySelectorAll('#main-content *')].some(
         (element) => element.textContent?.includes('Tu l’offres') && element.checkVisibility()
       )
-      if (shown)
-        (window as unknown as { sighted: (path: string) => void }).sighted(location.pathname)
+      if (!shown) return
+      clearInterval(timer)
+      ;(window as unknown as { sighted: (path: string) => void }).sighted(location.pathname)
     }, 5)
+  }
   const [navigation] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
-  if (navigation.type !== 'navigate') watch()
+  if (always || navigation.type !== 'navigate') watch()
   addEventListener('popstate', watch, true)
   addEventListener('pageshow', (event) => event.persisted && watch(), true)
   addEventListener('visibilitychange', watch, true)
@@ -451,9 +459,7 @@ test('AUTH-16 no tab shows the previous Account’s Reservations: {ending}, then
     if (ending === 'logout') await signOut(giver.page)
     else endSession(ending, giverName)
     if (next === 'owner') {
-      await owner.page.goto(`${production.httpsUrl}/login`)
-      await owner.page.getByRole('button', { name: 'Se connecter' }).click()
-      await owner.page.getByRole('heading', { name: `Bonjour ${ownerName}` }).waitFor()
+      await signIn(owner.page, ownerName)
     }
 
     // Slow answers: whatever shows before them comes from the tab alone.
@@ -492,6 +498,118 @@ test('AUTH-16 no tab shows the previous Account’s Reservations: {ending}, then
       ),
       []
     )
+  })
+
+/** Prepares « Lanterne » reserved by the first Account, on a browser its owner also uses. */
+async function sharedBrowser(assert: Assert, context: BrowserContext, key: string) {
+  const ownerName = `Mirabelle-${key}`
+  const giverName = `Corentin-${key}`
+  const owner = await member(assert, context, ownerName)
+  await signOut(owner.page)
+  const giver = await member(assert, context, giverName)
+  const { list, lantern } = shareList(key, ownerName, [giverName])
+  await giver.page.goto(list)
+  await giver.page.getByRole('button', { name: 'Je l’offre : Lanterne' }).click()
+  await card(giver.page, 'Lanterne').getByText('Tu l’offres · Réservé').waitFor()
+  return { owner: owner.page, ownerName, giver: giver.page, list, lantern }
+}
+
+test('AUTH-16 no tab shows the previous Account’s Reservations: {incident}')
+  .with([
+    { key: 'e009', incident: 'the page after the sign-out never arrives' },
+    { key: 'e00a', incident: 'the storage of the browser is full' },
+  ])
+  .run(async ({ assert, browserContext }, { key, incident }) => {
+    const full = incident === 'the storage of the browser is full'
+    if (full) {
+      const filler = await browserContext.newPage()
+      await filler.goto(`${production.httpsUrl}/login`)
+      await filler.evaluate(() => {
+        localStorage.clear()
+        for (let size = 2 ** 22, rank = 0; size >= 1; rank++) {
+          try {
+            localStorage.setItem(`filler-${rank}`, 'x'.repeat(size))
+          } catch {
+            size = Math.floor(size / 2)
+          }
+        }
+      })
+      await filler.close()
+    }
+    const { owner, ownerName, giver, list, lantern } = await sharedBrowser(
+      assert,
+      browserContext,
+      key
+    )
+    const other = await browserContext.newPage()
+    other.setDefaultTimeout(5000)
+    const sightings: string[] = []
+    await other.exposeFunction('sighted', (path: string) => sightings.push(path))
+    await other.addInitScript(watchForSecret)
+    await other.goto(list)
+    await other.getByRole('link', { name: 'Lanterne', exact: true }).click()
+    await other.waitForURL(lantern)
+    await other.getByText('Tu l’offres · Réservé').waitFor()
+
+    if (full) {
+      await signOut(giver)
+      await signIn(owner, ownerName)
+    } else {
+      await giver.goto(`${production.httpsUrl}/me`)
+      const network = await browserContext.newCDPSession(giver)
+      await network.send('Fetch.enable', { patterns: [{ urlPattern: '*/login' }] })
+      const refused = new Promise((resolve) =>
+        network.once('Fetch.requestPaused', async ({ requestId }) =>
+          resolve(
+            await network.send('Fetch.failRequest', { requestId, errorReason: 'AddressUnreachable' })
+          )
+        )
+      )
+      await giver.getByRole('button', { name: 'Se déconnecter' }).click()
+      await refused
+    }
+
+    await other.evaluate(() => history.back())
+    const arrived = full
+      ? other.getByRole('heading', { level: 1, name: 'Solstice' })
+      : other.getByRole('button', { name: 'Se connecter' })
+    await arrived.waitFor().catch(() => null)
+    assert.deepEqual(sightings.slice(0, 1), [])
+    await arrived.waitFor()
+    assert.notInclude(await other.content(), 'Tu l’offres')
+  })
+
+test('AUTH-16 an answer prepared for the previous Account is not shown once another is signed in: {answer}')
+  .with([
+    { key: 'e00b', answer: 'a page' },
+    { key: 'e00c', answer: 'an Inertia visit' },
+  ])
+  .run(async ({ assert, browserContext }, { key, answer }) => {
+    const { owner, ownerName, giver, list } = await sharedBrowser(assert, browserContext, key)
+    const other = await browserContext.newPage()
+    other.setDefaultTimeout(5000)
+    const sightings: string[] = []
+    await other.exposeFunction('sighted', (path: string) => sightings.push(path))
+    await other.addInitScript(watchForSecret, true)
+    await other.goto(`${production.httpsUrl}/`)
+    const held = production.holdAnswer(new URL(list).pathname)
+    const answered = other.waitForResponse(list)
+    if (answer === 'a page') await other.evaluate((url) => location.assign(url), list)
+    else await other.locator(`a[href="${new URL(list).pathname}"]`).first().click()
+    assert.include(await held.prepared, 'Tu l’offres')
+    await signOut(giver)
+    await signIn(owner, ownerName)
+    held.release()
+    await answered
+
+    const arrived = other
+      .getByRole('button', { name: 'Se connecter' })
+      .or(other.getByRole('heading', { level: 1, name: 'Solstice' }))
+    await arrived.waitFor()
+    await other.waitForLoadState('networkidle')
+    assert.deepEqual(sightings.slice(0, 1), [])
+    await arrived.waitFor()
+    assert.notInclude(await other.content(), 'Tu l’offres')
   })
 
 test('AUTH-16 two tabs of the same Account keep their own history', async ({
