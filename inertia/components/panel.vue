@@ -19,7 +19,7 @@ const props = defineProps<{
   announce: (message: string) => void
   request: () => { method: 'POST' | 'PUT'; url: string; body: unknown }
 }>()
-const emit = defineEmits<{ refused: [errors: FieldError[]]; conflict: []; close: [] }>()
+const emit = defineEmits<{ refused: [errors: FieldError[]]; conflict: []; saved: []; close: [] }>()
 
 const dialog = ref<InstanceType<typeof DialogContent>>()
 const form = ref<HTMLFormElement>()
@@ -87,6 +87,7 @@ async function submit() {
     const result = await response.json()
     if (!dialog.value?.element?.isConnected) return
     if (response.ok) {
+      emit('saved')
       if (stillOpen()) close()
       props.announce(result.message)
       router.reload()

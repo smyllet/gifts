@@ -5,11 +5,11 @@ import AdminAction from '~/components/admin_action.vue'
 import PersonAvatar from '~/components/person_avatar.vue'
 import Panel from '~/components/panel.vue'
 import { jsonRequest } from '~/composables/json_request'
-import type { FieldError, GiftAction, GiftSecrets, GiftState } from '~/types'
+import type { FieldError, GiftAction, GiftState, GiftTexts } from '~/types'
 
-/** The actions of the giver on the Wishes of a page. */
+/** The actions of the giver on the Wishes and the Surprises of a page. */
 const props = defineProps<{
-  secrets: GiftSecrets
+  secrets: GiftTexts
   labels: Record<string, string>
   announce: (message: string) => void
 }>()

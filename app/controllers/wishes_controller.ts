@@ -3,12 +3,12 @@ import router from '@adonisjs/core/services/router'
 import db from '@adonisjs/lucid/services/db'
 import { SecrecyService } from '#secrecy/secrecy_service'
 import { imageUrl } from '#services/images'
-import { actedFor, changeList, changeListOfWish } from '#services/list_change'
+import { actedFor, changeList, changeListOfWish, formRefusals } from '#services/list_change'
 import { listLabels, ofPerson } from '#services/list_presenter'
 import { visibleLists, type Person } from '#services/lists'
 import { inView, neutralMode } from '#services/neutral_view'
 import { pageShell } from '#services/page_shell'
-import { giftSecrets } from '#services/reservation_presenter'
+import { giftContext, giftSecrets } from '#services/reservation_presenter'
 import {
   priceRange,
   shownLink,
@@ -17,14 +17,7 @@ import {
   wishLabels,
   wishWarning,
 } from '#services/wish_presenter'
-import {
-  addWish,
-  changeWish,
-  variantsOf,
-  visibleWishes,
-  WishRefusal,
-  type WishInput,
-} from '#services/wishes'
+import { addWish, changeWish, variantsOf, visibleWishes, type WishInput } from '#services/wishes'
 import {
   createWishValidator,
   favoriteValidator,
@@ -51,6 +44,7 @@ export default class WishesController {
     const neutral = neutralMode(ctx, person)
     const manages = Boolean(await actedFor(client, me, person.id))
     const editable = manages && !neutral?.active && !list.archived_at
+    const gifts = neutral?.active ? null : await giftContext(ctx, client, list, person)
     const image = wish.image_id
       ? await db.from('images').where('id', wish.image_id).select('width', 'height').firstOrFail()
       : null
@@ -86,7 +80,7 @@ export default class WishesController {
       edit: editable ? wishEdit(ctx, wish, variants) : null,
       warning: editable ? await wishWarning(ctx, client, person) : null,
       neutral,
-      secrets: neutral?.active ? null : await giftSecrets(ctx, client, list, person, wish.id),
+      secrets: gifts && (await giftSecrets(ctx, client, list, gifts, wish.id)),
       imagesUrl: router.urlBuilder.urlFor('images.store'),
       labels: listLabels(ctx),
       wishLabels: wishLabels(ctx),
@@ -105,7 +99,7 @@ export default class WishesController {
       isFavorite: isFavorite ?? false,
       variants: variants ?? [],
     })
-    return this.refusals(ctx, () =>
+    return formRefusals(ctx, () =>
       changeList(ctx, async (trx, list, me) => {
         await addWish(trx, me, list.id, input)
         return ctx.response.created({ message: ctx.i18n.t('wishes.added') })
@@ -115,7 +109,7 @@ export default class WishesController {
 
   async update(ctx: HttpContext) {
     const typed = await updateWishValidator.validate(ctx.request.body(), this.messages(ctx))
-    return this.refusals(ctx, () =>
+    return formRefusals(ctx, () =>
       changeListOfWish(ctx, async (trx, wish, me) => {
         await changeWish(trx, me, wish, this.input(typed))
         return { message: ctx.i18n.t('wishes.saved') }
@@ -154,17 +148,6 @@ export default class WishesController {
       note: typed.note || null,
       priceCents: cents(typed.price),
       variants: typed.variants.map((variant) => ({ ...variant, priceCents: cents(variant.price) })),
-    }
-  }
-
-  /** The transaction is already undone when a refusal reaches the form. */
-  private async refusals<T>(ctx: HttpContext, run: () => Promise<T>) {
-    try {
-      return await run()
-    } catch (error) {
-      if (!(error instanceof WishRefusal)) throw error
-      const message = ctx.i18n.t(`wishes.refused_${error.reason}`)
-      return ctx.response.unprocessableEntity({ errors: [{ field: error.field, message }] })
     }
   }
 

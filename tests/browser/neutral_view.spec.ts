@@ -79,7 +79,9 @@ test('LST-9 the neutral view shows no gift on any page, by any way, until it is 
   await page.keyboard.press('Enter')
   await panel.getByRole('heading', { name: 'Passer en vue neutre ?' }).waitFor()
   await panel
-    .getByText(`La liste s’affiche sans aucune réservation, pour la parcourir avec ${ownerName}.`)
+    .getByText(
+      `La liste s’affiche sans aucune réservation ni surprise, pour la parcourir avec ${ownerName}.`
+    )
     .waitFor()
   await focused(panel.getByRole('button', { name: 'Annuler' }))
   assert.deepEqual(await seriousViolations(page), [])
@@ -143,7 +145,9 @@ test('LST-9 the neutral view shows no gift on any page, by any way, until it is 
   await neutralList()
   await page.getByRole('button', { name: 'Quitter la vue neutre' }).click()
   await panel.getByRole('heading', { name: 'Quitter la vue neutre ?' }).waitFor()
-  await panel.getByText('Les réservations seront de nouveau visibles à l’écran.').waitFor()
+  await panel
+    .getByText('Les réservations et les surprises seront de nouveau visibles à l’écran.')
+    .waitFor()
   assert.deepEqual(await seriousViolations(page), [])
   await panel.getByRole('button', { name: 'Annuler' }).and(page.locator(':focus')).waitFor()
   assert.deepEqual(sightings.slice(0, 1), [])

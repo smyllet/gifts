@@ -21,12 +21,7 @@ export default class extends BaseSchema {
     this.schema.createTable('surprises', (table) => {
       table.uuid('id').primary()
       table.uuid('list_id').notNullable().references('lists.id').onDelete('CASCADE').index()
-      table
-        .uuid('author_person_id')
-        .nullable()
-        .references('people.id')
-        .onDelete('SET NULL')
-        .index()
+      table.uuid('author_person_id').nullable().references('people.id').onDelete('SET NULL').index()
       table.string('title', 140).notNullable()
       table.string('note', 1000).nullable()
       table.string('url', 2000).nullable()

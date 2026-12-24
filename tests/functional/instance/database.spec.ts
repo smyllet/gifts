@@ -191,7 +191,9 @@ test('Adding the Surprises rebuilds the Reservations in both directions without 
     const links = async (table: string) => {
       const rows = await trx.rawQuery(`PRAGMA foreign_key_list(${table})`)
       return rows
-        .map((row: Record<string, string>) => [row.from, row.table, row.to, row.on_delete].join(' '))
+        .map((row: Record<string, string>) =>
+          [row.from, row.table, row.to, row.on_delete].join(' ')
+        )
         .sort()
     }
     const people = ['Brumétoile', 'Rosétoile', 'Plumevent'].map((name) => ({
@@ -231,11 +233,11 @@ test('Adding the Surprises rebuilds the Reservations in both directions without 
     ]
     const after = await schema()
     await new Migration(trx, file).execDown()
+    const before = await schema()
     assert.notInclude(
-      (await schema()).map((row) => row.name),
+      before.map((row) => row.name),
       'surprises'
     )
-    const before = await schema()
     assert.notInclude(await links('reservations'), 'surprise_id surprises id SET NULL')
     await trx.table('people').multiInsert(people)
     await trx.table('lists').insert(list)

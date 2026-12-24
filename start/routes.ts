@@ -36,12 +36,19 @@ router
     router.delete('/lists/:id', [controllers.Lists, 'destroy']).as('lists.destroy')
     router.put('/lists/:id/order', [controllers.ListOrders, 'update']).as('list_orders.update')
     router.post('/lists/:id/wishes', [controllers.Wishes, 'store']).as('wishes.store')
+    router.post('/lists/:id/surprises', [controllers.Surprises, 'store']).as('surprises.store')
     router.get('/wishes/:id', [controllers.Wishes, 'show']).as('wishes.show')
     router.put('/wishes/:id', [controllers.Wishes, 'update']).as('wishes.update')
     router.delete('/wishes/:id', [controllers.Wishes, 'destroy']).as('wishes.destroy')
     router
       .post('/wishes/:id/reservation', [controllers.WishReservations, 'store'])
       .as('wish_reservations.store')
+    router.get('/surprises/:id', [controllers.Surprises, 'show']).as('surprises.show')
+    router.put('/surprises/:id', [controllers.Surprises, 'update']).as('surprises.update')
+    router.delete('/surprises/:id', [controllers.Surprises, 'destroy']).as('surprises.destroy')
+    router
+      .post('/surprises/:id/reservation', [controllers.SurpriseReservations, 'store'])
+      .as('surprise_reservations.store')
     router.put('/reservations/:id', [controllers.Reservations, 'update']).as('reservations.update')
     router
       .delete('/reservations/:id', [controllers.Reservations, 'destroy'])

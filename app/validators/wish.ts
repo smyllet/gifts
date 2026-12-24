@@ -98,5 +98,24 @@ export const updateWishValidator = vine.create({
   variants: variantFields(),
 })
 
+const surpriseFields = {
+  title: nameField(140),
+  note: noteField().nullable(),
+  url: linkField().nullable(),
+  price: priceField().nullable(),
+  imageId: imageField().nullable(),
+}
+
+export const createSurpriseValidator = vine.create({
+  title: nameField(140),
+  note: surpriseFields.note.optional(),
+  url: surpriseFields.url.optional(),
+  price: surpriseFields.price.optional(),
+  imageId: surpriseFields.imageId.optional(),
+  authorId: vine.string().uuid().optional(),
+  giving: vine.boolean({ strict: true }).optional(),
+})
+export const updateSurpriseValidator = vine.create(surpriseFields)
+
 export const favoriteValidator = vine.create({ isFavorite: vine.boolean({ strict: true }) })
 export const orderValidator = vine.create({ wishIds: vine.array(vine.string()) })

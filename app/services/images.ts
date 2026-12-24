@@ -106,7 +106,7 @@ export async function storeImage(
 
 /**
  * The right to see an image comes from what references it for this reader: a Wish or a Variant of a
- * List they see, their own upload that was never attached, or a description they reserved.
+ * List they see, their own upload that was never attached, or a Secret they may know.
  */
 export async function readImage(client: QueryClientContract, me: string, id: string, size: string) {
   const known = imageSizes.find((value) => String(value) === size)
@@ -127,7 +127,7 @@ export async function readImage(client: QueryClientContract, me: string, id: str
     )
     .select('images.id')
     .first()
-  if (!image && !(await SecrecyService.keepsImage(client, personViewer(me), id))) return null
+  if (!image && !(await SecrecyService.showsImage(client, personViewer(me), id))) return null
   try {
     return Buffer.from(await drive.use().getBytes(file(id, known)))
   } catch (error) {

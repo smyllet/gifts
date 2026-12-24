@@ -281,7 +281,8 @@ async function writeEverything(
     inspect(await send('delete', `/surprises/${id}`), 404)
   }
   assert.deepEqual(await db.from('surprises').count('* as total').first(), proposed)
-  assert.equal((await db.from('images').count('* as total').first()).total, kept.total + 1)
+  const files = await db.from('images').count('* as total').first()
+  assert.equal(files.total, kept.total + 1)
   await reread()
 
   // On the List of someone else, they propose, give and remove like anyone.

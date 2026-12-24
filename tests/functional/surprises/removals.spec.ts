@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import { demoPeople } from '#services/demo_account'
-import { appoint, joinGroup, makeGroup, makeList, pageProps } from '#tests/helpers/lists'
+import { appoint, joinGroup, makeList, pageProps } from '#tests/helpers/lists'
 import { imageStatus, makeImage, makeWish } from '#tests/helpers/wishes'
 import { clearPeople, makeReservation, onlyReservation } from '#tests/helpers/reservations'
 import {
@@ -39,7 +39,9 @@ test.group('Removals around Surprises', (removals) => {
     return clear
   })
 
-  test('What the Recipient deletes answers alike with or without Surprises, and the giver keeps the withdrawn copy')
+  test(
+    'What the Recipient deletes answers alike with or without Surprises, and the giver keeps the withdrawn copy'
+  )
     .with([
       'List',
       'archived List',
@@ -121,7 +123,10 @@ test.group('Removals around Surprises', (removals) => {
         await clearPeople()
         const { boss, author, group, list } = await surpriseScene(client)
         await joinGroup(admin.id, group)
-        await db.from('accounts').where('person_id', admin.id).update({ is_admin: by === 'Admin' })
+        await db
+          .from('accounts')
+          .where('person_id', admin.id)
+          .update({ is_admin: by === 'Admin' })
         if (by.startsWith('Manager')) await appoint(admin.id, paul.id)
         const { surprise, giver, status, reservation } = await fill(world, list)
         const removed = await (by === 'author' ? author : boss).send(
@@ -178,6 +183,8 @@ test.group('Removals around Surprises', (removals) => {
         await limiter.clear()
         const { boss, author, member, group, list } = await surpriseScene(client)
         await appoint(admin.id, lea.id)
+        // Paul must not keep the List through Papy, a member of the same Group.
+        await db.from('managers').where('manager_person_id', paul.id).delete()
         const { surprise, giver } = await fill(world, list)
         const person = change === 'giver' ? zoe : paul
         const answer =
@@ -189,10 +196,8 @@ test.group('Removals around Surprises', (removals) => {
         answer.assertStatus(200)
         answers.push(answer.text())
         if (!surprise) continue
-        assert.equal(
-          (await surpriseRow(surprise)).author_person_id,
-          change === 'author' ? null : paul.id
-        )
+        const { author_person_id: authorId } = await surpriseRow(surprise)
+        assert.equal(authorId, change === 'author' ? null : paul.id)
         const kept = await db.from('reservations')
         const gone = change === 'author' ? paul : change === 'giver' ? zoe : null
         assert.lengthOf(kept, giver && giver !== gone ? 1 : 0)
@@ -224,7 +229,7 @@ test.group('Removals around Surprises', (removals) => {
     const deleted = await boss.send('delete', `/admin/people/${paul.id}`, { name: paul.name })
     deleted.assertStatus(200)
     assert.lengthOf(await db.from('surprises'), 1)
-    assert.isNull((await surpriseRow(given)).author_person_id)
+    assert.containSubset(await surpriseRow(given), { author_person_id: null })
     const kept = await db.from('reservations')
     assert.sameMembers(
       kept.map((row) => JSON.parse(row.snapshot).title),

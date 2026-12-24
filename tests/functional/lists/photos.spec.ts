@@ -36,8 +36,9 @@ test.group('Pictures of a List', (group) => {
       const read = []
       const mine = await pageProps(client, owner.cookies, '/my-lists')
       read.push(mine)
-      for (const { cookies } of [author, member, boss])
-        read.push(await pageProps(client, cookies, '/'))
+      // The Admin reads it as a Manager of its Recipient, the others from their home.
+      read.push(await pageProps(client, boss.cookies, '/my-lists'))
+      for (const { cookies } of [author, member]) read.push(await pageProps(client, cookies, '/'))
       return read.map((props) => {
         const found: Array<{ id: string; photos: string[]; count: string }> = []
         JSON.stringify(props, (_key, value) => {
@@ -54,8 +55,11 @@ test.group('Pictures of a List', (group) => {
     }
     const past = '2020-01-01T00:00:00.000Z'
     for (const giver of [zoe.id, null]) {
-      const image_id = await makeImage(paul.id)
-      const surprise = await makeSurprise(list, paul.id, 'Belle', { image_id, created_at: past })
+      const imageId = await makeImage(paul.id)
+      const surprise = await makeSurprise(list, paul.id, 'Belle', {
+        image_id: imageId,
+        created_at: past,
+      })
       if (giver) await makeReservation(giver, surprise)
       assert.deepEqual(await cards(), before)
     }

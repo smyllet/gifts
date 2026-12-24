@@ -29,6 +29,13 @@
       "string": "Cette photo n’est plus disponible. Choisis-la à nouveau.",
       "uuid": "Cette photo n’est plus disponible. Choisis-la à nouveau."
     },
+    "authorId": {
+      "string": "Choisis une des Personnes proposées.",
+      "uuid": "Choisis une des Personnes proposées."
+    },
+    "giving": {
+      "boolean": "Indique si ce cadeau est déjà offert."
+    },
     "isFavorite": {
       "required": "Indique si c’est un coup de cœur.",
       "boolean": "Indique si c’est un coup de cœur."

@@ -116,6 +116,12 @@ const routes = {
     tokens: [[0,"lists"],[1,"id"],[0,"wishes"]],
     types: placeholder as Registry['wishes.store']['types'],
   },
+  'surprises.store': {
+    methods: ["POST"],
+    pattern: '/lists/:id/surprises',
+    tokens: [[0,"lists"],[1,"id"],[0,"surprises"]],
+    types: placeholder as Registry['surprises.store']['types'],
+  },
   'wishes.show': {
     methods: ["GET","HEAD"],
     pattern: '/wishes/:id',
@@ -139,6 +145,30 @@ const routes = {
     pattern: '/wishes/:id/reservation',
     tokens: [[0,"wishes"],[1,"id"],[0,"reservation"]],
     types: placeholder as Registry['wish_reservations.store']['types'],
+  },
+  'surprises.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/surprises/:id',
+    tokens: [[0,"surprises"],[1,"id"]],
+    types: placeholder as Registry['surprises.show']['types'],
+  },
+  'surprises.update': {
+    methods: ["PUT"],
+    pattern: '/surprises/:id',
+    tokens: [[0,"surprises"],[1,"id"]],
+    types: placeholder as Registry['surprises.update']['types'],
+  },
+  'surprises.destroy': {
+    methods: ["DELETE"],
+    pattern: '/surprises/:id',
+    tokens: [[0,"surprises"],[1,"id"]],
+    types: placeholder as Registry['surprises.destroy']['types'],
+  },
+  'surprise_reservations.store': {
+    methods: ["POST"],
+    pattern: '/surprises/:id/reservation',
+    tokens: [[0,"surprises"],[1,"id"],[0,"reservation"]],
+    types: placeholder as Registry['surprise_reservations.store']['types'],
   },
   'reservations.update': {
     methods: ["PUT"],

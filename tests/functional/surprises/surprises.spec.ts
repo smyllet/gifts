@@ -13,7 +13,6 @@ import {
   leaveGroup,
   makeGroup,
   makeList,
-  makePerson,
   openAccount,
   pageProps,
   visit,
@@ -38,7 +37,8 @@ import {
 const [admin, lea, paul, zoe] = demoPeople
 const unknown = '019b3f42-8500-7010-8000-00000000dead'
 const onlyEditors = 'Seuls la Personne qui la propose et ses Managers peuvent la modifier.'
-const onlyRemovers = 'Seuls la Personne qui la propose, ses Managers et un Admin peuvent la retirer.'
+const onlyRemovers =
+  'Seuls la Personne qui la propose, ses Managers et un Admin peuvent la retirer.'
 const refusedAuthor = 'Choisis une des Personnes proposées.'
 
 const everySurprise = () =>
@@ -95,9 +95,7 @@ test.group('Surprises', (surprises) => {
       price_cents: 4990,
       image_id: null,
     })
-    assert.deepEqual(await read(client, author, list), [
-      ['Kaléidoscope', 'Proposée par toi', null],
-    ])
+    assert.deepEqual(await read(client, author, list), [['Kaléidoscope', 'Proposée par toi', null]])
     for (const reader of [member, boss]) {
       assert.deepEqual(await read(client, reader, list), [
         ['Kaléidoscope', `Proposée par ${paul.name}`, null],
@@ -135,8 +133,9 @@ test.group('Surprises', (surprises) => {
       assert.deepEqual(await read(client, reader, list), [
         ['Kaléidoscope', 'Proposée par Papy', null],
       ])
+    const theirs = await surprisesOf(client, member, list)
     assert.deepEqual(
-      (await surprisesOf(client, member, list))?.propose?.authors.map(({ id }) => id),
+      theirs?.propose?.authors.map(({ id }) => id),
       [zoe.id]
     )
   })
@@ -222,7 +221,10 @@ test.group('Surprises', (surprises) => {
         )
       }
     }
-    for (const body of [{ title: 'A', authorId: 12 }, { title: 'A', giving: 'oui' }]) {
+    for (const body of [
+      { title: 'A', authorId: 12 },
+      { title: 'A', giving: 'oui' },
+    ]) {
       const answer = await propose(author, list, body)
       answer.assertStatus(422)
     }
@@ -259,9 +261,7 @@ test.group('Surprises', (surprises) => {
     ] as const
     for (const body of bodies)
       for (const [method, suffix] of requests) {
-        const missing = comparable(
-          await owner.send(method, `/surprises/${unknown}${suffix}`, body)
-        )
+        const missing = comparable(await owner.send(method, `/surprises/${unknown}${suffix}`, body))
         assert.equal(missing.status, 404)
         for (const id of [free, reserved, bought, own, old, 'mauvais'])
           assert.deepEqual(
@@ -278,14 +278,8 @@ test.group('Surprises', (surprises) => {
           404
         )
     const page = await visit(client, owner.cookies, `/surprises/${reserved}`)
-    assert.equal(
-      page.text().replaceAll(reserved, 'ID'),
-      missingPage.body.replaceAll(unknown, 'ID')
-    )
-    assert.deepEqual(
-      await Promise.all([db.from('surprises'), db.from('reservations')]),
-      before
-    )
+    assert.equal(page.text().replaceAll(reserved, 'ID'), missingPage.body.replaceAll(unknown, 'ID'))
+    assert.deepEqual(await Promise.all([db.from('surprises'), db.from('reservations')]), before)
     // Nothing on their List says that this exists.
     const props = await pageProps(client, owner.cookies, `/lists/${list}`)
     assert.isNull(props.secrets)
@@ -383,7 +377,10 @@ test.group('Surprises', (surprises) => {
     const missing = comparable(await propose(author, unknown))
     for (const authorId of [papy, papy.toUpperCase()])
       for (const target of [list, archived])
-        for (const body of [{ title: 'A', authorId }, { title: '', authorId }])
+        for (const body of [
+          { title: 'A', authorId },
+          { title: '', authorId },
+        ])
           assert.deepEqual(comparable(await propose(author, target, body)), missing)
     for (const surprise of [free, taken, old])
       for (const body of [{ giverId: papy }, { giverId: papy.toUpperCase(), variantId: 12 }]) {
@@ -636,7 +633,7 @@ test.group('Surprises', (surprises) => {
         assert.equal(edit !== null, edits)
         assert.equal(removal !== null, removes)
         if (edits) assert.containSubset(edit.values, { title: 'Boussole', price: '12,50' })
-        if (removes) assert.equal(removal.title, 'Retirer « Boussole » ?')
+        if (removes) assert.equal(removal.title, 'Retirer «\u00a0Boussole\u00a0» ?')
       }
     }
   })
@@ -707,13 +704,12 @@ test.group('Surprises', (surprises) => {
     const draft = await makeList(lea.id)
     const other = await makeGroup('Dunes', admin.id)
     await joinGroup(lea.id, other)
-    const attempts = (listId: string, surprise: string) =>
-      [
-        ['post', `/lists/${listId}/surprises`, {}],
-        ['put', `/surprises/${surprise}`, surpriseForm()],
-        ['delete', `/surprises/${surprise}`, {}],
-        ['post', `/surprises/${surprise}/reservation`, {}],
-      ] as const
+    const attempts = (listId: string, surprise: string): Array<Parameters<Member['send']>> => [
+      ['post', `/lists/${listId}/surprises`, {}],
+      ['put', `/surprises/${surprise}`, surpriseForm()],
+      ['delete', `/surprises/${surprise}`, {}],
+      ['post', `/surprises/${surprise}/reservation`, {}],
+    ]
     const missing = []
     for (const attempt of attempts(unknown, unknown))
       missing.push(comparable(await boss.send(...attempt)))
@@ -791,8 +787,8 @@ test.group('Surprises', (surprises) => {
         assert.equal(await imageStatus(client, cookies, imageId, size), 200)
       assert.equal(await imageStatus(client, boss.cookies, imageId, size), 404)
     }
-    const private_ = await client.get(`/images/${imageId}/400`).cookies(member.cookies)
-    private_.assertHeader('cache-control', 'private, no-store')
+    const shown = await client.get(`/images/${imageId}/400`).cookies(member.cookies)
+    shown.assertHeader('cache-control', 'private, no-store')
     const [item] = (await surprisesOf(client, member, list))!.items
     assert.equal(item!.image, `/images/${imageId}/400`)
     // Then only the copy of the giver holds it: its sender, their Manager and the others lose it.
@@ -840,7 +836,7 @@ test.group('Surprises', (surprises) => {
     await appoint(zoe.id, papy)
     const kept = await member.send('put', `/surprises/${id}`, surpriseForm({ imageId: own }))
     kept.assertStatus(200)
-    assert.equal((await surpriseRow(id)).image_id, own)
+    assert.containSubset(await surpriseRow(id), { image_id: own })
     const cleared = await member.send('put', `/surprises/${id}`, surpriseForm())
     cleared.assertStatus(200)
     for (const { cookies } of [owner, author, member])

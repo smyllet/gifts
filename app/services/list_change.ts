@@ -2,7 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { accountTransaction } from '#services/account_session'
 import { peopleActedFor, visibleLists, type List } from '#services/lists'
-import { visibleWishes, type Wish } from '#services/wishes'
+import { visibleWishes, WishRefusal, type Wish } from '#services/wishes'
 
 export function actedFor(
   client: Parameters<typeof peopleActedFor>[0],
@@ -14,6 +14,17 @@ export function actedFor(
 
 export function notFound({ response, i18n }: HttpContext) {
   return response.notFound({ message: i18n.t('interface.not_found') })
+}
+
+/** The transaction is already undone when a refusal reaches the form. */
+export async function formRefusals<T>(ctx: HttpContext, run: () => Promise<T>) {
+  try {
+    return await run()
+  } catch (error) {
+    if (!(error instanceof WishRefusal)) throw error
+    const message = ctx.i18n.t(`wishes.refused_${error.reason}`)
+    return ctx.response.unprocessableEntity({ errors: [{ field: error.field, message }] })
+  }
 }
 
 /**

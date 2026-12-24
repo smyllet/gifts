@@ -53,7 +53,7 @@
           }
         }
         const isOrdinary = () =>
-          /^\/(lists|wishes)\//.test(location.pathname) &&
+          /^\/(lists|wishes|surprises)\//.test(location.pathname) &&
           !new URLSearchParams(location.search).has('view')
         const toNeutral = (address) => {
           document.documentElement.hidden = true

@@ -177,8 +177,8 @@ export async function prepareGifts(
     await makeImage(ids.giver, ids.surpriseKeptImage)
     const propose = (list: string, author: string | null, id: UUID, title: string, more = {}) =>
       makeSurprise(list, author, `CANARY-${title}`, { ...surprise, id, ...more })
-    const image_id = ids.surpriseImage
-    await propose(ids.list, ids.giver, ids.surpriseFree, 'SURPRISE-FREE', { image_id })
+    const pictured = { image_id: ids.surpriseImage }
+    await propose(ids.list, ids.giver, ids.surpriseFree, 'SURPRISE-FREE', pictured)
     await propose(ids.list, ids.gone, ids.surpriseReserved, 'SURPRISE-RESERVED')
     await propose(ids.list, ids.ward, ids.surpriseBought, 'SURPRISE-BOUGHT')
     await propose(ids.draft, ids.giver, ids.surpriseUnshared, 'SURPRISE-UNSHARED')
