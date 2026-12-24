@@ -49,7 +49,7 @@ Un Manager du Destinataire, ou tout membre qui voit la Liste, peut choisir « Vu
 - « Quitter » est une action (`DELETE /neutral-view`), jamais une adresse : ni lien, ni « Précédent », ni réponse en retard ne fait sortir. L'action est proposée sur la Liste et sur chaque Souhait. Se déconnecter efface aussi le cookie ; après une session expirée ou fermée à distance, c'est la connexion suivante qui l'efface.
 - Le cookie a la durée de la session et se prolonge à chaque page neutre : la Vue neutre ne finit jamais d'elle-même. Un navigateur fermé sans « Quitter » se rouvre en Vue neutre, « Quitter » visible.
 - L'historique est vidé à chaque page neutre d'une Liste ou d'un Souhait ([secrecy.md](../secrecy.md#les-chemins-détournés)). L'entrée et la sortie remplacent la page au lieu d'en ajouter une.
-- Une action de réservation en cours au moment d'entrer se termine sur le serveur, mais sa réponse n'affiche aucun secret. Une action envoyée après l'entrée, même depuis un onglet resté en vue ordinaire, est refusée ([07](07-reservations.md#affichage)).
+- Une action de réservation en cours au moment d'entrer se termine sur le serveur, mais ni sa réponse ni son message n'affichent un secret dans une page neutre. Une action envoyée après l'entrée, même depuis un onglet resté en vue ordinaire, est refusée ([07](07-reservations.md#affichage)).
 - Un autre onglet déjà ouvert en vue ordinaire garde son écran jusqu'à ce qu'il reprenne le focus, redevienne visible ou change de page : il passe alors en Vue neutre.
 
 ## Données

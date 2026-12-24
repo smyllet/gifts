@@ -214,6 +214,7 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - Une adresse ordinaire est redirigée vers l'adresse neutre plutôt que calculée neutre sur place : l'écran, l'adresse et l'historique disent la même chose.
 - Une page neutre rouverte après « Quitter » (« Précédent », onglet oublié) remet tout le navigateur en Vue neutre. L'erreur va dans le sens sûr, et « Quitter » reste à un geste.
 - Les actions de réservation sont refusées en Vue neutre par un 409 unique. Leurs réponses ordinaires nomment celui qui offre ou disent l'état : les refuser toutes de la même façon évite de trier.
+- Le message d'une action de réservation (« Noté comme acheté », « Papy vient de le réserver ») disparaît quand sa page devient neutre, par exemple parce qu'un autre onglet y est entré entre-temps. Seul le refus propre à la Vue neutre reste : il ne dit rien du Souhait.
 - Une réponse déjà partie du serveur au moment d'entrer arrive quand même au navigateur, qui ne l'affiche pas. Rien ne peut la rappeler.
 - Une réponse en retard d'une session fermée n'efface pas le cookie : elle ferait sortir de la Vue neutre sans geste volontaire. Se déconnecter et se connecter l'effacent.
 - Onglet resté blanc quand une réponse lente du Compte précédent arrive au retour (A103) : la garde recharge jusqu'à trois fois avant de laisser l'onglet masqué, au lieu d'une. Une page refusée n'est toujours jamais affichée, et la limite évite un rechargement sans fin.
