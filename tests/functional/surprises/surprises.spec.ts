@@ -564,17 +564,23 @@ test.group('Surprises', (surprises) => {
   }) => {
     const { author, list } = await surpriseScene(client)
     const imageId = await uploadImage(client, author.cookies)
-    await db.rawQuery(
-      "CREATE TRIGGER refuse_gifts BEFORE INSERT ON reservations BEGIN SELECT RAISE(ABORT, 'refused'); END"
-    )
-    try {
-      const failed = await propose(author, list, { title: 'Offerte', imageId, giving: true })
-      failed.assertStatus(500)
-      assert.deepEqual(await everySurprise(), [])
-      const image = await db.from('images').where('id', imageId).firstOrFail()
-      assert.isNull(image.attached_at)
-    } finally {
-      await db.rawQuery('DROP TRIGGER refuse_gifts')
+    // An error of the database, then a Reservation refused because someone else already has it.
+    for (const refusal of [
+      "BEFORE INSERT ON reservations BEGIN SELECT RAISE(ABORT, 'refused')",
+      `AFTER INSERT ON surprises BEGIN
+        INSERT INTO reservations (id, giver_person_id, recipient_person_id, list_id, surprise_id, snapshot)
+        VALUES ('faster', '${zoe.id}', '${lea.id}', '${list}', new.id, '{}')`,
+    ]) {
+      await db.rawQuery(`CREATE TRIGGER refuse_gifts ${refusal}; END`)
+      try {
+        const failed = await propose(author, list, { title: 'Offerte', imageId, giving: true })
+        failed.assertStatus(500)
+        assert.deepEqual(await everySurprise(), [])
+        const image = await db.from('images').where('id', imageId).firstOrFail()
+        assert.isNull(image.attached_at)
+      } finally {
+        await db.rawQuery('DROP TRIGGER refuse_gifts')
+      }
     }
     const sent = await propose(author, list, { title: 'Offerte', imageId, giving: true })
     sent.assertStatus(201)

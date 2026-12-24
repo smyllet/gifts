@@ -82,7 +82,7 @@ test('SUR-9 Sophie proposes a Surprise for Léa, Paul reserves it, and Léa sees
   assert.equal(secret.status, 404)
   assert.equal(secret.text, missing.text)
   const withoutAddress = ({ html }: typeof secret, url: string) =>
-    html.replaceAll(new URL(url).pathname, '<path>')
+    html.replaceAll(url.split('/').at(-1)!, '<id>')
   assert.equal(withoutAddress(secret, surprise), withoutAddress(missing, unknown))
   assert.deepEqual(
     lea.errors.filter((error) => !error.includes('status of 404')),
