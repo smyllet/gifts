@@ -248,9 +248,8 @@ test.group('Limit on pictures', (group) => {
     assert.deepEqual([...statuses], [422])
     const refused = await sendImage(client, first, await picture())
     refused.assertStatus(429)
-    assert.deepEqual(refused.body(), {
-      message: 'Trop de tentatives. Réessaie dans un instant.',
-    })
+    // The body the framework answers with for every limit.
+    assert.equal(refused.body().errors[0].message, 'Trop de tentatives. Réessaie dans un instant.')
     assert.lengthOf(await db.from('images'), 0)
     const other = await sendImage(client, second, await picture())
     other.assertStatus(201)

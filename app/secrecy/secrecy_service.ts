@@ -535,6 +535,22 @@ export class SecrecyService {
     return kept !== null
   }
 
+  /** The images a Surprise or a copy keeps, for the maintenance only: no reader ever sees them. */
+  static heldImages(client: QueryClientContract) {
+    return client
+      .from('surprises')
+      .whereNotNull('image_id')
+      .select('image_id')
+      .union((query) =>
+        query
+          .from('reservations')
+          .joinRaw('join json_tree(reservations.snapshot) as part')
+          .where('part.key', 'imageId')
+          .whereNotNull('part.value')
+          .select('part.value')
+      )
+  }
+
   // Called before a deletion that empties `wish_id` or `surprise_id`. They return nothing, so that
   // the caller cannot answer differently when something was proposed or reserved.
 
