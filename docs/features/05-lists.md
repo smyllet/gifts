@@ -40,6 +40,15 @@ Ce que chacun voit des Réservations est dans [secrecy.md](../secrecy.md#qui-voi
 ### Vue neutre
 Un Manager du Destinataire, ou tout membre qui voit la Liste, peut choisir « Vue neutre » dans `⋯` : la Liste apparaît sans aucun secret, pour être parcourue avec un enfant. Elle est calculée par le serveur (`?view=neutral`), reste neutre en passant d'un Souhait à l'autre, et ne propose aucune action de réservation. « Quitter la vue neutre » demande une confirmation, pour éviter un geste accidentel de l'enfant.
 
+- L'entrée aussi demande une confirmation, qui dit ce qui va disparaître. Quand le Destinataire n'a pas de Compte, le bandeau de la Liste propose le raccourci.
+- La Vue neutre sert à parcourir : ni modifier, ni ajouter, ni partager, ni supprimer, même pour un Manager. Les seules actions restantes sont la lecture et « Quitter ».
+- Le Destinataire n'a pas de Vue neutre : avec ou sans `view`, sa page est la même.
+- Toute adresse qui contient `view`, même avec une valeur inconnue ou vide, est neutre : une faute de frappe ne montre jamais de secret.
+- Tous les liens de l'écran gardent la vue. Un onglet entré en Vue neutre y reste : adresse tapée, « Précédent », « Suivant », rechargement, page introuvable ou réponse en retard ramènent à la version neutre. Seuls « Quitter la vue neutre » et la fin de la session l'en font sortir.
+- L'historique est vidé à chaque page neutre d'une Liste ou d'un Souhait ([secrecy.md](../secrecy.md#les-chemins-détournés)). L'entrée et la sortie remplacent la page au lieu d'en ajouter une.
+- Une action de réservation en cours au moment d'entrer se termine sur le serveur, mais sa réponse ne ramène aucun secret dans l'onglet.
+- Ce réglage est propre à l'onglet : un autre onglet déjà ouvert sur la Liste garde sa vue.
+
 ## Données
 `lists`, `list_groups`.
 

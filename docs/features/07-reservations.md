@@ -13,7 +13,7 @@ Dire « je l'offre », pour que personne d'autre ne l'achète, sans que le Desti
 ## Règles métier
 ### Réserver
 - « Je l'offre » sur un Souhait libre. Il passe à **Réservé par** la Personne.
-- Si l'Acteur gère des Personnes, il choisit au nom de qui : « Moi » ou l'une d'elles. Ne sont proposées que les Personnes qui voient elles-mêmes la Liste, sans le Destinataire. S'il n'y a qu'un choix possible, il n'est pas demandé, mais il est écrit sur le bouton (« Papy l'offre »).
+- Si l'Acteur gère des Personnes, il choisit au nom de qui : « Moi » ou l'une d'elles. Ne sont proposées que les Personnes qui voient elles-mêmes la Liste, sans le Destinataire. S'il n'y a qu'un choix possible, il n'est pas demandé, mais il est écrit sur le bouton (« Papy l'offre »). « Moi » est en tête, puis les autres par nom, aucun coché d'avance ; une Personne que l'Acteur ne gère pas ou qui ne voit pas la Liste est refusée avec le même message (422), qui ne dit pas laquelle des deux raisons vaut.
 - Si le Souhait a des Variantes, il faut en choisir une. La préférée est signalée, pas choisie d'avance. La Réservation porte sur le Souhait **entier**.
 - La description actuelle est copiée dans la Réservation ([09](09-my-gifts.md)).
 - Deux demandes en même temps : la première gagne, la seconde lit « Papy vient de le réserver ».
@@ -28,6 +28,8 @@ Dire « je l'offre », pour que personne d'autre ne l'achète, sans que le Desti
 - « Je ne l'offre plus », après confirmation, depuis Réservé ou Acheté. Le Souhait redevient libre. Personne n'est prévenu.
 - Peuvent changer l'état ou libérer : la Personne qui offre et ses Managers.
 - **Un Admin** peut libérer la Réservation d'un autre sur une Liste **qu'il voit par les règles ordinaires**, sauf s'il en est le Destinataire. La Personne concernée est prévenue ([13](13-notifications.md)).
+- La confirmation dit « Personne n'est prévenu » à celui qui offre et à ses Managers, jamais à un Admin qui libère pour un autre.
+- Un Manager du Destinataire ou un simple lecteur qui n'est ni celui qui offre, ni son Manager, ni Admin reçoit 403. Une Personne qui ne voit pas la Liste reçoit 404.
 
 ### Interdictions
 - Nul ne réserve sur sa propre Liste, même par un Manager, et nul ne réserve pour un autre sur **sa** propre Liste ([qui peut réserver](../secrecy.md#qui-peut-réserver-ou-proposer-une-surprise)). Réponse : 404.
@@ -36,6 +38,8 @@ Dire « je l'offre », pour que personne d'autre ne l'achète, sans que le Desti
 ### Perte d'accès
 - Quand la Personne qui offre ne voit plus la Liste (sortie d'un Groupe, partage retiré, Liste archivée), sa Réservation reste. Elle la retrouve dans « Mes cadeaux », peut la marquer achetée ou la libérer, mais ne voit plus les changements de la Liste.
 - Les autres voient toujours « Réservé par Paul ».
+- Changer de Variante demande que la Personne qui offre voie **encore elle-même** la Liste : la réponse et la copie lui apprendraient sinon une donnée nouvelle. Un Manager qui voit la Liste par un autre chemin ne peut donc pas non plus la changer pour elle.
+- Un Manager qui perd son rôle perd aussitôt ses droits sur les Réservations de la Personne ; celles qu'il avait faites restent.
 
 ### Affichage
 - États : [ui.md](../ui.md#états-dun-souhait-pour-les-autres).

@@ -195,3 +195,19 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - Ce contrôle est une seule garde, dans le `<head>` de chaque page. Placée dans un fichier chargé à part, elle manquait dès qu'un seul script se perdait, alors que le HTML du serveur s'affichait déjà (A101). Elle ne retient comme page à l'écran que celle que Vue vient d'afficher : une page acceptée peut ne jamais l'être, si sa visite est abandonnée entre-temps (A102).
 - Limites de ce repère : une page déjà affichée dans une fenêtre voisine y reste jusqu'à ce qu'on y revienne ; un onglet ouvert avant la mise à jour garde l'ancien mécanisme jusqu'à son rechargement ; un navigateur qui cache ce cookie aux scripts n'affiche aucune page connectée.
 - La région d'annonce d'une Liste et d'un Souhait reste unique : seul son style en fait une notification flottante (V66). « Revenir à « Réservé » » part d'un menu qui se ferme ; l'attente s'affiche donc à la place du bouton « Je l'ai acheté » (V67).
+
+## L10 — Réserver au nom de quelqu'un et Vue neutre
+
+- Le serveur calcule les Personnes proposées (`giversFor`) et refait ce calcul dans la transaction. Une Personne non gérée et une Personne qui ne voit pas la Liste reçoivent le même refus 422.
+- « Voir soi-même » compte le cas du Manager du Destinataire et celui du Groupe commun. Une Liste archivée ne propose donc plus que des Managers du Destinataire, et rien ne s'y réserve.
+- Quand plusieurs Personnes sont proposées, aucune n'est cochée d'avance : le choix engage quelqu'un. Avec une seule, son nom est sur le bouton.
+- Changer de Variante demande que la Personne qui offre voie encore elle-même la Liste, même si son Manager la voit par un autre chemin : la nouvelle copie lui révélerait des données récentes.
+- Un Admin qui libère lit une confirmation sans « Personne n'est prévenu » : la spec prévoit de prévenir la Personne concernée, ce qui arrive en L17. D'ici là, rien à l'écran ne promet cette notification.
+- La Vue neutre sert à parcourir : elle cache aussi modification, partage et suppression à un Manager. L'enfant qui tient l'appareil ne peut rien changer.
+- Une adresse avec `view` est neutre quelle que soit sa valeur. Le Destinataire, lui, reçoit la même page avec ou sans `view`.
+- La Vue neutre reste possible sur une Liste archivée, que seuls voient les Managers du Destinataire. La maquette ne la montrait pas ; la spec la donne à tout lecteur de la Liste.
+- L'historique est vidé par chaque page neutre d'une Liste ou d'un Souhait, et non au retour à la vue ordinaire : c'est à l'entrée qu'il contient des secrets. À la sortie, il ne contient que des pages neutres.
+- Vider l'historique ne suffit pas : une page neutre peut rester en arrière d'une page ordinaire rouverte par une adresse tapée, et une réponse demandée avant l'entrée peut arriver après. L'onglet retient donc qu'il est neutre (`sessionStorage`) et la garde du `<head>`, déjà chargée du repère de session, refuse toute page ordinaire d'une Liste. Sans `sessionStorage`, il reste l'historique vidé et les liens neutres.
+- Une page introuvable n'a pas de Compte non plus : elle ne fait oublier la Vue neutre que si le repère de session a disparu du navigateur.
+- Onglet resté blanc quand une réponse lente du Compte précédent arrive au retour (A103) : la garde recharge jusqu'à trois fois avant de laisser l'onglet masqué, au lieu d'une. Une page refusée n'est toujours jamais affichée, et la limite évite un rechargement sans fin.
+- `SEC-8` ne parcourt pas l'écran des notifications, qui arrive en L17 : ce lot devra l'ajouter au parcours.
