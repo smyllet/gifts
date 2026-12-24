@@ -381,7 +381,8 @@ async function writeEverything(
       await write('post', `/gifts/${own.id}/acknowledge`, {}, 409)
       await db.from('wishes').where('id', ids.theirs).update({ title: 'Cahier' })
       const given = await pageProps(client, cookies, `/gifts?person=${giverId}`)
-      const [card] = given.groups.flatMap(({ gifts: cards }: { gifts: Card[] }) => cards) as Card[]
+      const cards: Card[] = given.groups.flatMap(({ gifts }: { gifts: Card[] }) => gifts)
+      const card = cards.find(({ id }) => id === own.id)
       const seen = card!.alerts[0]!.acknowledge!.body
       await write('post', `/gifts/${own.id}/acknowledge`, seen, 200)
       await write('delete', `/reservations/${own.id}`, {}, 200, [`/gifts/${own.id}`])

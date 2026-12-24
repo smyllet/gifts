@@ -292,7 +292,7 @@ function alerts(ctx: HttpContext, gift: KeptGift, { name: giver }: Person, own: 
           {
             kind: 'withdrawn',
             title: i18n.t(`gifts.withdrawn_${kind}`, { name }),
-            help: i18n.t(`gifts.${own ? 'withdrawn_help' : 'withdrawn_help_for'}`, { name, giver }),
+            help: i18n.t(`gifts.withdrawn_help_${kind}${own ? '' : '_for'}`, { name, giver }),
             changes: [],
             acknowledge: { text: text('give_anyway'), body: { seen: 'withdrawn' } },
           },

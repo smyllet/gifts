@@ -372,6 +372,7 @@ test.group('The copy of a gift', (group) => {
     removed.assertStatus(200)
     const gone = await onlyCard(client, giver)
     assert.equal(gone.alerts[0]!.title, 'Cette surprise a été retirée')
+    assert.equal(gone.alerts[0]!.help, `${lea.name} ne sait pas que tu l’avais réservée.`)
     const kept = await acknowledge(giver, gone, 'withdrawn')
     kept.assertStatus(200)
     assert.deepEqual(kinds(await onlyCard(client, giver)), [])
