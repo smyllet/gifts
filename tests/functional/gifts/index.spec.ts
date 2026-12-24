@@ -118,7 +118,9 @@ test.group('My gifts', (group) => {
     ])
   })
 
-  test('« Passés » holds what was received, an archived List, and a withdrawn gift kept until its day')
+  test(
+    '« Passés » holds what was received, an archived List, and a withdrawn gift kept until its day'
+  )
     .with([
       'received',
       'archived',
@@ -140,11 +142,14 @@ test.group('My gifts', (group) => {
       if (state === 'received') await db.from('wishes').update({ received_at: now })
       if (state.startsWith('archived')) await db.from('lists').update({ archived_at: now })
       if (['yesterday', 'today', 'no date', 'not acknowledged'].includes(state)) {
-        await db.from('reservations').where('id', id).update({
-          withdrawn_at: now,
-          wish_id: null,
-          acknowledged_at: state === 'not acknowledged' ? null : now,
-        })
+        await db
+          .from('reservations')
+          .where('id', id)
+          .update({
+            withdrawn_at: now,
+            wish_id: null,
+            acknowledged_at: state === 'not acknowledged' ? null : now,
+          })
         await db.from('wishes').delete()
       }
       const past = ['received', 'archived', 'archived surprise', 'yesterday'].includes(state)
@@ -167,7 +172,10 @@ test.group('My gifts', (group) => {
     const surprise = await makeSurprise(list, zoe.id)
     await makeReservation(paul.id, wish)
     await makeReservation(paul.id, surprise)
-    const links = async () => (await giftCards(client, giver)).map(({ origin }) => origin?.href)
+    const links = async () => {
+      const cards = await giftCards(client, giver)
+      return cards.map(({ origin }) => origin?.href)
+    }
     assert.deepEqual(await links(), [`/wishes/${wish}`, `/surprises/${surprise}`])
     await leaveGroup(paul.id, rives)
     assert.deepEqual(await links(), [undefined, undefined])
@@ -184,7 +192,8 @@ test.group('My gifts', (group) => {
     const { gift } = await onlyCard(client, giver)
     const bought = await giver.send('put', gift.change!.url, { status: 'bought' })
     bought.assertStatus(200)
-    assert.isTrue((await onlyCard(client, giver)).gift.reservation!.bought)
+    const paid = await onlyCard(client, giver)
+    assert.isTrue(paid.gift.reservation!.bought)
     const released = await giver.send('delete', gift.change!.url)
     released.assertStatus(200)
     assert.lengthOf(await giftCards(client, giver), 0)

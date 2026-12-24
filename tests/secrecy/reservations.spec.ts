@@ -9,12 +9,26 @@ import { demoPeople } from '#services/demo_account'
 import { neutralViewCookie } from '#services/neutral_view'
 import { sessionCookies } from '#tests/helpers/auth'
 import { calledRoutes } from '#tests/helpers/called_routes'
-import { appoint, pageProps, visit } from '#tests/helpers/lists'
+import { appoint, makeList, pageProps, visit } from '#tests/helpers/lists'
 import { adminPerson, memberPerson, managerApi, managerSession } from '#tests/helpers/managers'
+import type { Card } from '#tests/helpers/gifts'
 import { makeReservation } from '#tests/helpers/reservations'
-import { giftIds, prepareGifts, surpriseIds, type GiftIds } from '#tests/helpers/two_worlds_gifts'
+import {
+  giftIds,
+  prepareGifts,
+  reservationIds,
+  surpriseIds,
+  type GiftIds,
+} from '#tests/helpers/two_worlds_gifts'
 import { surpriseForm } from '#tests/helpers/surprises'
-import { imageStatus, picture, sendImage, variantForm, wishForm } from '#tests/helpers/wishes'
+import {
+  imageStatus,
+  makeWish,
+  picture,
+  sendImage,
+  variantForm,
+  wishForm,
+} from '#tests/helpers/wishes'
 import { observer, observeTwoWorlds } from './two_worlds.js'
 
 // Another Account of the same Group.
@@ -46,14 +60,22 @@ function missedRoutes(reads: boolean, admin = false) {
 
 /** The part of SEC-3 that must call this route. A new route belongs to one of them. */
 function partOf(route: string) {
-  if (/reservations|surprises|neutral/.test(route)) return 'gifts'
+  if (/reservations|surprises|neutral|^gifts/.test(route)) return 'gifts'
   return /^(lists|list_orders|wishes|images)\./.test(route) ? 'lists' : 'people'
 }
 
+/** Both sides of « Mes cadeaux » in the name of a Person. */
+const giftsOf = (id: string) => [`/gifts?person=${id}`, `/gifts?person=${id}&tab=past`]
+
 /** Every page and image the Recipient can ask for, with the status it answers. */
-function pagesOf(ids: GiftIds, reader: string, admin = false) {
+function pagesOf(ids: GiftIds, reader: string, { admin = false, managed = false } = {}) {
   const pages = new Map<string, number>()
   for (const path of ['/', '/my-lists', '/me', '/device']) pages.set(path, 200)
+  for (const path of ['/gifts', '/gifts?tab=past', '/gifts?view=neutral', ...giftsOf(ids.ward)])
+    pages.set(path, 200)
+  for (const path of giftsOf(ids.giver)) pages.set(path, managed ? 200 : 404)
+  for (const id of [ids.gone, unknown]) for (const path of giftsOf(id)) pages.set(path, 404)
+  for (const id of [...reservationIds(ids), unknown]) pages.set(`/gifts/${id}`, 404)
   for (const id of [ids.list, ids.draft, ids.archived, ids.doomed, ids.theirList])
     pages.set(`/lists/${id}`, 200)
   const wishes = [ids.free, ids.reserved, ids.bought, ids.chosen, ids.unshared, ids.old, ids.lost]
@@ -120,7 +142,7 @@ test('SEC-2 every page of {who} is the same whether gifts are reserved or not')
         async () => {
           const { observations, inspect } = observer(assert)
           const session = await managerSession(client, person)
-          for (const [path, status] of pagesOf(ids, person.id, reader.admin)) {
+          for (const [path, status] of pagesOf(ids, person.id, reader)) {
             inspect(await client.get(path).cookies(session).accept('html'), status)
             if (!path.startsWith('/images')) inspect(await visit(client, session, path), status)
           }
@@ -254,7 +276,7 @@ async function writeEverything(
     observe(response, expected)
     answered()
   }
-  const pages = pagesOf(ids, person.id, admin)
+  const pages = pagesOf(ids, person.id, { admin, managed })
   const reread = async () => {
     for (const [path, status] of pages) inspect(await visit(client, cookies, path), status)
   }
@@ -289,21 +311,9 @@ async function writeEverything(
         { giverId: 'x' },
       ])
         inspect(await send('post', `/wishes/${id}/reservation`, body), 404)
-    for (const id of [
-      ids.reservedGift,
-      ids.boughtGift,
-      ids.chosenGift,
-      ids.unsharedGift,
-      ids.oldGift,
-      ids.lostGift,
-      ids.withdrawnGift,
-      ids.surpriseReservedGift,
-      ids.surpriseBoughtGift,
-      ids.surpriseOldGift,
-      ids.surpriseLostGift,
-      ids.surpriseWithdrawnGift,
-      unknown,
-    ]) {
+    for (const id of [...reservationIds(ids), unknown]) {
+      for (const body of [{}, { seen: 'withdrawn' }, { seen: 12, keepVariant: true }])
+        inspect(await send('post', `/gifts/${id}/acknowledge`, body), 404)
       for (const body of [{ status: 'bought' }, { variantId: ids.green }, { status: 'x' }, {}])
         inspect(await send('put', `/reservations/${id}`, body), 404)
       inspect(await send('delete', `/reservations/${id}`), 404)
@@ -366,7 +376,16 @@ async function writeEverything(
       await write('post', `/wishes/${ids.theirs}/reservation`, { giverId }, 201)
       const own = await db.from('reservations').where('wish_id', ids.theirs).firstOrFail()
       await write('put', `/reservations/${own.id}`, { status: 'bought' }, 200)
-      await write('delete', `/reservations/${own.id}`, {}, 200)
+      // They follow what they give, and nothing there speaks of what is given to them.
+      pages.set(`/gifts/${own.id}`, 200)
+      await write('post', `/gifts/${own.id}/acknowledge`, {}, 409)
+      await db.from('wishes').where('id', ids.theirs).update({ title: 'Cahier' })
+      const given = await pageProps(client, cookies, `/gifts?person=${giverId}`)
+      const [card] = given.groups.flatMap(({ gifts: cards }: { gifts: Card[] }) => cards) as Card[]
+      const seen = card!.alerts[0]!.acknowledge!.body
+      await write('post', `/gifts/${own.id}/acknowledge`, seen, 200)
+      await write('delete', `/reservations/${own.id}`, {}, 200, [`/gifts/${own.id}`])
+      await db.from('wishes').where('id', ids.theirs).update({ title: 'Carnet' })
     }
   }
 
@@ -409,8 +428,8 @@ async function writeEverything(
     await write('put', '/me', look, 200)
     await write('post', '/me/managers', { personIds: [member.id] }, 200)
     await write('delete', `/me/managers/${member.id}`, {}, 200)
-    await write('delete', `/me/managed/${ids.ward}`, {}, 200)
-    if (managed) await write('delete', `/me/managed/${ids.giver}`, {}, 200)
+    await write('delete', `/me/managed/${ids.ward}`, {}, 200, giftsOf(ids.ward))
+    if (managed) await write('delete', `/me/managed/${ids.giver}`, {}, 200, giftsOf(ids.giver))
     await write('put', '/me/devices/device-premier', { name: 'Tablette' }, 200)
     await write('delete', '/me/devices/device-second', {}, 200)
 
@@ -428,8 +447,9 @@ async function writeEverything(
       await db.from('people').where('name', 'Nébuline').update({ color: 'rose', shape: 'arch' })
       await write('post', '/admin/groups', { name: 'Pervenche' }, 201)
       await write('put', giver, { name: 'Rosétoile', color: 'lime', shape: 'circle' }, 200)
+      for (const path of giftsOf(ids.giver)) pages.set(path, 200)
       await write('post', `${giver}/managers`, { personIds: [person.id] }, 200)
-      await write('delete', `${giver}/managers/${person.id}`, {}, 200)
+      await write('delete', `${giver}/managers/${person.id}`, {}, 200, giftsOf(ids.giver))
       await write('post', `${giver}/groups`, { groupIds: [ids.otherGroup] }, 200)
       await write('post', `${giver}/link`, { kind: account ? 'recovery' : 'invitation' }, 201)
       await write('delete', `${giver}/link`, {}, 200)
@@ -479,7 +499,7 @@ test('The neutral view of {who} is the same whether gifts are reserved or not')
     const archived = manages === 'recipient' ? 200 : 404
     const gifts = [ids.free, ids.reserved, ids.bought, ids.chosen]
     const pages = [
-      ...['/', '/my-lists', `/lists/${ids.list}`].map((path) => [path, 200] as const),
+      ...['/', '/my-lists', '/gifts', `/lists/${ids.list}`].map((path) => [path, 200] as const),
       ...gifts.map((id) => [`/wishes/${id}`, 200] as const),
       [`/lists/${ids.archived}`, archived],
       [`/wishes/${ids.old}`, archived],
@@ -505,6 +525,7 @@ test('The neutral view of {who} is the same whether gifts are reserved or not')
               inspect(await client.get(page).cookies(session).accept('html'), status)
               const answer = await visit(client, session, page)
               inspect(answer, status)
+              if (path === '/gifts') assert.notProperty(answer.body().props, 'groups')
               if (status === 200 && /^\/(lists|wishes)/.test(path)) {
                 assert.isNull(answer.body().props.secrets, page)
                 // The banner itself says that no Surprise is shown.
@@ -569,6 +590,17 @@ test('A browser in the neutral view gets no Secret at any address, nor in any an
             inspect(neutral, 200)
             assert.isNull(neutral.body().props.secrets, page)
           }
+          // « Mes cadeaux » has one neutral page, whoever gives and whatever the address.
+          const mine = ['/gifts', '/gifts?tab=past', ...giftsOf(ids.giver), ...giftsOf(ids.gone)]
+          for (const id of [...reservationIds(ids), unknown])
+            mine.push(`/gifts/${id}`, `/gifts/${id}?view=neutral`)
+          for (const page of mine) {
+            inspect(await client.get(page).cookies(browser).redirects(0).accept('html'), 302)
+            inspect(await visit(client, browser, page), 302)
+          }
+          const empty = await visit(client, browser, '/gifts?view=neutral')
+          inspect(empty, 200)
+          assert.notProperty(empty.body().props, 'groups')
           // The page of a Surprise is one Secret: it answers like an unknown one.
           for (const id of [...surpriseIds(ids), unknown])
             for (const query of ['', '?page=2', '?view=neutral']) {
@@ -596,6 +628,11 @@ test('A browser in the neutral view gets no Secret at any address, nor in any an
               inspect(refused, 409)
               refusals.push(refused.text())
             }
+          for (const id of [...reservationIds(ids), unknown]) {
+            const refused = await send('post', `/gifts/${id}/acknowledge`, { seen: 'withdrawn' })
+            inspect(refused, 409)
+            refusals.push(refused.text())
+          }
           assert.lengthOf(new Set(refusals), 1)
           for (const page of pages) inspect(await send('delete', '/neutral-view', { page }), 303)
           return observations
@@ -721,6 +758,109 @@ test('SEC-5 the witnesses reach another member of the Group and never the Recipi
   assert.include(bought, 'CANARY-GIVER')
   for (const title of ['FREE', 'RESERVED', 'BOUGHT'])
     assert.include(list, `CANARY-SURPRISE-${title}`)
+})
+
+// Here the giver also gives to someone else, so that an order, a total or a group could tell.
+test('GFT-6 the gifts of a Person tell {who} nothing of what this Person gives them')
+  .with([
+    { who: 'a Manager', person: memberPerson },
+    { who: 'a Manager of a giver with an Account', person: memberPerson, account: true },
+    { who: 'an Admin who manages them', person: adminPerson, admin: true, account: true },
+  ])
+  .run(async ({ assert, client }, { person, ...reader }) => {
+    const ids = giftIds()
+    const [other, first, second] = [randomUUID(), randomUUID(), randomUUID()]
+    await managerSession(client, person)
+    await managerSession(client, member)
+    const worlds = await withFrozenClock(() =>
+      observeTwoWorlds(
+        async (world) => {
+          const clear = await prepareGifts(world, ids, person.id, member.id, {
+            ...reader,
+            managed: true,
+          })
+          await makeList(member.id, [ids.group], { id: other, name: 'Autre fête' })
+          for (const [id, title] of [
+            [first, 'Rabot'],
+            [second, 'Équerre'],
+          ] as const) {
+            await makeWish(other, title, { id, price_cents: 1050 })
+            await makeReservation(ids.giver, id, { id })
+          }
+          return clear
+        },
+        async (answered) => {
+          const { observations, inspect } = observer(assert)
+          const cookies = await managerSession(client, person)
+          const send = managerApi(client, cookies)
+          const read = async () => {
+            for (const path of ['/gifts', '/gifts?tab=past', ...giftsOf(ids.giver)]) {
+              inspect(await client.get(path).cookies(cookies).accept('html'), 200)
+              answered()
+              const page = await visit(client, cookies, path)
+              inspect(page, 200)
+              answered()
+            }
+            const { groups } = await pageProps(client, cookies, `/gifts?person=${ids.giver}`)
+            const cards = groups.flatMap(({ gifts }: { gifts: Card[] }) => gifts) as Card[]
+            // Positive control: the page does show what this Person gives to someone else.
+            assert.sameMembers(
+              cards.map(({ title }) => title),
+              ['Rabot', 'Équerre']
+            )
+            for (const id of [...reservationIds(ids), unknown]) {
+              inspect(await visit(client, cookies, `/gifts/${id}`), 404)
+              answered()
+              inspect(await send('post', `/gifts/${id}/acknowledge`, { seen: 'withdrawn' }), 404)
+              answered()
+            }
+          }
+          await read()
+          // Once the Wish or the whole List is gone, the trace must still know its Recipient.
+          for (const path of [
+            `/wishes/${ids.bought}`,
+            `/lists/${ids.list}`,
+            `/lists/${ids.archived}`,
+          ]) {
+            inspect(await send('delete', path), 200)
+            answered()
+            await read()
+          }
+          return observations
+        },
+        { fixedDraws: true }
+      )
+    )
+    assert.deepEqual(worlds.withoutSecrets, worlds.withSecrets)
+  })
+
+test('SEC-5 « Mes cadeaux » shows the witnesses to whom gives, and never to the Recipient', async ({
+  assert,
+  client,
+}) => {
+  const ids = giftIds()
+  await managerSession(client, memberPerson)
+  await managerSession(client, member)
+  const clear = await prepareGifts('B', ids, memberPerson.id, member.id, { managed: true })
+  try {
+    await appoint(member.id, ids.giver)
+    const read = async (person: typeof member, path: string) => {
+      const session = await managerSession(client, person)
+      const answer = await client.get(path).cookies(session).accept('html')
+      return answer.text()
+    }
+    const page = `/gifts?person=${ids.giver}`
+    const [seen, detail] = [
+      await read(member, page),
+      await read(member, `/gifts/${ids.withdrawnGift}`),
+    ]
+    assert.include(seen, 'CANARY-TITLE')
+    assert.include(seen, 'CANARY-RECIPIENT')
+    assert.include(detail, 'CANARY-NOTE')
+    assert.notInclude(await read(memberPerson, page), 'CANARY-')
+  } finally {
+    await clear()
+  }
 })
 
 test('SEC-5 the witnesses of a Surprise and its picture reach another member of the Group', async ({

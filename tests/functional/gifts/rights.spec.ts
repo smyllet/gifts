@@ -76,8 +76,10 @@ test.group('Rights on my gifts', (group) => {
       for (const [method, body] of [
         ['put', { status: 'bought' }],
         ['delete', {}],
-      ] as const)
-        (await owner.send(method, `/reservations/${id}`, body)).assertStatus(404)
+      ] as const) {
+        const refused = await owner.send(method, `/reservations/${id}`, body)
+        refused.assertStatus(404)
+      }
       if (state.endsWith('removed'))
         assert.equal(await imageStatus(client, owner.cookies, image), 404)
     })
@@ -187,10 +189,15 @@ test.group('Rights on my gifts', (group) => {
       JSON.stringify(comparable(unknown)).replaceAll(/[\da-f]{8}-[\da-f-]{27}/g, 'ID')
     )
     assert.deepEqual(await hidden(client, boss, id), nothing)
-    const people = (await giftsPage(client, boss)).people.map(({ name }) => name)
-    assert.deepEqual(people, ['Moi', zoe.name])
-    for (const path of [`/lists/${draft}`, `/wishes/${secret}`])
-      (await visit(client, boss.cookies, path)).assertStatus(404)
+    const { people } = await giftsPage(client, boss)
+    assert.deepEqual(
+      people.map(({ name }) => name),
+      ['Moi', zoe.name]
+    )
+    for (const path of [`/lists/${draft}`, `/wishes/${secret}`]) {
+      const refused = await visit(client, boss.cookies, path)
+      refused.assertStatus(404)
+    }
   })
 
   test('only a Person I manage has a tab of gifts: anyone else is unknown', async ({
@@ -206,13 +213,16 @@ test.group('Rights on my gifts', (group) => {
       [boss, papy],
       [giver, lea.id],
       [member, 'papy'],
-    ] as const)
-      (await visit(client, reader.cookies, `/gifts?person=${person}`)).assertStatus(404)
+    ] as const) {
+      const refused = await visit(client, reader.cookies, `/gifts?person=${person}`)
+      refused.assertStatus(404)
+    }
     await db.from('managers').where('manager_person_id', paul.id).delete()
     const former = await visit(client, giver.cookies, `/gifts?person=${papy}`)
     former.assertStatus(404)
+    const { people } = await giftsPage(client, giver)
     assert.deepEqual(
-      (await giftsPage(client, giver)).people.map(({ name }) => name),
+      people.map(({ name }) => name),
       ['Moi']
     )
   })
@@ -227,7 +237,8 @@ test.group('Rights on my gifts', (group) => {
       .redirects(0)
       .json({ seen: 'withdrawn' })
     assert.notEqual(answer.status(), 200)
-    assert.isNull((await reservationOf(wish)).acknowledged_at)
+    const row = await reservationOf(wish)
+    assert.isNull(row.acknowledged_at)
   })
 })
 

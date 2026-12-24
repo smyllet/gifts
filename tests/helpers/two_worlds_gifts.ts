@@ -69,6 +69,22 @@ export const surpriseIds = (ids: GiftIds) => [
   ids.surpriseLost,
 ]
 
+/** The Reservations of what is given to the Recipient, which only exist in world B. */
+export const reservationIds = (ids: GiftIds) => [
+  ids.reservedGift,
+  ids.boughtGift,
+  ids.chosenGift,
+  ids.unsharedGift,
+  ids.oldGift,
+  ids.lostGift,
+  ids.withdrawnGift,
+  ids.surpriseReservedGift,
+  ids.surpriseBoughtGift,
+  ids.surpriseOldGift,
+  ids.surpriseLostGift,
+  ids.surpriseWithdrawnGift,
+]
+
 /** What the copy of a Reservation holds: nothing of it may reach the Recipient. */
 const witnesses = {
   recipientName: 'CANARY-RECIPIENT',

@@ -1,11 +1,14 @@
+import { utimes } from 'node:fs/promises'
 import { mock } from 'node:test'
 import ace from '@adonisjs/core/services/ace'
+import app from '@adonisjs/core/services/app'
 import drive from '@adonisjs/drive/services/main'
 import limiter from '@adonisjs/limiter/services/main'
 import db from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import { demoPeople } from '#services/demo_account'
 import { runMaintenanceDaily } from '#services/maintenance'
+import env from '#start/env'
 import { managerApi, managerSession } from '#tests/helpers/managers'
 import { makeGroup, makeList } from '#tests/helpers/lists'
 import { clearPeople, makeReservation, onlyReservation } from '#tests/helpers/reservations'
@@ -88,8 +91,7 @@ test.group('Image maintenance', (group) => {
       if (holder === 'variant') await makeVariants(wish, ['Rouge', 'Bleue'], { image_id: image })
       if (holder === 'surprise') await makeSurprise(list, null, 'Vase', { image_id: image })
       const red = { name: 'Rouge', priceCents: null, url: null, imageId: image }
-      if (holder === 'copied variant')
-        await makeReservation(paul.id, wish, {}, { variants: [red] })
+      if (holder === 'copied variant') await makeReservation(paul.id, wish, {}, { variants: [red] })
       if (holder === 'withdrawn copy') {
         await makeReservation(paul.id, wish, {}, { imageId: image })
         await db.from('reservations').update({ wish_id: null, withdrawn_at: ago(100) })
@@ -161,7 +163,7 @@ test.group('Image maintenance', (group) => {
     client,
   }) => {
     await managerSession(client, lea)
-    const old = Date.now() - 25 * hour
+    const old = (Date.now() - 25 * hour) / 1000
     const [orphan, missing, writing] = [
       await makeImage(lea.id),
       await makeImage(lea.id),
@@ -170,14 +172,8 @@ test.group('Image maintenance', (group) => {
     await db.from('images').whereIn('id', [orphan, writing]).delete()
     await drive.use().delete(file(missing))
     await unreferenced(missing, 25)
-    const { utimes } = await import('node:fs/promises')
-    for (const size of [400, 1200]) {
-      const path = drive.use().driver as unknown as { options: { location: URL | string } }
-      const { fileURLToPath } = await import('node:url')
-      const root = path.options.location
-      const folder = typeof root === 'string' ? root : fileURLToPath(root)
-      await utimes(`${folder}/${file(orphan, size)}`, old / 1000, old / 1000)
-    }
+    for (const size of [400, 1200])
+      await utimes(app.makePath(env.get('STORAGE_PATH')!, file(orphan, size)), old, old)
     const done = await run()
     assert.equal(done.exitCode, 0)
     assert.deepEqual(await parts(orphan), gone)
@@ -245,8 +241,10 @@ test.group('Limit on pictures', (group) => {
     await makeGroup('Rives', lea.id, zoe.id)
     const content = Buffer.from('not a picture')
     const statuses = new Set<number>()
-    for (let sent = 0; sent < 60; sent++)
-      statuses.add((await sendImage(client, first, content)).status())
+    for (let sent = 0; sent < 60; sent++) {
+      const answer = await sendImage(client, first, content)
+      statuses.add(answer.status())
+    }
     assert.deepEqual([...statuses], [422])
     const refused = await sendImage(client, first, await picture())
     refused.assertStatus(429)

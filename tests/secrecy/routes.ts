@@ -191,6 +191,16 @@ export const routeCoverage: Record<string, Coverage> = {
   'surprises.show': {
     scenario: 'SEC-2 every page of {who} is the same whether gifts are reserved or not',
   },
+  'gifts.index': {
+    scenario: 'GFT-6 the gifts of a Person tell {who} nothing of what this Person gives them',
+  },
+  'gifts.show': {
+    scenario: 'GFT-6 the gifts of a Person tell {who} nothing of what this Person gives them',
+  },
+  'gifts.acknowledge': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
   'neutral_view.destroy': {
     scenario:
       'A browser in the neutral view gets no Secret at any address, nor in any answer: {who}',

@@ -85,6 +85,7 @@ test('SEC-8 nothing D receives or reads on a whole journey holds a witness', asy
   // Without a common Group, D has no other reason to meet these names.
   leaveGroup('c001', 'CANARY-GIVER')
   leaveGroup('c001', 'CANARY-WARD')
+  const given: string[] = []
   {
     using fixture = new DatabaseSync(production.databasePath)
     const { changes } = fixture
@@ -93,6 +94,10 @@ test('SEC-8 nothing D receives or reads on a whole journey holds a witness', asy
       )
       .run(list.split('/').at(-1)!)
     assert.equal(changes, 3)
+    const rows = fixture
+      .prepare('SELECT id FROM reservations WHERE list_id = ?')
+      .all(list.split('/').at(-1)!)
+    given.push(...rows.map(({ id }) => String(id)))
   }
 
   // Another member meets the witnesses on the same pages, in the answers and on screen.
@@ -163,6 +168,17 @@ test('SEC-8 nothing D receives or reads on a whole journey holds a witness', asy
   await read()
   await page.goto(lantern)
   await read()
+  // Every gift D was to receive is withdrawn or still there: none of it reaches their own gifts.
+  await page.getByRole('link', { name: 'Mes cadeaux', exact: true }).click()
+  await page.getByText('Tu n’as rien réservé pour l’instant.').waitFor()
+  await read()
+  await page.getByRole('link', { name: 'Passés', exact: true }).click()
+  await page.getByText('Aucun cadeau passé.').waitFor()
+  await read()
+  for (const id of given) {
+    assert.equal((await page.goto(`${production.httpsUrl}/gifts/${id}`))!.status(), 404)
+    await read()
+  }
   await page.goto(`${production.httpsUrl}/me`)
   await read()
   await page.getByRole('button', { name: 'Se déconnecter' }).click()

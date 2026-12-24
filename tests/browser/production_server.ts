@@ -29,6 +29,7 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
   let proxy: ReturnType<typeof createHttpsServer> | undefined
   let server: ReturnType<typeof spawn> | undefined
   let held: { path: string; prepared: (body: string) => void; released: Promise<void> } | undefined
+  let severed: { path: string; cut: () => void } | undefined
   let answers: string[] | undefined
   /** Copies every answer sent from now on, with its address and its headers. */
   function recordAnswers() {
@@ -40,6 +41,12 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
     const released = Promise.withResolvers<void>()
     held = { path, prepared: prepared.resolve, released: released.promise }
     return { prepared: prepared.promise, release: released.resolve }
+  }
+  /** Sends the headers of the next answer of `path`, then breaks the connection. */
+  function cutAnswer(path: string) {
+    const cut = Promise.withResolvers<void>()
+    severed = { path, cut: cut.resolve }
+    return cut.promise
   }
   async function cleanup() {
     if (server?.pid && server.exitCode === null && server.signalCode === null) {
@@ -154,6 +161,17 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
             outgoing.writeHead(response.statusCode!, response.headers).end(body)
             return
           }
+          if (severed?.path === incoming.url) {
+            const { cut } = severed!
+            severed = undefined
+            const body = await buffer(response)
+            outgoing.writeHead(response.statusCode!, response.headers)
+            outgoing.write(body.subarray(0, 100), () => {
+              outgoing.destroy()
+              cut()
+            })
+            return
+          }
           outgoing.writeHead(response.statusCode!, response.headers)
           response.pipe(outgoing)
         }
@@ -212,6 +230,7 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
           logs: () => output,
           command,
           holdAnswer,
+          cutAnswer,
           recordAnswers,
         }
       await setTimeout(100)

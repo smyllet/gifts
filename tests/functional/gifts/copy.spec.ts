@@ -13,7 +13,7 @@ import {
   type Card,
 } from '#tests/helpers/gifts'
 import { leaveGroup, pageProps } from '#tests/helpers/lists'
-import { clearPeople, makeReservation, onlyReservation } from '#tests/helpers/reservations'
+import { clearPeople, onlyReservation } from '#tests/helpers/reservations'
 import { makeSurprise, surpriseForm } from '#tests/helpers/surprises'
 import {
   imageStatus,
@@ -95,8 +95,8 @@ test.group('The copy of a gift', (group) => {
     assert,
     client,
   }) => {
-    const old = await makeImage(lea.id)
     const { giver, owner, member, wish, change } = await reserved(client)
+    const old = await makeImage(lea.id)
     await db.from('wishes').where('id', wish).update({ image_id: old })
     const { snapshot } = await onlyReservation()
     await db
@@ -246,7 +246,9 @@ test.group('The copy of a gift', (group) => {
     assert.equal(settled.gift.reservation!.variant, 'Bleue')
   })
 
-  test('GFT-5 the old Variant can be kept: it stays described and is no longer signalled, even after another change')
+  test(
+    'GFT-5 the old Variant can be kept: it stays described and is no longer signalled, even after another change'
+  )
     .with([['Bleue', 'Verte'], []])
     .run(async ({ assert, client }, left) => {
       const { giver, ids, change } = await reserved(client, { variants: variants({}) }, 'Rouge')
@@ -279,14 +281,18 @@ test.group('The copy of a gift', (group) => {
     ])
   })
 
-  test('GFT-8 without access to the List, the giver reads the copy, not what it became, and can release')
+  test(
+    'GFT-8 without access to the List, the giver reads the copy, not what it became, and can release'
+  )
     .with([true, false])
     .run(async ({ assert, client }, changed) => {
-      const { owner, giver, group: rives, list, change } = await reserved(
-        client,
-        { variants: variants({}) },
-        'Rouge'
-      )
+      const {
+        owner,
+        giver,
+        group: rives,
+        list,
+        change,
+      } = await reserved(client, { variants: variants({}) }, 'Rouge')
       await leaveGroup(paul.id, rives)
       const before = await onlyCard(client, giver)
       if (changed) {
@@ -360,7 +366,8 @@ test.group('The copy of a gift', (group) => {
     assert.deepEqual(changes(card), ['Titre: Kaléidoscope → Longue-vue'])
     const seen = await acknowledge(giver, card, 'changed')
     seen.assertStatus(200)
-    assert.equal((await onlyCard(client, giver)).title, 'Longue-vue')
+    const renamed = await onlyCard(client, giver)
+    assert.equal(renamed.title, 'Longue-vue')
     const removed = await member.send('delete', `/surprises/${surprise}`)
     removed.assertStatus(200)
     const gone = await onlyCard(client, giver)
