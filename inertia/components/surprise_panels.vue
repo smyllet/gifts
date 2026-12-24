@@ -124,7 +124,9 @@ defineExpose({
       </label>
     </fieldset>
     <template v-if="!url">
-      <p v-if="authors.length === 1" class="list-form-help">{{ authors[0]!.proposes }}</p>
+      <p v-if="authors.length === 1 && author?.proposes" class="list-form-help">
+        {{ author.proposes }}
+      </p>
       <label class="admin-choice">
         <input v-model="giving" type="checkbox" :disabled="busy" />
         <span class="choice-name">

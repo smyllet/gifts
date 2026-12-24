@@ -1901,6 +1901,7 @@ a[href],
   display: flex;
   flex-direction: column;
   gap: 1rem;
+  margin-top: 0.25rem;
   padding: 18px 12px;
   border: 1.5px solid var(--color-border);
   border-radius: 2rem;
@@ -1918,6 +1919,7 @@ a[href],
   display: flex;
   align-items: center;
   gap: 6px;
+  font-size: 1rem;
   color: var(--color-muted-foreground);
   font-weight: 700;
   overflow-wrap: anywhere;

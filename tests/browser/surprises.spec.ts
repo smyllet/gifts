@@ -46,6 +46,7 @@ test('SUR-9 Sophie proposes a Surprise for Léa, Paul reserves it, and Léa sees
   await panel.getByText('Léamarine ne la verra pas.').waitFor()
   // Sophie manages nobody: there is nothing to choose.
   assert.equal(await panel.getByRole('radio').count(), 0)
+  assert.equal(await panel.getByText('Proposée par').count(), 0)
   assert.isFalse(await panel.getByRole('checkbox', { name: 'Je l’offre moi-même' }).isChecked())
   assert.deepEqual(await seriousViolations(sophie.page), [])
   await panel.getByLabel('Titre').fill('Kaléidoscope')

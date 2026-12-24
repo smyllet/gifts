@@ -140,7 +140,7 @@ export type SurpriseSection = {
   labels: Record<string, string>
   propose: {
     url: string
-    authors: Array<PersonAppearance & { id: string; proposes: string; giving: string }>
+    authors: Array<PersonAppearance & { id: string; proposes: string | null; giving: string }>
   } | null
   items: SurpriseItem[]
 }

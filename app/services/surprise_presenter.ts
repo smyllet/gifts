@@ -63,7 +63,9 @@ export async function surpriseSection(
             name: shown,
             color,
             shape,
-            proposes: i18n.t('surprises.by', { name: shown }),
+            // Said when there is no one else to choose: useless about oneself.
+            proposes:
+              id === ctx.auth.user!.personId ? null : i18n.t('surprises.by', { name: shown }),
             giving:
               id === ctx.auth.user!.personId
                 ? i18n.t('surprises.giving')
