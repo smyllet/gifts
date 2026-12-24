@@ -63,9 +63,6 @@ _Aucune._
 - **I3** → L17 (Notifications) : en Vue neutre, ni nombre ni indication de nouveauté, pas même une pastille. L'écrire dans `docs/features/13-notifications.md` et étendre le scénario SEC-4 à un membre qui a une Notification non lue.
 - **A98** → L12 (entretien des images) : `POST /images` n'a pas de limite de débit et une image jamais rattachée reste sur le disque. Un Compte peut donc le remplir.
 - **A106** → L12 : `finish`, dans `inertia/account_history.ts:36`, n'est couvert par aucun test.
-- **R49** → L11 : un cookie de Vue neutre d'avant la mise à jour réactive la Vue neutre si la réponse à « Quitter la Vue neutre » se perd (`app/services/neutral_view.ts:80`).
-- **R50** → L11 : une adresse de plus de 2 048 caractères est renvoyée à l'accueil quand la copie du cookie de Vue neutre manque (`app/middleware/neutral_view_middleware.ts:19`).
-- **V77** → L11 : le bandeau de la Vue neutre est trop haut à partir de 768 px (`inertia/css/app.css:1915`).
 - **B1** → L13, par une PR de portes au début du jalon 3 : un accord creux (« non nécessaire », « à obtenir ») ou sur un autre sujet passe encore. Exiger les identifiants touchés et lister dans la sortie les changements couverts.
 - **B2** → L13, par la même PR : permettre, avec accord, de corriger le texte d'un critère d'un lot fait, de le déplacer dans une autre spec, d'abandonner un critère ou un lot, de fusionner deux lots à faire.
 - **B3** → L13, par la même PR : une scission ne doit pas sortir un critère d'un lot « en attente » sans accord.
