@@ -7,6 +7,7 @@ import type { Assert } from '@japa/assert'
 import type { BrowserContext, Page } from 'playwright'
 import { production } from '../bootstrap.js'
 import { enroll, preparePasskey } from './enroll.js'
+import { signIn, signOut } from './gifts.js'
 
 async function goToAccount(page: Page) {
   await page.getByRole('link', { name: 'Moi', exact: true }).click()
@@ -722,6 +723,53 @@ test('Moi dialogs restore lost focus after removal and preserve focus moved duri
     await page.assertVisible(target.and(page.locator(':focus')))
     assert.equal(await modal.count(), 0)
   })
+
+test('AUTH-16 Moi never mixes the devices of the next Account with the page of the previous one', async ({
+  assert,
+  browserContext,
+}) => {
+  const [ownerName, formerName] = ['Ombeline-d400', 'Sidonie-d400']
+  const owner = await enrollForDeviceTest(assert, browserContext, ownerName)
+  await signOut(owner)
+  const tab = await enrollForDeviceTest(assert, browserContext, formerName)
+  addSecondDevice(formerName)
+  await tab.goto(`${production.httpsUrl}/me`)
+  tab.setDefaultTimeout(8000)
+  // The device is removed, and the page asks for the new list, when the Account changes elsewhere.
+  const asked = Promise.withResolvers<void>()
+  const changed = Promise.withResolvers<void>()
+  const answered = Promise.withResolvers<{ props: Record<string, unknown> }>()
+  await tab.route(
+    '**/me',
+    async (route) => {
+      asked.resolve()
+      await changed.promise
+      // It leaves with the cookies of now, not those of the moment it was held.
+      const headers = await route.request().allHeaders()
+      delete headers.cookie
+      const response = await route.fetch({ headers })
+      answered.resolve(await response.json())
+      await route.fulfill({ response })
+    },
+    { times: 1 }
+  )
+  await chooseTabletAction(tab, 'Retirer Tablette de démo')
+  await tab.getByRole('dialog').getByRole('button', { name: 'Retirer' }).click()
+  await asked.promise
+  await signOut(owner)
+  await signIn(owner, ownerName)
+  changed.resolve()
+  // The new session answers with its own devices, and nothing that names its Person.
+  const { props } = await answered.promise
+  assert.property(props, 'devices')
+  assert.notProperty(props, 'person')
+  const cookies = await browserContext.cookies()
+  const marker = cookies.find(({ name }) => name === 'gifts-account-marker')
+  assert.equal(props.accountMarker, marker?.value)
+
+  await tab.locator('.identity-name').getByText(ownerName).waitFor()
+  assert.notInclude(await tab.content(), formerName)
+})
 
 test('Moi dialogs announce an error in the original alert region', async ({
   assert,
