@@ -2335,6 +2335,11 @@ a[href],
     padding-right: 18px;
   }
 
+  /* The banner is as wide as its content here: a short text must not ask for more than its width. */
+  .secrecy-banner p {
+    max-width: max-content;
+  }
+
   .detail-action .ui-button {
     width: auto;
     min-width: 14rem;

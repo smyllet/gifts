@@ -719,3 +719,26 @@ test('LST-9 the banner stays readable with a text at 200 %, its button below', a
   }
   assert.deepEqual(errors, [])
 })
+
+test('LST-9 the banner keeps « Quitter » on the line of its text at {width}x{height}')
+  .with([
+    { key: 'b014', width: 768, height: 1024 },
+    { key: 'b015', width: 1024, height: 768 },
+    { key: 'b016', width: 1280, height: 800 },
+  ])
+  .run(async ({ assert, browserContext }, { key, width, height }) => {
+    await using readerContext = await browserContext.browser()!.newContext(phone)
+    await member(assert, browserContext, `Mirabelle-${key}`)
+    const { page, errors } = await member(assert, readerContext, `Clochette-${key}`)
+    const { list, lantern } = shareList(key, `Mirabelle-${key}`, [`Clochette-${key}`])
+    await page.setViewportSize({ width, height })
+    for (const address of [list, lantern]) {
+      await page.goto(`${address}?view=neutral`)
+      const banner = page.locator('.secrecy-banner.is-neutral')
+      await banner.getByRole('button', { name: 'Quitter la vue neutre' }).waitFor()
+      assert.deepInclude(await bannerShape(page), { cut: [], beside: true, inside: true })
+      const box = await banner.boundingBox()
+      assert.deepEqual([box!.width, box!.height].map(Math.round), [240, 62])
+    }
+    assert.deepEqual(errors, [])
+  })
