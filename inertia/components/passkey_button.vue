@@ -9,6 +9,7 @@ import {
 } from '@simplewebauthn/browser'
 import { nextTick, onMounted, ref } from 'vue'
 import { jsonRequest } from '~/composables/json_request'
+import { accountChanged } from '~/account_history'
 
 const props = defineProps<{
   mode: 'login' | 'register'
@@ -59,6 +60,7 @@ async function submit() {
         ? await startRegistration({ optionsJSON })
         : await startAuthentication({ optionsJSON })
     const { redirect } = await post(props.submitUrl, result)
+    accountChanged()
     window.location.replace(redirect)
   } catch (error) {
     if (

@@ -4,6 +4,9 @@ import { createInertiaApp, router } from '@inertiajs/vue3'
 import { TuyauProvider } from '@adonisjs/inertia/vue'
 import { createApp, createSSRApp, type DefineComponent, h } from 'vue'
 import { resolvePageComponent } from '@adonisjs/inertia/helpers'
+import { guardAccountHistory } from '~/account_history'
+
+guardAccountHistory()
 
 if (document.querySelector('meta[name=clear-guest-history]')) {
   router.clearHistory()

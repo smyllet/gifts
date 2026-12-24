@@ -245,3 +245,155 @@ test('A94 signing out leaves nothing of the first page in the HTML', async ({
   assert.notInclude(html, 'Lanterne')
   assert.deepEqual(errors, [])
 })
+
+const endSession = (ending: 'expired' | 'revoked', name: string) => {
+  using fixture = new DatabaseSync(production.databasePath)
+  const sessions =
+    'WHERE user_id IN (SELECT accounts.id FROM accounts JOIN people ON people.id = accounts.person_id WHERE people.name = ?)'
+  fixture
+    .prepare(
+      ending === 'expired'
+        ? `UPDATE sessions SET expires_at = 0 ${sessions}`
+        : `DELETE FROM sessions ${sessions}`
+    )
+    .run(name)
+}
+
+async function signOut(page: Page) {
+  await page.goto(`${production.httpsUrl}/me`)
+  await page.getByRole('button', { name: 'Se déconnecter' }).click()
+  await page.getByRole('button', { name: 'Se connecter' }).waitFor()
+}
+
+/** Reports a Reservation on screen at any time after the tab moves in its history or comes back. */
+function watchForSecret() {
+  const watch = () =>
+    setInterval(() => {
+      const shown = [...document.querySelectorAll('#main-content *')].some(
+        (element) => element.textContent?.includes('Tu l’offres') && element.checkVisibility()
+      )
+      if (shown)
+        (window as unknown as { sighted: (path: string) => void }).sighted(location.pathname)
+    }, 5)
+  const [navigation] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+  if (navigation.type !== 'navigate') watch()
+  addEventListener('popstate', watch, true)
+  addEventListener('pageshow', (event) => event.persisted && watch(), true)
+  addEventListener('visibilitychange', watch, true)
+}
+
+test('AUTH-16 no tab shows the previous Account’s Reservations: {ending}, then {next}, tab {tab}')
+  .with([
+    { key: 'e001', ending: 'logout', next: 'owner', tab: 'shown again' },
+    { key: 'e002', ending: 'logout', next: 'owner', tab: 'left open' },
+    { key: 'e003', ending: 'logout', next: 'owner', tab: 'restored by the back cache' },
+    { key: 'e004', ending: 'logout', next: 'owner', tab: 'away on another site' },
+    { key: 'e005', ending: 'logout', next: 'nobody', tab: 'left open' },
+    { key: 'e006', ending: 'expired', next: 'owner', tab: 'left open' },
+    { key: 'e007', ending: 'revoked', next: 'owner', tab: 'left open' },
+  ] as const)
+  .run(async ({ assert, browserContext }, { key, ending, next, tab }) => {
+    const ownerName = `Mirabelle-${key}`
+    const giverName = `Corentin-${key}`
+    const owner = await member(assert, browserContext, ownerName)
+    await signOut(owner.page)
+    const giver = await member(assert, browserContext, giverName)
+    const { list, lantern } = shareList(key, ownerName, [giverName])
+    await giver.page.goto(list)
+    await giver.page.getByRole('button', { name: 'Je l’offre : Lanterne' }).click()
+    await card(giver.page, 'Lanterne').getByText('Tu l’offres · Réservé').waitFor()
+
+    // A second tab holds the List in the middle of its history: Back and Forward both cross it.
+    const other = await browserContext.newPage()
+    const sightings: string[] = []
+    await other.exposeFunction('sighted', (path: string) => sightings.push(path))
+    await other.addInitScript(watchForSecret)
+    await other.goto(list)
+    const secret = other.getByText('Tu l’offres · Réservé')
+    await secret.waitFor()
+    await other.getByRole('link', { name: 'Lanterne', exact: true }).click()
+    await other.waitForURL(lantern)
+    await secret.waitFor()
+    if (tab === 'away on another site') await other.goto('about:blank')
+
+    if (ending === 'logout') await signOut(giver.page)
+    else endSession(ending, giverName)
+    if (next === 'owner') {
+      await owner.page.goto(`${production.httpsUrl}/login`)
+      await owner.page.getByRole('button', { name: 'Se connecter' }).click()
+      await owner.page.getByRole('heading', { name: `Bonjour ${ownerName}` }).waitFor()
+    }
+
+    // Slow answers: whatever shows before them comes from the tab alone.
+    await other.route('**/*', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await route.continue()
+    })
+    const loaded = other.waitForEvent('load', { timeout: 3000 }).catch(() => null)
+    await other.evaluate((how) => {
+      if (how === 'shown again') document.dispatchEvent(new Event('visibilitychange'))
+      else if (how === 'restored by the back cache')
+        dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+      else history.back()
+    }, tab)
+    const arrived =
+      next === 'owner'
+        ? other.locator('#main-content').getByRole('heading', { name: /Solstice|Lanterne/ })
+        : other.getByRole('button', { name: 'Se connecter' })
+    const settled = async () => {
+      assert.deepEqual(sightings.slice(0, 1), [])
+      await arrived.first().waitFor()
+      await other.waitForLoadState('networkidle')
+      assert.deepEqual(sightings.slice(0, 1), [])
+      assert.notInclude(await other.content(), 'Tu l’offres')
+    }
+    await loaded
+    await settled()
+    // The rest of the history is as empty.
+    if (tab === 'left open') await other.goForward()
+    else await other.goBack()
+    await settled()
+    assert.deepEqual(
+      await other.evaluate(
+        (names) => names.filter((name) => JSON.stringify(localStorage).includes(name)),
+        [ownerName, giverName, 'Lanterne', 'Solstice']
+      ),
+      []
+    )
+  })
+
+test('AUTH-16 two tabs of the same Account keep their own history', async ({
+  assert,
+  browserContext,
+}) => {
+  const giverContext = await browserContext.browser()!.newContext(phone)
+  await member(assert, giverContext, 'Anémonine')
+  await giverContext.close()
+  const { page, errors } = await member(assert, browserContext, 'Basiléon')
+  const { list, lantern } = shareList('e008', 'Anémonine', ['Basiléon'])
+  const other = await browserContext.newPage()
+  await other.goto(list)
+  await other.getByRole('link', { name: 'Lanterne', exact: true }).click()
+  await other.waitForURL(lantern)
+  await page.goto(list)
+  await page.getByRole('button', { name: 'Je l’offre : Lanterne' }).click()
+  await card(page, 'Lanterne').getByText('Tu l’offres · Réservé').waitFor()
+  await page.goto(`${production.httpsUrl}/no-such-page`)
+  await page.goto(`${production.httpsUrl}/me`)
+
+  // Back and Forward still answer from the tab itself, without asking the server.
+  await other.bringToFront()
+  await other.route('**/*', (route) => route.abort())
+  await other.goBack()
+  await other.getByRole('heading', { name: 'Solstice' }).waitFor()
+  await other.goForward()
+  await other.getByRole('heading', { name: 'Solstice' }).waitFor({ state: 'detached' })
+  await other.getByRole('button', { name: 'Je l’offre' }).waitFor()
+  await other.unroute('**/*')
+  await other.reload()
+  await other.getByText('Tu l’offres · Réservé').waitFor()
+  assert.deepEqual(
+    errors.filter((error) => !error.includes('status of 404')),
+    []
+  )
+})
