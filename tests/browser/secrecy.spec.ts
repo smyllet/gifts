@@ -1,0 +1,170 @@
+/// <reference lib="dom" />
+import { DatabaseSync } from 'node:sqlite'
+import { test } from '@japa/runner'
+import type { BrowserContext, Page } from 'playwright'
+import { production } from '../bootstrap.js'
+import { adopt, card, leaveGroup, member, phone, shareList, walkBack } from './gifts.js'
+
+/** Reports the path of every page whose document ever holds a witness, hidden or not. */
+async function watchForWitness(context: BrowserContext) {
+  const sightings: string[] = []
+  await context.exposeFunction('witnessed', (path: string) => sightings.push(path))
+  await context.addInitScript(() => {
+    const { witnessed } = window as unknown as { witnessed: (path: string) => void }
+    const look = () => {
+      if (new XMLSerializer().serializeToString(document).includes('CANARY-'))
+        witnessed(location.pathname)
+    }
+    new MutationObserver(look).observe(document, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+    })
+    addEventListener('load', look)
+  })
+  return sightings
+}
+
+/** Reads the whole List, then one Wish, and goes back. */
+async function browse(page: Page, list: string, from = '/') {
+  await page.goto(production.httpsUrl + from)
+  await page
+    .locator(`#main-content a[href="${new URL(list).pathname}"]`)
+    .first()
+    .click()
+  await page.getByRole('link', { name: 'Lanterne', exact: true }).click()
+  await page.waitForURL(/\/wishes\//)
+  await page.locator('.detail').waitFor()
+  await page.goBack()
+  await page.getByRole('heading', { level: 1, name: 'Solstice' }).waitFor()
+}
+
+test('SEC-8 nothing D receives or reads on a whole journey holds a witness', async ({
+  assert,
+  browserContext,
+}) => {
+  await using giverContext = await browserContext.browser()!.newContext(phone)
+  await using memberContext = await browserContext.browser()!.newContext(phone)
+  const giver = await member(assert, giverContext, 'CANARY-GIVER')
+  const other = await member(assert, memberContext, 'Sylvorée')
+  const { page, errors } = await member(assert, browserContext, 'Léandrine')
+  const { list, lantern } = shareList('c001', 'Léandrine', ['CANARY-GIVER', 'Sylvorée'], 2)
+  adopt('c001', 'CANARY-GIVER', 'CANARY-WARD')
+  await page.goto(list)
+
+  // Two gifts are made while D's page is open: one by the giver, one on behalf of someone else.
+  const panel = giver.page.getByRole('dialog')
+  await giver.page.goto(list)
+  await giver.page.getByRole('button', { name: 'Je l’offre : Lanterne' }).click()
+  await panel.getByRole('radio', { name: 'Moi' }).check()
+  await panel.getByRole('button', { name: 'Je l’offre', exact: true }).click()
+  await giver.page.getByRole('button', { name: 'Je l’ai acheté : Lanterne' }).click()
+  await card(giver.page, 'Lanterne').getByText('Tu l’offres · Acheté').waitFor()
+  await giver.page.getByRole('button', { name: 'Je l’offre : Écharpe' }).click()
+  await panel.getByRole('radio', { name: /Bleue/ }).check()
+  await panel.getByRole('radio', { name: 'CANARY-WARD' }).check()
+  await panel.getByRole('button', { name: 'CANARY-WARD l’offre' }).click()
+  await card(giver.page, 'Écharpe').getByText('Réservé par CANARY-WARD').waitFor()
+  await giverContext.close()
+  // Without a common Group, D has no other reason to meet these names.
+  leaveGroup('c001', 'CANARY-GIVER')
+  leaveGroup('c001', 'CANARY-WARD')
+  {
+    using fixture = new DatabaseSync(production.databasePath)
+    const { changes } = fixture
+      .prepare(
+        "UPDATE reservations SET snapshot = json_set(snapshot, '$.title', 'CANARY-COPY') WHERE list_id = ?"
+      )
+      .run(list.split('/').at(-1)!)
+    assert.equal(changes, 2)
+  }
+
+  // Another member meets the witnesses on the same pages, in the answers and on screen.
+  const met = await watchForWitness(memberContext)
+  const theirs = production.recordAnswers()
+  await browse(other.page, list)
+  await other.page.getByText('Acheté par CANARY-GIVER').waitFor()
+  await other.page.waitForLoadState('networkidle')
+  for (const url of [list, lantern]) {
+    const { pathname } = new URL(url)
+    assert.isTrue(met.includes(pathname), pathname)
+    assert.isTrue(
+      theirs.some((answer) => answer.startsWith(`GET ${pathname} `) && answer.includes('CANARY-')),
+      pathname
+    )
+  }
+  await memberContext.close()
+
+  const sightings = await watchForWitness(browserContext)
+  const answers = production.recordAnswers()
+  const requested: string[] = []
+  const texts: string[] = []
+  page.on('request', (request) => {
+    if (request.url().startsWith(production.httpsUrl))
+      requested.push(`${request.method()} ${request.url().slice(production.httpsUrl.length)} `)
+  })
+  const read = async () => texts.push(await page.locator('body').innerText())
+  const dialog = page.getByRole('dialog')
+  const act = async (title: string, action: string) => {
+    await page.getByRole('button', { name: `Actions pour ${title}` }).click()
+    await read()
+    await page.getByRole('menuitem', { name: action, exact: true }).click()
+  }
+
+  await page.goto(`${production.httpsUrl}/`)
+  await read()
+  await browse(page, list, '/my-lists')
+  await read()
+  await page.goto(`${list}?view=neutral`)
+  await read()
+  await page.goto(`${production.httpsUrl}/my-lists`)
+  await read()
+  await page.goto(lantern)
+  await read()
+  await act('Lanterne', 'Modifier')
+  await dialog.getByLabel('Titre').fill('Grande lanterne')
+  await read()
+  await dialog.getByRole('button', { name: 'Enregistrer' }).click()
+  await page.getByRole('heading', { level: 1, name: 'Grande lanterne' }).waitFor()
+  await read()
+  await act('Grande lanterne', 'Retirer')
+  await dialog.getByText('Si quelqu’un l’avait réservé, il sera prévenu.').waitFor()
+  await read()
+  await dialog.getByRole('button', { name: 'Retirer', exact: true }).click()
+  await page.waitForURL(list)
+  await page.getByRole('link', { name: 'Grande lanterne' }).waitFor({ state: 'detached' })
+  await read()
+  await act('Écharpe', 'Retirer')
+  await dialog.getByRole('button', { name: 'Retirer', exact: true }).click()
+  await page.getByRole('link', { name: 'Écharpe' }).waitFor({ state: 'detached' })
+  await read()
+  await page.goto(lantern)
+  await read()
+  await page.goto(`${production.httpsUrl}/me`)
+  await read()
+  await page.getByRole('button', { name: 'Se déconnecter' }).click()
+  await page.getByRole('button', { name: 'Se connecter' }).waitFor()
+
+  // The whole history of the tab, once signed out, leads to the sign-in page alone.
+  const pages = await walkBack(page, async () => {
+    await read()
+    assert.notInclude(texts.at(-1), 'Solstice')
+  })
+  assert.isAbove(pages, 8)
+
+  assert.isAbove(texts.length, 15)
+  assert.notInclude(texts.join('\n'), 'CANARY-')
+  assert.deepEqual(sightings, [])
+  assert.deepEqual(
+    answers.filter((answer) => answer.includes('CANARY-')),
+    []
+  )
+  // Nothing the browser asked escaped the recording.
+  const missed = requested.filter((request) => !answers.some((entry) => entry.startsWith(request)))
+  assert.deepEqual(missed, [])
+  assert.deepEqual(
+    errors.filter((error) => !error.includes('status of 404')),
+    []
+  )
+})

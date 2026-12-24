@@ -41,6 +41,10 @@
             else sessionStorage.removeItem('gifts-neutral')
           } catch {}
         }
+        /** An error page has no Account either, but the tab goes on in its session. */
+        const forget = () => {
+          if (!/(^|; )gifts-account-marker=/.test(document.cookie)) neutral(false)
+        }
         const wantsNeutral = () => {
           try {
             return sessionStorage.getItem('gifts-neutral') !== null
@@ -79,7 +83,7 @@
           /** `active` is only known to the pages of a List: the others change nothing. */
           show(marker, active) {
             shown = marker
-            if (marker === null) neutral(false)
+            if (marker === null) forget()
             else if (typeof active === 'boolean') neutral(active)
             check()
           },
@@ -92,7 +96,7 @@
         for (const type of ['popstate', 'pageshow', 'focus']) addEventListener(type, check)
         document.addEventListener('visibilitychange', check)
 
-        if (shown === null) neutral(false)
+        if (shown === null) forget()
         if ({{{ js.stringify(page.props.neutral?.active ?? false) }}}) neutral(true)
         if (isCurrent(shown) && history.state?.refused !== undefined) history.replaceState(null, '')
         check()

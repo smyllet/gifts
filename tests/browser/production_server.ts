@@ -6,6 +6,7 @@ import { appendFile, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { PassThrough } from 'node:stream'
 import { buffer } from 'node:stream/consumers'
 import { setTimeout } from 'node:timers/promises'
 import { promisify } from 'node:util'
@@ -28,6 +29,11 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
   let proxy: ReturnType<typeof createHttpsServer> | undefined
   let server: ReturnType<typeof spawn> | undefined
   let held: { path: string; prepared: (body: string) => void; released: Promise<void> } | undefined
+  let answers: string[] | undefined
+  /** Copies every answer sent from now on, with its address and its headers. */
+  function recordAnswers() {
+    return (answers = [] as string[])
+  }
   /** Keeps the next answer of `path` on the network, whole, until the test releases it. */
   function holdAnswer(path: string) {
     const prepared = Promise.withResolvers<string>()
@@ -125,6 +131,20 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
           },
         },
         async (response) => {
+          if (answers) {
+            const record = answers
+            void buffer(response.pipe(new PassThrough())).then((body) =>
+              record.push(
+                [
+                  incoming.method,
+                  incoming.url,
+                  response.statusCode,
+                  JSON.stringify(response.headers),
+                  body,
+                ].join(' ')
+              )
+            )
+          }
           if (held?.path === incoming.url) {
             const { prepared, released } = held!
             held = undefined
@@ -192,6 +212,7 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
           logs: () => output,
           command,
           holdAnswer,
+          recordAnswers,
         }
       await setTimeout(100)
     }

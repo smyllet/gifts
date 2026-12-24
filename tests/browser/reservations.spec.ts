@@ -1,88 +1,28 @@
 /// <reference lib="dom" />
 import { DatabaseSync } from 'node:sqlite'
-import AxeBuilder from '@axe-core/playwright'
 import type { Assert } from '@japa/assert'
 import { test } from '@japa/runner'
-import type { BrowserContext, Locator, Page } from 'playwright'
+import type { Page } from 'playwright'
 import { production } from '../bootstrap.js'
-import { enroll } from './enroll.js'
-
-const phone = { ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 } }
-
-/** Signs in and collects what the console reports, except the refusals a test expects. */
-async function member(assert: Assert, context: BrowserContext, name: string) {
-  using fixture = new DatabaseSync(production.databasePath)
-  // These independent scenarios share the production fixture's IP and rate limit counters.
-  fixture.exec('DELETE FROM rate_limits')
-  const page = await enroll(assert, context, name)
-  page.setDefaultTimeout(8000)
-  const errors: string[] = []
-  page.on('pageerror', (error) => errors.push(error.message))
-  page.on('console', (entry) => {
-    if (entry.type() === 'error' && !entry.text().includes('status of 409'))
-      errors.push(entry.text())
-  })
-  return { page, errors }
-}
-
-/** A List of `owner` shared with the Group `names`, holding « Lanterne », « Écharpe » in two versions, then `more` Wishes. */
-function shareList(key: string, owner: string, names: string[], more = 0) {
-  using fixture = new DatabaseSync(production.databasePath)
-  const id = (rank: number) => `019b3f42-8500-7010-8000-${key}0000000${rank.toString(16)}`
-  fixture.prepare('INSERT INTO groups (id, name, name_key) VALUES (?, ?, ?)').run(id(1), key, key)
-  const join = fixture.prepare(
-    'INSERT INTO group_people (group_id, person_id) SELECT ?, id FROM people WHERE name = ?'
-  )
-  for (const name of [owner, ...names]) join.run(id(1), name)
-  fixture
-    .prepare(
-      "INSERT INTO lists (id, person_id, name) SELECT ?, id, 'Solstice' FROM people WHERE name = ?"
-    )
-    .run(id(2), owner)
-  fixture.prepare('INSERT INTO list_groups (list_id, group_id) VALUES (?, ?)').run(id(2), id(1))
-  const wish = fixture.prepare(
-    'INSERT INTO wishes (id, list_id, title, position) VALUES (?, ?, ?, ?)'
-  )
-  wish.run(id(3), id(2), 'Lanterne', 0)
-  wish.run(id(4), id(2), 'Écharpe', 1)
-  for (let rank = 1; rank <= more; rank++) wish.run(id(6 + rank), id(2), `Bougie ${rank}`, 1 + rank)
-  const variant = fixture.prepare(
-    'INSERT INTO wish_variants (id, wish_id, name, is_preferred, position) VALUES (?, ?, ?, ?, ?)'
-  )
-  variant.run(id(5), id(4), 'Rouge', 0, 0)
-  variant.run(id(6), id(4), 'Bleue', 1, 1)
-  return {
-    list: `${production.httpsUrl}/lists/${id(2)}`,
-    lantern: `${production.httpsUrl}/wishes/${id(3)}`,
-    scarf: `${production.httpsUrl}/wishes/${id(4)}`,
-  }
-}
-
-const card = (page: Page, title: string) =>
-  page.locator('.wish-card').filter({ has: page.getByRole('heading', { name: title }) })
-const focused = (target: Locator) => target.and(target.page().locator(':focus-visible')).waitFor()
-
-async function tabTo(target: Locator) {
-  for (let tab = 0; tab < 30; tab++) {
-    await target.page().keyboard.press('Tab')
-    if (await target.evaluate((element) => element.matches(':focus-visible'))) break
-  }
-  await focused(target)
-}
-
-async function seriousViolations(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).analyze()
-  return violations.filter(({ impact }) => impact === 'serious' || impact === 'critical')
-}
-
-/** What a page shows and holds, without the values drawn for each answer. */
-async function everythingIn(page: Page, url: string) {
-  const answer = await page.goto(url)
-  const source = await answer!.text()
-  const html = source.replaceAll(/nonce="[^"]*"/g, '').replaceAll(/"csrfToken":"[^"]*"/g, '')
-  await page.locator('#main-content').waitFor()
-  return { status: answer!.status(), html, text: await page.locator('body').innerText() }
-}
+import {
+  adopt,
+  card,
+  dismissAdmin,
+  endSession,
+  everythingIn,
+  expectNoLeftover,
+  focused,
+  leaveGroup,
+  member,
+  phone,
+  seriousViolations,
+  sharedBrowser,
+  shareList,
+  signIn,
+  signOut,
+  tabTo,
+  watchForSecret,
+} from './gifts.js'
 
 test('RSV-13 Paul reserves a Wish of Léa, Sophie sees it and Léa sees no difference', async ({
   assert,
@@ -93,6 +33,8 @@ test('RSV-13 Paul reserves a Wish of Léa, Sophie sees it and Léa sees no diffe
   const lea = await member(assert, browserContext, 'Léaurore')
   const paul = await member(assert, paulContext, 'Paulune')
   const sophie = await member(assert, sophieContext, 'Sophivent')
+  // An Admin could release the Reservation of someone else.
+  dismissAdmin('Sophivent')
   const { list, lantern } = shareList('aaaa', 'Léaurore', ['Paulune', 'Sophivent'])
   const pages = [`${production.httpsUrl}/`, `${production.httpsUrl}/my-lists`, list, lantern]
   const readPages = async () => {
@@ -226,6 +168,73 @@ test('The keyboard alone reserves, buys and releases at 360px and 200% text', as
   await page.getByRole('button', { name: 'Je l’offre : Écharpe' }).waitFor()
   await page.locator('#main-content:focus').waitFor()
   assert.deepEqual(errors, [])
+})
+
+test('RSV-14 Marie, who manages Papy, chooses who gives with the keyboard', async ({
+  assert,
+  browserContext,
+}) => {
+  await using marieContext = await browserContext.browser()!.newContext(phone)
+  await using sophieContext = await browserContext.browser()!.newContext(phone)
+  await member(assert, browserContext, 'Mamirelle')
+  const { page, errors } = await member(assert, marieContext, 'Marivelle')
+  const sophie = await member(assert, sophieContext, 'Sophirelle')
+  const { list, lantern } = shareList('a001', 'Mamirelle', ['Marivelle', 'Sophirelle'])
+  adopt('a001', 'Marivelle', 'Papyrus')
+  const panel = page.getByRole('dialog')
+  await page.goto(list)
+
+  // Nothing is chosen in advance, and the panel names who the others will see.
+  await tabTo(page.getByRole('button', { name: 'Je l’offre : Lanterne' }))
+  await page.keyboard.press('Enter')
+  await panel.getByRole('heading', { name: 'Offrir à Mamirelle' }).waitFor()
+  await panel.getByRole('group', { name: 'Qui l’offre ?' }).waitFor()
+  assert.deepEqual(await panel.locator('.choice-name').allInnerTexts(), ['Moi', 'Papyrus'])
+  assert.equal(await panel.getByRole('radio', { checked: true }).count(), 0)
+  assert.equal(
+    await panel
+      .getByRole('button', { name: 'Je l’offre', exact: true })
+      .getAttribute('aria-disabled'),
+    'true'
+  )
+  assert.deepEqual(await seriousViolations(page), [])
+  await panel.getByRole('radio', { name: 'Moi' }).and(page.locator(':focus')).waitFor()
+  await page.keyboard.press('Space')
+  await panel
+    .getByText('Les autres verront « Réservé par Marivelle ». Mamirelle ne verra rien.')
+    .waitFor()
+  await page.keyboard.press('ArrowDown')
+  await panel
+    .getByText('Les autres verront « Réservé par Papyrus ». Mamirelle ne verra rien.')
+    .waitFor()
+  await tabTo(panel.getByRole('button', { name: 'Papyrus l’offre', exact: true }))
+  await page.keyboard.press('Enter')
+  await card(page, 'Lanterne').getByText('Réservé par Papyrus').waitFor()
+  await focused(page.getByRole('button', { name: 'Papyrus l’a acheté : Lanterne' }))
+
+  await sophie.page.goto(lantern)
+  await sophie.page.locator('.status-note').filter({ hasText: 'Réservé par Papyrus' }).waitFor()
+
+  // The same choice comes with the versions of a Wish, and Marie can give herself.
+  await page.getByRole('button', { name: 'Je l’offre : Écharpe' }).click()
+  await panel.getByRole('radio', { name: /Rouge/ }).check()
+  await panel.getByRole('radio', { name: 'Moi' }).check()
+  await panel.getByRole('button', { name: 'Je l’offre', exact: true }).click()
+  await card(page, 'Écharpe').getByText('Tu l’offres · Réservé').waitFor()
+
+  // Marie releases for Papy, then loses her own access: only Papy is left, named on the button.
+  await page.getByRole('button', { name: 'Actions pour Lanterne' }).click()
+  await page.getByRole('menuitem', { name: 'Papyrus ne l’offre plus' }).click()
+  await panel.getByRole('heading', { name: 'Papyrus ne l’offre plus ?' }).waitFor()
+  await panel.getByRole('button', { name: 'Ne plus l’offrir' }).click()
+  await page.getByRole('button', { name: 'Je l’offre : Lanterne' }).waitFor()
+  leaveGroup('a001', 'Marivelle')
+  await page.reload()
+  await page.getByRole('button', { name: 'Papyrus l’offre : Lanterne' }).click()
+  await card(page, 'Lanterne').getByText('Réservé par Papyrus').waitFor()
+  assert.equal(await panel.count(), 0)
+  assert.deepEqual(await seriousViolations(page), [])
+  for (const seen of [errors, sophie.errors]) assert.deepEqual(seen, [])
 })
 
 test('A94 signing out leaves nothing of the first page in the HTML', async ({
@@ -378,50 +387,6 @@ test('The focus stays on screen after choosing a version at {width}px')
     assert.deepEqual(errors, [])
   })
 
-const endSession = (ending: string, name: string) => {
-  using fixture = new DatabaseSync(production.databasePath)
-  const sessions =
-    'WHERE user_id IN (SELECT accounts.id FROM accounts JOIN people ON people.id = accounts.person_id WHERE people.name = ?)'
-  fixture
-    .prepare(
-      ending === 'expired'
-        ? `UPDATE sessions SET expires_at = 0 ${sessions}`
-        : `DELETE FROM sessions ${sessions}`
-    )
-    .run(name)
-}
-
-async function signOut(page: Page) {
-  await page.goto(`${production.httpsUrl}/me`)
-  await page.getByRole('button', { name: 'Se déconnecter' }).click()
-  await page.getByRole('button', { name: 'Se connecter' }).waitFor()
-}
-
-async function signIn(page: Page, name: string) {
-  await page.goto(`${production.httpsUrl}/login`)
-  await page.getByRole('button', { name: 'Se connecter' }).click()
-  await page.getByRole('heading', { name: `Bonjour ${name}` }).waitFor()
-}
-
-/** Reports a Reservation on screen at any time after the tab moves in its history or comes back. */
-function watchForSecret(always = false) {
-  const watch = () => {
-    const timer = setInterval(() => {
-      const shown = [...document.querySelectorAll('#main-content *')].some(
-        (element) => element.textContent?.includes('Tu l’offres') && element.checkVisibility()
-      )
-      if (!shown) return
-      clearInterval(timer)
-      ;(window as unknown as { sighted: (path: string) => void }).sighted(location.pathname)
-    }, 5)
-  }
-  const [navigation] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
-  if (always || navigation.type !== 'navigate') watch()
-  addEventListener('popstate', watch, true)
-  addEventListener('pageshow', (event) => event.persisted && watch(), true)
-  addEventListener('visibilitychange', watch, true)
-}
-
 test('AUTH-16 no tab shows the previous Account’s Reservations: {ending}, then {next}, tab {tab}')
   .with([
     { key: 'e001', ending: 'logout', next: 'owner', tab: 'shown again' },
@@ -499,20 +464,6 @@ test('AUTH-16 no tab shows the previous Account’s Reservations: {ending}, then
       []
     )
   })
-
-/** Prepares « Lanterne » reserved by the first Account, on a browser its owner also uses. */
-async function sharedBrowser(assert: Assert, context: BrowserContext, key: string) {
-  const ownerName = `Mirabelle-${key}`
-  const giverName = `Corentin-${key}`
-  const owner = await member(assert, context, ownerName)
-  await signOut(owner.page)
-  const giver = await member(assert, context, giverName)
-  const urls = shareList(key, ownerName, [giverName])
-  await giver.page.goto(urls.list)
-  await giver.page.getByRole('button', { name: 'Je l’offre : Lanterne' }).click()
-  await card(giver.page, 'Lanterne').getByText('Tu l’offres · Réservé').waitFor()
-  return { owner: owner.page, ownerName, giver: giver.page, ...urls }
-}
 
 test('AUTH-16 no tab shows the previous Account’s Reservations: {incident}')
   .with([
@@ -621,50 +572,6 @@ test(
     assert.notInclude(await other.content(), 'Tu l’offres')
   })
 
-/** Changes the Account behind `tab`, whose page shows a Reservation, then has it looked at again. */
-async function expectNoLeftover(
-  assert: Assert,
-  tab: Page,
-  { giver, owner, ownerName }: Awaited<ReturnType<typeof sharedBrowser>>,
-  release = () => {}
-) {
-  const lookAgain = () =>
-    tab.evaluate(() => {
-      document.dispatchEvent(new Event('visibilitychange'))
-      dispatchEvent(new Event('focus'))
-    })
-  // The same Account keeps its page, without any reload.
-  await tab.evaluate(() => (document.title = 'kept'))
-  await lookAgain()
-  await tab.getByText('Tu l’offres · Réservé').waitFor()
-  assert.equal(await tab.title(), 'kept')
-
-  const sightings: string[] = []
-  await tab.exposeFunction('sighted', (path: string) => sightings.push(path))
-  await tab.evaluate(watchForSecret, false)
-  await tab.addInitScript(watchForSecret)
-  await signOut(giver)
-  await signIn(owner, ownerName)
-  await tab.route('**/*', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    await route.fallback()
-  })
-  const arrived = tab.getByRole('heading', { level: 1, name: /Solstice|Lanterne/ })
-  const settled = async () => {
-    await tab.waitForLoadState('networkidle')
-    assert.deepEqual(sightings.slice(0, 1), [])
-    await arrived.waitFor()
-    assert.notInclude(await tab.content(), 'Tu l’offres')
-  }
-  const reloaded = tab.waitForEvent('load', { timeout: 5000 }).catch(() => null)
-  await lookAgain()
-  release()
-  await reloaded
-  await settled()
-  await tab.goBack()
-  await settled()
-}
-
 test('AUTH-16 no tab shows the previous Account’s Reservations: script {file} is {fate}')
   .with([
     { key: 'e00d', file: 'app', fate: 'lost' },
@@ -768,3 +675,81 @@ test('AUTH-16 two tabs of the same Account keep their own history', async ({
     []
   )
 })
+
+test('AUTH-16 a page found by Back after an error page and a reload leaves with its Account', async ({
+  assert,
+  browserContext,
+}) => {
+  const browser = await sharedBrowser(assert, browserContext, 'a002')
+  const other = await browserContext.newPage()
+  other.setDefaultTimeout(5000)
+  await other.goto(browser.lantern)
+  await other.getByRole('link', { name: 'Solstice' }).first().click()
+  await other.waitForURL(browser.list)
+  using fixture = new DatabaseSync(production.databasePath)
+  fixture.prepare('DELETE FROM wishes WHERE id = ?').run(browser.scarf.split('/').at(-1)!)
+  await other.getByRole('link', { name: 'Écharpe', exact: true }).click()
+  await other.waitForURL(browser.scarf)
+  await other.reload({ waitUntil: 'networkidle' })
+  await other.goBack()
+  await other.waitForFunction(() => document.title.startsWith('Solstice'))
+  await expectNoLeftover(assert, other, browser)
+})
+
+test('AUTH-16 Back to an entry of the same page does not keep the previous Account’s one', async ({
+  assert,
+  browserContext,
+}) => {
+  const { giver, owner, ownerName, list } = await sharedBrowser(assert, browserContext, 'a003')
+  const other = await browserContext.newPage()
+  other.setDefaultTimeout(5000)
+  await other.goto(list)
+  await other.evaluate(() => (location.hash = 'main-content'))
+  await other.getByText('Tu l’offres · Réservé').waitFor()
+  await signOut(giver)
+  await signIn(owner, ownerName)
+  const reloaded = other.waitForEvent('load')
+  await other.evaluate(() => history.back())
+  await reloaded
+  await other.getByRole('heading', { level: 1, name: 'Solstice' }).waitFor()
+  assert.notInclude(await other.content(), 'Tu l’offres')
+})
+
+test('AUTH-16 a late answer of the previous Account {times} does not leave the tab {fate}')
+  .with([
+    { key: 'a004', times: 'twice', late: 2, fate: 'blank' },
+    { key: 'a005', times: 'every time', late: Infinity, fate: 'reloading for ever' },
+  ])
+  .run(async ({ assert, browserContext }, { key, late }) => {
+    const { giver, owner, ownerName, list } = await sharedBrowser(assert, browserContext, key)
+    const other = await browserContext.newPage()
+    other.setDefaultTimeout(5000)
+    const sightings: string[] = []
+    await other.exposeFunction('sighted', (path: string) => sightings.push(path))
+    await other.addInitScript(watchForSecret, true)
+    const former = await other.request.get(list)
+    const body = await former.body()
+    assert.include(body.toString(), 'Tu l’offres')
+    const headers = former.headers()
+    delete headers['set-cookie']
+    await signOut(giver)
+    await signIn(owner, ownerName)
+
+    let asked = 0
+    await other.route(list, (route) =>
+      ++asked > late ? route.fallback() : route.fulfill({ status: 200, headers, body })
+    )
+    await other.goto(list, { waitUntil: 'commit' })
+    if (late === Infinity) {
+      await other.waitForFunction(() => history.state?.tries === 3)
+      await other.waitForLoadState('networkidle')
+      assert.equal(asked, 4)
+      assert.isFalse(await other.locator('body').isVisible())
+      // Only the late answers kept it hidden.
+      await other.unroute(list)
+      await other.reload()
+    }
+    await other.getByRole('heading', { level: 1, name: 'Solstice' }).waitFor()
+    assert.deepEqual(sightings.slice(0, 1), [])
+    assert.notInclude(await other.content(), 'Tu l’offres')
+  })

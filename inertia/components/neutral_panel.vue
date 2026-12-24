@@ -34,7 +34,7 @@ function close() {
 function onClose() {
   if (dialog.value?.element?.open) return
   const focused = document.activeElement
-  if (focused && focused !== document.body) return
+  if (focused && focused !== document.body && !dialog.value?.element?.contains(focused)) return
   if (opener?.isConnected) opener.focus()
   else document.getElementById('main-content')?.focus()
 }
@@ -49,6 +49,8 @@ function confirm() {
   router.visit(url, {
     replace: true,
     preserveState: true,
+    // Said below: the page stays as it is.
+    onNetworkError: () => false,
     onSuccess: () => (changed = true),
     onFinish: async () => {
       busy.value = false
