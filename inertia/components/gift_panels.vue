@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import AdminAction from '~/components/admin_action.vue'
 import Panel from '~/components/panel.vue'
 import { jsonRequest } from '~/composables/json_request'
@@ -25,13 +25,14 @@ const focused = computed(() => {
     variants.findIndex(({ id }) => id === gift.value?.change?.variantId)
   )
 })
-let busy = false
+/** The Wish whose direct action awaits its answer, then the reloaded page. */
+const pending = shallowRef<GiftState | null>(null)
 
 async function run(action: GiftAction, chosen: GiftState, trigger: HTMLElement | null) {
   const { give, change, variants } = chosen
-  if (action === 'give' && !variants.length) return send('POST', give!.url, {}, trigger)
-  if (action === 'buy') return send('PUT', change!.url, { status: 'bought' }, trigger)
-  if (action === 'unbuy') return send('PUT', change!.url, { status: 'reserved' }, trigger)
+  if (action === 'give' && !variants.length) return send(chosen, 'POST', give!.url, {}, trigger)
+  if (action === 'buy') return send(chosen, 'PUT', change!.url, { status: 'bought' }, trigger)
+  if (action === 'unbuy') return send(chosen, 'PUT', change!.url, { status: 'reserved' }, trigger)
   gift.value = chosen
   variantId.value = change?.variantId ?? null
   refusal.value = ''
@@ -39,9 +40,15 @@ async function run(action: GiftAction, chosen: GiftState, trigger: HTMLElement |
   return (action === 'release' ? release : choice).value?.open(trigger)
 }
 
-async function send(method: string, url: string, body: unknown, trigger: HTMLElement | null) {
-  if (busy) return
-  busy = true
+async function send(
+  chosen: GiftState,
+  method: string,
+  url: string,
+  body: unknown,
+  trigger: HTMLElement | null
+) {
+  if (pending.value) return
+  pending.value = chosen
   props.announce('')
   try {
     const response = await jsonRequest(method, url, body)
@@ -50,10 +57,10 @@ async function send(method: string, url: string, body: unknown, trigger: HTMLEle
     props.announce(result.message ?? props.labels.failure)
     // Refused: someone was faster, and the page is out of date.
     const card = trigger?.closest('.wish-card')
-    router.reload({ onSuccess: () => keepFocus(card), onFinish: () => (busy = false) })
+    router.reload({ onSuccess: () => keepFocus(card), onFinish: () => (pending.value = null) })
   } catch {
     props.announce(props.labels.failure!)
-    busy = false
+    pending.value = null
   }
 }
 
@@ -64,6 +71,15 @@ async function keepFocus(card?: Element | null) {
   const next = card?.isConnected && card.querySelector<HTMLElement>('.wish-link')
   ;(next || document.getElementById('main-content'))?.focus()
 }
+
+/** The reloaded card may have grown and pushed the keyboard's place out of the window. */
+watch(
+  () => props.secrets,
+  async () => {
+    await nextTick()
+    document.querySelector('.wish-card :focus-visible')?.scrollIntoView({ block: 'nearest' })
+  }
+)
 
 function request() {
   const { give, change } = gift.value!
@@ -77,7 +93,7 @@ function refused(errors: FieldError[]) {
   refusal.value = errors[0]?.message ?? ''
 }
 
-defineExpose({ run })
+defineExpose({ run, pending })
 </script>
 
 <template>

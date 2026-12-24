@@ -5,7 +5,13 @@ import { Button } from '~/components/ui/button'
 import type { GiftAction, GiftState } from '~/types'
 
 /** The main action on a Wish: reserve it, then note that it is bought. */
-const props = defineProps<{ gift: GiftState; labels: Record<string, string>; primary?: boolean }>()
+const props = defineProps<{
+  gift: GiftState
+  labels: Record<string, string>
+  busy: boolean
+  busyLabel: string
+  primary?: boolean
+}>()
 const emit = defineEmits<{ act: [action: GiftAction, trigger: HTMLElement] }>()
 
 const action = computed(() => {
@@ -18,19 +24,24 @@ const action = computed(() => {
 
 /** The second click of a double click would land on the next action. */
 function act(event: MouseEvent) {
-  if (action.value && event.detail < 2)
+  if (!props.busy && action.value && event.detail < 2)
     emit('act', action.value.name, event.currentTarget as HTMLElement)
 }
 </script>
 
 <template>
   <Button
-    v-if="action"
+    v-if="action || busy"
     type="button"
-    :variant="primary || action.name === 'buy' ? 'default' : 'soft'"
-    :aria-label="action.label"
+    :variant="primary || action?.name !== 'give' ? 'default' : 'soft'"
+    :aria-label="busy ? undefined : action!.label"
+    :aria-busy="busy"
+    :aria-disabled="busy"
     @click="act"
   >
-    <Gift v-if="primary && action.name === 'give'" aria-hidden="true" />{{ action.text }}
+    <template v-if="busy">{{ busyLabel }}</template>
+    <template v-else>
+      <Gift v-if="primary && action!.name === 'give'" aria-hidden="true" />{{ action!.text }}
+    </template>
   </Button>
 </template>

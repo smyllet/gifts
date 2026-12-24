@@ -948,6 +948,36 @@ a[href],
   color: var(--color-accent-foreground);
 }
 
+/* The result of an action, wherever the page is scrolled: above the navigation and the action bar. */
+.toast:not(:empty) {
+  position: fixed;
+  left: 50%;
+  bottom: calc(60px + 2.5rem + env(safe-area-inset-bottom, 0px));
+  z-index: 30;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  padding: 12px 20px;
+  border-radius: 1.75rem;
+  color: var(--color-card);
+  background: var(--color-foreground);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  translate: -50%;
+}
+
+@media (width >= 48rem) {
+  .toast:not(:empty) {
+    left: calc(50% + min(8.25rem, 20vw));
+    bottom: 32px;
+    max-width: calc(100vw - min(16.5rem, 40vw) - 2rem);
+  }
+}
+
+/* The focused action stays clear of the header, the navigation and the notification. */
+.wish-card :is(a, button) {
+  scroll-margin-block: 5rem calc(60px + 8rem);
+}
+
 .me-page > [role='alert'] + form {
   margin-top: -1rem;
 }
@@ -1910,28 +1940,28 @@ a[href],
 
 /* Very large text leaves no room for a fixed bar. */
 @media (width < 48rem) {
-@container (width >= 18em) {
-  .has-action .app-sidebar {
-    display: none;
-  }
+  @container (width >= 18em) {
+    .has-action .app-sidebar {
+      display: none;
+    }
 
-  .has-action .app-content > main {
-    padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
-  }
+    .has-action .app-content > main {
+      padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+    }
 
-  .detail-action {
-    position: fixed;
-    inset: auto 0 0;
-    z-index: 10;
-    padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px));
-    border-top: 1.5px solid var(--color-border);
-    background: var(--color-card);
-  }
+    .detail-action {
+      position: fixed;
+      inset: auto 0 0;
+      z-index: 10;
+      padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+      border-top: 1.5px solid var(--color-border);
+      background: var(--color-card);
+    }
 
-  .detail-action .ui-button {
-    width: 100%;
+    .detail-action .ui-button {
+      width: 100%;
+    }
   }
-}
 }
 
 .detail-action .ui-button {

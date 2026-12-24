@@ -122,7 +122,7 @@ function menuTrigger(id: string) {
       </div>
     </template>
     <div class="page-sections">
-      <Status v-model="status" />
+      <Status v-model="status" class="toast" />
       <section class="list-group" aria-labelledby="wishes">
         <h2 id="wishes" :class="own ? 'sr-only' : 'group-title'">{{ labels.wishes }}</h2>
         <ul v-if="wishes.length" class="wish-stack">
@@ -147,6 +147,8 @@ function menuTrigger(id: string) {
               <GiftAction
                 :gift="secrets.wishes[wish.id]!"
                 :labels="secrets.labels"
+                :busy="gifts?.pending === secrets.wishes[wish.id]"
+                :busy-label="labels.busy!"
                 @act="(action, trigger) => gifts?.run(action, secrets!.wishes[wish.id]!, trigger)"
               />
             </template>

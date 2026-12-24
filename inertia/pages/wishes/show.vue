@@ -47,8 +47,9 @@ const status = ref('')
 const panels = ref<InstanceType<typeof WishPanels>>()
 const gifts = ref<InstanceType<typeof GiftPanels>>()
 const gift = computed(() => props.secrets?.wishes[props.id])
+const busy = computed(() => Boolean(gift.value && gifts.value?.pending === gift.value))
 const hasAction = computed(() =>
-  Boolean(gift.value?.give || (gift.value?.change && !gift.value.reservation?.bought))
+  Boolean(busy.value || gift.value?.give || (gift.value?.change && !gift.value.reservation?.bought))
 )
 </script>
 
@@ -79,7 +80,7 @@ const hasAction = computed(() =>
         @gift="(action, trigger) => gifts?.run(action, gift!, trigger)"
       />
     </template>
-    <Status v-model="status" />
+    <Status v-model="status" class="toast" />
     <div class="detail">
       <div v-if="image" class="detail-media">
         <img :src="image.url" :width="image.width" :height="image.height" alt="" />
@@ -139,6 +140,8 @@ const hasAction = computed(() =>
           <GiftAction
             :gift="gift"
             :labels="secrets!.labels"
+            :busy="busy"
+            :busy-label="labels.busy!"
             primary
             @act="(action, trigger) => gifts?.run(action, gift!, trigger)"
           />

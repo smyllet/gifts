@@ -25,10 +25,10 @@ async function member(assert: Assert, context: BrowserContext, name: string) {
   return { page, errors }
 }
 
-/** A List of `owner` shared with the Group `names`, holding « Lanterne » and « Écharpe » in two versions. */
-function shareList(key: string, owner: string, names: string[]) {
+/** A List of `owner` shared with the Group `names`, holding « Lanterne », « Écharpe » in two versions, then `more` Wishes. */
+function shareList(key: string, owner: string, names: string[], more = 0) {
   using fixture = new DatabaseSync(production.databasePath)
-  const id = (rank: number) => `019b3f42-8500-7010-8000-${key}0000000${rank}`
+  const id = (rank: number) => `019b3f42-8500-7010-8000-${key}0000000${rank.toString(16)}`
   fixture.prepare('INSERT INTO groups (id, name, name_key) VALUES (?, ?, ?)').run(id(1), key, key)
   const join = fixture.prepare(
     'INSERT INTO group_people (group_id, person_id) SELECT ?, id FROM people WHERE name = ?'
@@ -45,6 +45,7 @@ function shareList(key: string, owner: string, names: string[]) {
   )
   wish.run(id(3), id(2), 'Lanterne', 0)
   wish.run(id(4), id(2), 'Écharpe', 1)
+  for (let rank = 1; rank <= more; rank++) wish.run(id(6 + rank), id(2), `Bougie ${rank}`, 1 + rank)
   const variant = fixture.prepare(
     'INSERT INTO wish_variants (id, wish_id, name, is_preferred, position) VALUES (?, ?, ?, ?, ?)'
   )
@@ -246,7 +247,138 @@ test('A94 signing out leaves nothing of the first page in the HTML', async ({
   assert.deepEqual(errors, [])
 })
 
-const endSession = (ending: 'expired' | 'revoked', name: string) => {
+/** A short message on screen, announced once, and clear of the navigation and of the action bar. */
+async function expectNotice(assert: Assert, page: Page, message: string) {
+  const live = page.locator('[role=status], [role=alert], [aria-live]').filter({ hasText: message })
+  await live.first().waitFor()
+  assert.equal(await live.count(), 1)
+  const covered = await live.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    if (box.top < 0 || box.left < 0 || box.bottom > innerHeight || box.right > innerWidth)
+      return ['outside the window']
+    return ['.app-navigation', '.detail-action'].filter((selector) => {
+      const other = document.querySelector(selector)?.getBoundingClientRect()
+      return (
+        other?.width &&
+        other.top < box.bottom &&
+        other.bottom > box.top &&
+        other.left < box.right &&
+        other.right > box.left
+      )
+    })
+  })
+  assert.deepEqual(covered, [])
+}
+
+test('Direct actions show that they wait, then their result on screen at {width}px')
+  .with([
+    { key: 'f001', width: 390, height: 844 },
+    { key: 'f002', width: 1280, height: 800 },
+  ])
+  .run(async ({ assert, browserContext }, { key, width, height }) => {
+    const ownerName = `Aubeline-${key}`
+    await using giverContext = await browserContext.browser()!.newContext(phone)
+    await member(assert, browserContext, ownerName)
+    const { page, errors } = await member(assert, giverContext, `Sylvestre-${key}`)
+    const { list, lantern } = shareList(key, ownerName, [`Sylvestre-${key}`], 9)
+    await page.setViewportSize({ width, height })
+    const failure = 'L’action n’a pas abouti. Réessaie.'
+    let answer: { status: number; json: { message: string } } | null = null
+    let release = () => {}
+    await page.route(/\/(wishes|reservations)\/[^/]+(\/reservation)?$/, async (route) => {
+      if (route.request().method() === 'GET') return route.fallback()
+      await new Promise<void>((resolve) => (release = resolve))
+      return answer ? route.fulfill(answer) : route.fallback()
+    })
+    const waits = async () => {
+      const button = page.locator('button[aria-busy=true]')
+      await button.waitFor()
+      const text = await button.innerText()
+      assert.equal(text.trim(), 'Un instant…')
+      release()
+    }
+
+    for (const [url, title] of [
+      [list, 'Bougie 9'],
+      [lantern, 'Lanterne'],
+    ] as const) {
+      const give = page.getByRole('button', { name: `Je l’offre : ${title}` })
+      const buy = page.getByRole('button', { name: `Je l’ai acheté : ${title}` })
+      const bought = page.locator('.status-note').filter({ hasText: 'Tu l’offres · Acheté' })
+      await page.goto(url)
+      answer = { status: 409, json: { message: 'Quelqu’un vient de le réserver.' } }
+      await give.click()
+      await waits()
+      await expectNotice(assert, page, answer.json.message)
+      answer = { status: 500, json: { message: failure } }
+      await give.click()
+      await waits()
+      await expectNotice(assert, page, failure)
+      answer = null
+      await give.click()
+      await waits()
+      await expectNotice(assert, page, `Réservé. ${ownerName} ne le voit pas.`)
+      await buy.click()
+      await waits()
+      await bought.waitFor()
+      await expectNotice(assert, page, 'Noté comme acheté.')
+      await page.getByRole('button', { name: `Actions pour ${title}` }).click()
+      await page.getByRole('menuitem', { name: 'Revenir à « Réservé »' }).click()
+      await waits()
+      await buy.waitFor()
+      await expectNotice(assert, page, 'De nouveau réservé.')
+      assert.equal(await page.locator('[aria-busy=true]').count(), 0)
+      assert.deepEqual(await seriousViolations(page), [])
+    }
+    assert.deepEqual(
+      errors.filter((error) => !error.includes('status of 500')),
+      []
+    )
+  })
+
+test('The focus stays on screen after choosing a version at {width}px')
+  .with([
+    { key: 'f003', width: 390, height: 844 },
+    { key: 'f004', width: 1280, height: 800 },
+  ])
+  .run(async ({ assert, browserContext }, { key, width, height }) => {
+    await using giverContext = await browserContext.browser()!.newContext(phone)
+    await member(assert, browserContext, `Clémentin-${key}`)
+    const { page, errors } = await member(assert, giverContext, `Ondeline-${key}`)
+    const { list } = shareList(key, `Clémentin-${key}`, [`Ondeline-${key}`], 3)
+    await page.setViewportSize({ width, height })
+    await page.goto(list)
+    const give = page.getByRole('button', { name: 'Je l’offre : Écharpe' })
+    const buy = page.getByRole('button', { name: 'Je l’ai acheté : Écharpe' })
+    // The button sits at the very bottom of what the window shows, above the phone's navigation.
+    const navigation = await page.locator('.app-navigation').boundingBox()
+    const floor = width < 768 ? navigation!.y : height
+    const box = await give.boundingBox()
+    await page.setViewportSize({
+      width,
+      height: Math.ceil(height - (floor - (box!.y + box!.height)) + 4),
+    })
+    await give.focus()
+    await page.keyboard.press('Enter')
+    await page.getByRole('radio', { name: /Bleue/ }).focus()
+    await page.keyboard.press('Space')
+    await page.keyboard.press('Enter')
+    await focused(buy)
+    await card(page, 'Écharpe').getByText('Tu l’offres · Réservé').waitFor()
+    await page.waitForLoadState('networkidle')
+    const visible = await buy.evaluate((element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect()
+      const notice = document.querySelector('.list-page [role=status]')!.getBoundingClientRect()
+      const uncovered = [top + 2, bottom - 2].every((y) =>
+        element.contains(document.elementFromPoint((left + right) / 2, y))
+      )
+      return { uncovered, clear: !notice.width || bottom <= notice.top || top >= notice.bottom }
+    })
+    assert.deepEqual(visible, { uncovered: true, clear: true })
+    assert.deepEqual(errors, [])
+  })
+
+const endSession = (ending: string, name: string) => {
   using fixture = new DatabaseSync(production.databasePath)
   const sessions =
     'WHERE user_id IN (SELECT accounts.id FROM accounts JOIN people ON people.id = accounts.person_id WHERE people.name = ?)'
@@ -291,7 +423,7 @@ test('AUTH-16 no tab shows the previous Account’s Reservations: {ending}, then
     { key: 'e005', ending: 'logout', next: 'nobody', tab: 'left open' },
     { key: 'e006', ending: 'expired', next: 'owner', tab: 'left open' },
     { key: 'e007', ending: 'revoked', next: 'owner', tab: 'left open' },
-  ] as const)
+  ])
   .run(async ({ assert, browserContext }, { key, ending, next, tab }) => {
     const ownerName = `Mirabelle-${key}`
     const giverName = `Corentin-${key}`
