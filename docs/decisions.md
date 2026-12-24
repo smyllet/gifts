@@ -242,3 +242,7 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - La confirmation de suppression d'une Liste ne parle pas des Surprises : le Destinataire la lit aussi.
 - La migration refait la table `reservations`, seule façon d'y ajouter une clé étrangère avec SQLite. En sens inverse, une Surprise réservée devient une trace de cadeau retiré.
 - `Surprise` est un type et non un modèle Lucid : aucune lecture n'en a besoin, et rien ne peut l'interroger hors de `SecrecyService`.
+- Après un échec d'envoi sans champ en cause, le focus d'un panneau va au message d'erreur et non au bouton : dans un formulaire plus haut que l'écran, le bouton laissait le message hors de vue (V74). C'est l'usage déjà suivi pour la confirmation par l'appareil.
+- La marge de défilement des cartes vaut aussi pour « Proposer une surprise », que la navigation du téléphone couvrait (V75).
+- Dans tout panneau, l'élément qui reçoit le focus au clavier est amené à la vue : la boucle de Tab de reka-ui le donne sans faire défiler (V76). Un clic ne fait rien défiler.
+- À partir de 768 px, le texte du bandeau de Vue neutre ne réclame plus que sa propre largeur : la règle de V73 envoyait sinon « Quitter » à la ligne sur ordinateur (V77).
