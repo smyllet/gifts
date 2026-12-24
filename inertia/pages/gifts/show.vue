@@ -94,7 +94,7 @@ const hasAction = computed(() =>
           <p class="detail-context">
             <PersonAvatar v-bind="person" /><bdi>{{ context }}</bdi>
           </p>
-          <h1 class="page-title">
+          <h1 id="gift-title" class="page-title" tabindex="-1">
             <bdi>{{ gift.title }}</bdi>
           </h1>
           <p v-if="gift.price" class="detail-price">{{ gift.price }}</p>

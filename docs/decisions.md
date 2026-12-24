@@ -257,6 +257,7 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - La carte montre la copie jusqu'à « J'ai vu », avec l'avant et l'après. Le nom de la Liste et la date sont toujours les actuels, si l'accès le permet.
 - Le total additionne des centimes entiers. Un prix absent n'est pas compté, et sans aucun prix il n'y a pas de total : afficher zéro serait faux.
 - « J'ai vu » envoie une empreinte de l'état affiché. Si elle ne correspond plus, la réponse est 409 et la copie reste. Répondre deux fois à un retrait garde la première date.
+- Après une réponse ou un panneau, si le bouton utilisé a disparu, le focus va au titre du cadeau : celui de sa carte, ou celui de la page d'un cadeau. Un panneau attend pour cela la page rechargée. En quittant la Vue neutre de « Mes cadeaux », il va au contenu : le bandeau et son bouton n'existent plus.
 - « Je garde l'ancienne » n'accepte que la perte de la Variante. Les autres changements restent signalés.
 - La copie garde l'identifiant de chaque Variante : un renommage se lit comme un changement, et non comme un retrait suivi d'un ajout. Les anciennes copies se comparent par le nom.
 - L'auteur d'une Surprise qui l'offre lui-même voit aussi l'alerte quand il la modifie : une exception demanderait de retenir qui a modifié.

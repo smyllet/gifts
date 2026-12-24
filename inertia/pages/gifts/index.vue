@@ -38,6 +38,8 @@ const announce = useGiftStatus(status, props)
 const panels = ref<InstanceType<typeof GiftPanels>>()
 const neutralPanel = ref<InstanceType<typeof NeutralPanel>>()
 const neutralView = computed(() => (props.neutral.active ? (props.neutral as NeutralView) : null))
+/** Outlives the neutral view: the panel that leaves it has the focus to give back. */
+const leaving = computed<NeutralView | null>((last) => neutralView.value ?? last ?? null)
 </script>
 
 <template>
@@ -127,9 +129,9 @@ const neutralView = computed(() => (props.neutral.active ? (props.neutral as Neu
       :announce="announce"
     />
     <NeutralPanel
-      v-if="neutralView"
+      v-if="leaving"
       ref="neutralPanel"
-      :neutral="neutralView"
+      :neutral="leaving"
       :labels="labels"
       :announce="(message) => (status = message)"
     />

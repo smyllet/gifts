@@ -305,3 +305,85 @@ test('« Mes cadeaux » holds in {width} pixels with a text at {zoom} %')
       )
     assert.equal(cut, 0)
   })
+
+test('RSV-1 the avatar of who gives keeps the colour of that Person', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, errors, giverName, list, lantern } = await givenGifts(
+    assert,
+    browserContext,
+    'd009'
+  )
+  change("UPDATE people SET color = 'lavender' WHERE name = ?", giverName)
+  for (const url of [list, lantern]) {
+    await page.goto(url)
+    const avatar = page.locator('.status-note .person-avatar').first()
+    await avatar.waitFor()
+    assert.equal(
+      await avatar.evaluate((element) => getComputedStyle(element).color),
+      'rgb(199, 188, 255)'
+    )
+  }
+  assert.deepEqual(errors, [])
+})
+
+test('GFT-5 another version chosen from the alert leaves the keyboard on the gift {where}')
+  .with([
+    { where: 'in my gifts', key: 'd010', own: false },
+    { where: 'on its page', key: 'd011', own: true },
+  ])
+  .run(async ({ assert, browserContext }, { key, own }) => {
+    const { page, errors } = await givenGifts(assert, browserContext, key)
+    change(
+      'DELETE FROM wish_variants WHERE name = ? AND wish_id LIKE ?',
+      'Rouge',
+      `%${key}00000004`
+    )
+    await page.goto(gifts())
+    const title = own
+      ? page.getByRole('heading', { level: 1, name: 'Écharpe' })
+      : page.getByRole('link', { name: 'Écharpe', exact: true })
+    if (own) {
+      await page.getByRole('link', { name: 'Écharpe', exact: true }).click()
+      await page.waitForURL(/\/gifts\/.+/)
+    }
+    const alert = page.locator('.gift-alert')
+    await tabTo(alert.getByRole('button', { name: 'Changer de version' }))
+    await page.keyboard.press('Enter')
+    await panelOf(page).getByRole('radio', { name: /Bleue/ }).and(page.locator(':focus')).waitFor()
+    await page.keyboard.press('Space')
+    await tabTo(panelOf(page).getByRole('button', { name: 'Enregistrer' }))
+    // On a real network the reloaded page arrives once the panel has given the focus back.
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route('**/gifts**', async (route) => {
+      await held
+      await route.fallback()
+    })
+    await page.keyboard.press('Enter')
+    await panelOf(page).waitFor({ state: 'hidden' })
+    await focused(alert.getByRole('button', { name: 'Changer de version' }))
+    release()
+    await alert.waitFor({ state: 'detached' })
+    await focused(title)
+    assert.deepEqual(errors, [])
+  })
+
+test('LST-9 leaving the neutral view of « Mes cadeaux » takes the keyboard to the content', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, errors } = await givenGifts(assert, browserContext, 'd012')
+  await page.goto(`${gifts()}?view=neutral`)
+  const quit = page.getByRole('button', { name: 'Quitter la vue neutre' })
+  await tabTo(quit)
+  await page.keyboard.press('Enter')
+  await focused(panelOf(page).getByRole('button', { name: 'Annuler' }))
+  await tabTo(panelOf(page).getByRole('button', { name: 'Quitter', exact: true }))
+  await page.keyboard.press('Enter')
+  await card(page, 'Lanterne').waitFor()
+  await panelOf(page).waitFor({ state: 'hidden' })
+  await page.locator('#main-content:focus').waitFor()
+  assert.deepEqual(errors, [])
+})
