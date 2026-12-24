@@ -4,6 +4,7 @@ import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import { neutralViewCookie } from '#services/neutral_view'
 import { createDemoLogin, demoPeople } from '#services/demo_account'
+import { enterNeutralView } from '#tests/helpers/browser'
 import { managerApi, managerSession } from '#tests/helpers/managers'
 import { appoint, makeGroup, makeList, makePerson, pageProps, visit } from '#tests/helpers/lists'
 import { makeVariants, makeWish } from '#tests/helpers/wishes'
@@ -12,8 +13,7 @@ import { clearPeople, makeReservation, reservationOf } from '#tests/helpers/rese
 const [admin, lea, paul, zoe] = demoPeople
 const unknown = '019b3f42-8500-7010-8000-00000000dead'
 const refusal = 'La vue neutre est activée dans ce navigateur : rien n’a changé.'
-/** What a browser in the neutral view sends along with the rest. */
-const inside = { [neutralViewCookie]: '1' }
+const copy = new RegExp(`^${neutralViewCookie}-[\\da-f-]{36}=`)
 
 /** Léa owns the List, where Papy gives. Paul manages both; Zoé is a member. */
 async function scene(client: ApiClient) {
@@ -33,10 +33,13 @@ async function scene(client: ApiClient) {
   return { ...sessions, group, papy, list, wish, gift }
 }
 
+const copiesOf = (cookies: Record<string, string>) =>
+  Object.fromEntries(Object.entries(cookies).filter(([name]) => name.startsWith(neutralViewCookie)))
+
 /** What an answer does to the neutral view of the browser. */
 function sent(response: { header(name: string): string | string[] | undefined }) {
   const cookies = [response.header('set-cookie') ?? []].flat()
-  return cookies.filter((cookie) => cookie.startsWith(`${neutralViewCookie}=`))
+  return cookies.filter((cookie) => cookie.startsWith(neutralViewCookie))
 }
 
 test.group('The neutral view of a browser', (group) => {
@@ -61,14 +64,16 @@ test.group('The neutral view of a browser', (group) => {
         entry.assertStatus(200)
         const [cookie, ...others] = sent(entry)
         assert.isEmpty(others)
-        assert.match(cookie, new RegExp(`^${neutralViewCookie}=1; `))
+        assert.match(cookie, new RegExp(`${copy.source}1; `))
         assert.include(cookie, 'SameSite=Lax')
         assert.include(cookie, 'Path=/;')
         // It outlives the browser, like the session it goes with.
         assert.match(cookie, /Max-Age=\d+/)
+        const left = await managerApi(client, session)('delete', '/neutral-view')
+        left.assertStatus(303)
       }
 
-      const browser = { ...session, ...inside }
+      const browser = await enterNeutralView(client, session, listPage)
       const component = { [listPage]: 'lists/show', [wishPage]: 'wishes/show' }
       for (const path of [listPage, wishPage]) {
         const requests: Record<string, string>[] = [
@@ -109,17 +114,32 @@ test.group('The neutral view of a browser', (group) => {
     assert,
     client,
   }) => {
-    const { lea: owner, list, wish } = await scene(client)
-    for (const path of [`/lists/${list}`, `/wishes/${wish}`])
-      for (const query of ['', '?view=neutral']) {
-        const page = await client.get(path + query).cookies(owner)
-        page.assertStatus(200)
-        assert.isEmpty(sent(page))
-        const props = await pageProps(client, { ...owner, ...inside }, path + query)
-        assert.deepEqual(props, await pageProps(client, owner, path + query))
-        assert.isNull(props.neutral)
-        assert.isNotNull(props.edit)
-      }
+    const { lea: owner, list, wish, papy, group: rives } = await scene(client)
+    const addresses = [`/lists/${list}`, `/wishes/${wish}`].flatMap((path) => [
+      path,
+      `${path}?view=neutral`,
+    ])
+    const ordinary = []
+    for (const address of addresses) {
+      const page = await client.get(address).cookies(owner)
+      page.assertStatus(200)
+      assert.isEmpty(sent(page))
+      ordinary.push(await pageProps(client, owner, address))
+    }
+    // The browser is in the neutral view, from the List of someone else.
+    const elsewhere = `/lists/${await makeList(papy, [rives])}`
+    const browser = await enterNeutralView(client, owner, elsewhere)
+    const strayed = await visit(client, browser, elsewhere)
+    assert.equal(strayed.header('location'), `${elsewhere}?view=neutral`)
+    for (const [index, address] of addresses.entries()) {
+      const page = await visit(client, browser, address)
+      page.assertStatus(200)
+      assert.isEmpty(sent(page))
+      const { props } = page.body()
+      assert.deepEqual(props, ordinary[index])
+      assert.isNull(props.neutral)
+      assert.isNotNull(props.edit)
+    }
   })
 
   test('LST-9 no gift is made, changed or named from a browser in the neutral view', async ({
@@ -144,7 +164,7 @@ test.group('The neutral view of a browser', (group) => {
     const [variant] = await makeVariants(varied, ['Brunes', 'Noires'])
     const own = await makeReservation(zoe.id, mine)
     const before = await db.from('reservations').orderBy('id')
-    const send = managerApi(client, { ...session, ...inside })
+    const send = managerApi(client, await enterNeutralView(client, session, `/lists/${list}`))
     const answers = []
     for (const id of [free, wish, mine, received, varied])
       for (const body of [{}, { variantId: variant }, { variantId: 12 }, { giverId: papy }])
@@ -161,7 +181,7 @@ test.group('The neutral view of a browser', (group) => {
     assert.deepEqual(await db.from('reservations').orderBy('id'), before)
 
     // Who gets a 404 gets the same one.
-    const asManager = managerApi(client, { ...manager, ...inside })
+    const asManager = managerApi(client, await enterNeutralView(client, manager, `/lists/${list}`))
     const papyWish = await makeWish(await makeList(papy, [rives]), 'Loupe')
     const missing = await send('post', `/wishes/${unknown}/reservation`)
     missing.assertStatus(404)
@@ -181,7 +201,7 @@ test.group('The neutral view of a browser', (group) => {
     client,
   }) => {
     const { zoe: session, list } = await scene(client)
-    const browser = { ...session, ...inside }
+    const browser = await enterNeutralView(client, session, `/lists/${list}`)
     for (const path of ['/', '/me', '/my-lists', '/neutral-view', `/lists/${list}?view=`]) {
       const page = await client.get(path).cookies(browser).redirects(0)
       assert.isEmpty(sent(page).filter((cookie) => !cookie.includes('=1; Max-Age=15552000;')))
@@ -203,7 +223,7 @@ test.group('The neutral view of a browser', (group) => {
     }
     const { secrets } = await pageProps(client, session, `/lists/${list}`)
     assert.isNotNull(secrets)
-    const stranger = await client.delete('/neutral-view').cookies(inside).redirects(0)
+    const stranger = await client.delete('/neutral-view').cookies(copiesOf(browser)).redirects(0)
     assert.isEmpty(sent(stranger))
   })
 
@@ -211,20 +231,18 @@ test.group('The neutral view of a browser', (group) => {
     assert,
     client,
   }) => {
-    const { zoe: session } = await scene(client)
-    const send = managerApi(client, { ...session, ...inside })
+    const { zoe: session, list } = await scene(client)
+    const browser = await enterNeutralView(client, session, `/lists/${list}`)
+    const send = managerApi(client, browser)
     const left = await send('post', '/logout')
     left.assertStatus(303)
     assert.match(sent(left)[0], /=; Max-Age=0;/)
     // The answer to a request of the closed session can arrive after a new one has entered.
-    const late = await client
-      .get('/')
-      .cookies({ ...session, ...inside })
-      .redirects(0)
+    const late = await client.get('/').cookies(browser).redirects(0)
     assert.isEmpty(sent(late))
     // The next session starts in the ordinary view, however the former one ended.
     const token = await createDemoLogin(zoe.name)
-    const signedIn = await client.get(`/dev-login/${token}`).cookies(inside).redirects(0)
+    const signedIn = await client.get(`/dev-login/${token}`).cookies(copiesOf(browser)).redirects(0)
     signedIn.assertStatus(302)
     assert.match(sent(signedIn)[0], /=; Max-Age=0;/)
   })

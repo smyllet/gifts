@@ -41,7 +41,7 @@ export default class WishesController {
       .select('id', 'name', 'color', 'shape')
       .firstOrFail()
     const path = router.urlBuilder.urlFor('wishes.show', { id: wish.id })
-    if (strays(ctx, person)) return toNeutral(ctx, path)
+    if (await strays(ctx, client, person)) return toNeutral(ctx, path)
     const variants = await variantsOf(client, [wish.id])
     const neutral = await neutralView(ctx, client, person, path)
     const manages = Boolean(await actedFor(client, me, person.id))

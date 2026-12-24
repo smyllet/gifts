@@ -26,8 +26,9 @@ export default class ImagesController {
 
   async show(ctx: HttpContext) {
     const { auth, params, response } = ctx
-    const content = await readImage(db.connection(), auth.user!.personId, params.id, params.size, {
-      secrets: !inNeutralView(ctx),
+    const client = db.connection()
+    const content = await readImage(client, auth.user!.personId, params.id, params.size, {
+      secrets: !(await inNeutralView(ctx, client)),
     })
     // Hidden, missing, malformed or unknown: one answer.
     if (!content) throw new Exception('Image not found', { status: 404, code: 'E_IMAGE_NOT_FOUND' })

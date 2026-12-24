@@ -6,7 +6,7 @@ import limiter from '@adonisjs/limiter/services/main'
 import { SecrecyService } from '#secrecy/secrecy_service'
 import { personViewer } from '#secrecy/viewer'
 import { demoPeople } from '#services/demo_account'
-import { neutralViewCookie } from '#services/neutral_view'
+import { enterNeutralView } from '#tests/helpers/browser'
 import { managerApi } from '#tests/helpers/managers'
 import {
   appoint,
@@ -854,30 +854,37 @@ test.group('Surprises', (surprises) => {
     const { author, papy, list } = await surpriseScene(client)
     const id = await makeSurprise(list, papy, 'CANARY-Kaléidoscope')
     await makeReservation(paul.id, id)
-    const props = await pageProps(client, author.cookies, `/lists/${list}?view=neutral`)
-    assert.isNull(props.secrets)
-    assert.notInclude(JSON.stringify(props), 'CANARY-')
+    // The address alone, before this browser enters by the List.
     const [opened, missing] = [
       await visit(client, author.cookies, `/surprises/${id}?view=neutral`),
       await visit(client, author.cookies, `/surprises/${unknown}?view=neutral`),
     ]
     assert.equal(opened.status(), 404)
     assert.equal(opened.text().replaceAll(id, 'ID'), missing.text().replaceAll(unknown, 'ID'))
+    const props = await pageProps(client, author.cookies, `/lists/${list}?view=neutral`)
+    assert.isNull(props.secrets)
+    assert.notInclude(JSON.stringify(props), 'CANARY-')
   })
 
   test('A browser in the neutral view opens, changes and gives no Surprise, nor its picture', async ({
     assert,
     client,
   }) => {
-    const { owner, author, member, papy, list } = await surpriseScene(client)
+    const { owner, author, member, group, papy, list } = await surpriseScene(client)
     const picture = await makeImage(papy)
     const [shown, kept] = [await makeImage(papy), await makeImage(papy)]
     await makeWish(list, 'Théière', { image_id: picture })
     const id = await makeSurprise(list, papy, 'CANARY-Kaléidoscope', { image_id: shown })
     const gift = await makeReservation(paul.id, id, {}, { imageId: kept })
     const free = await makeSurprise(list, paul.id, 'Boussole')
-    const inside = { [neutralViewCookie]: '1' }
-    const browser = { ...author.cookies, ...inside }
+    // The Recipient never enters by their own List, only by someone else's.
+    const elsewhere = await makeList(zoe.id, [group])
+    const enter = ({ cookies }: Member, through = list) =>
+      enterNeutralView(client, cookies, `/lists/${through}`)
+    for (const image of [shown, kept])
+      assert.equal(await imageStatus(client, author.cookies, image), 200)
+    const [browser, other] = [await enter(author), await enter(member)]
+    const recipient = await enter(owner, elsewhere)
 
     for (const query of ['', '?page=2', '?view=neutral']) {
       const [opened, missing] = [
@@ -888,10 +895,8 @@ test.group('Surprises', (surprises) => {
       assert.equal(opened.text().replaceAll(id, 'ID'), missing.text().replaceAll(unknown, 'ID'))
     }
     // The address of a picture kept by the browser shows it no more than the page.
-    for (const image of [shown, kept]) {
-      assert.equal(await imageStatus(client, author.cookies, image), 200)
+    for (const image of [shown, kept])
       assert.equal(await imageStatus(client, browser, image), 404)
-    }
     assert.equal(await imageStatus(client, browser, picture), 200)
 
     const rows = () =>
@@ -909,7 +914,7 @@ test.group('Surprises', (surprises) => {
       await send('delete', `/reservations/${gift}`),
       await send('delete', `/surprises/${free}`),
       // Refused alike to who may not change it: nothing tells whose it is.
-      await managerApi(client, { ...member.cookies, ...inside })('delete', `/surprises/${free}`),
+      await managerApi(client, other)('delete', `/surprises/${free}`),
     ]) {
       answer.assertStatus(409)
       answer.assertBody({
@@ -919,7 +924,7 @@ test.group('Surprises', (surprises) => {
     assert.deepEqual(await rows(), before)
 
     // The Recipient, and whoever acts in their name, get the 404 of an unknown Surprise.
-    const asOwner = managerApi(client, { ...owner.cookies, ...inside })
+    const asOwner = managerApi(client, recipient)
     await appoint(paul.id, lea.id)
     const missing = await send('delete', `/surprises/${unknown}`)
     missing.assertStatus(404)

@@ -1944,6 +1944,7 @@ a[href],
 .secrecy-banner {
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   min-height: 52px;
@@ -1962,8 +1963,9 @@ a[href],
   flex: none;
 }
 
+/* Under seven letters or so per line, the button goes below. The icon and its gap take 32 px. */
 .secrecy-banner p {
-  flex: 1;
+  flex: 1 1 min(7em, calc(100% - 32px));
   min-width: 0;
   overflow-wrap: anywhere;
 }

@@ -18,7 +18,7 @@ export default class SurprisesController {
     const viewer = personViewer(ctx.auth.user!.personId)
     // The whole page is a Secret: a neutral browser, read next to the Recipient, finds nothing.
     const found =
-      isNeutral(ctx) || inNeutralView(ctx)
+      isNeutral(ctx) || (await inNeutralView(ctx, client))
         ? null
         : await SecrecyService.surprise(client, viewer, ctx.params.id)
     if (!found) throw new errors.E_ROW_NOT_FOUND()
@@ -36,7 +36,8 @@ export default class SurprisesController {
         // The Recipient, or their Manager in their name, leaves here, whatever they sent.
         const list = await SecrecyService.openList(trx, viewer, params.id, request.body().authorId)
         if (!list) return notFound(ctx)
-        if (inNeutralView(ctx)) return response.conflict({ message: i18n.t('neutral.refused') })
+        if (await inNeutralView(ctx, trx))
+          return response.conflict({ message: i18n.t('neutral.refused') })
         if (list.archived_at) return response.conflict({ message: i18n.t('lists.archived_help') })
         const { authorId, giving, ...typed } = await createSurpriseValidator.validate(
           request.body(),
@@ -87,7 +88,8 @@ export default class SurprisesController {
       const viewer = personViewer(me)
       const found = await SecrecyService.surprise(trx, viewer, params.id)
       if (!found) return notFound(ctx)
-      if (inNeutralView(ctx)) return response.conflict({ message: i18n.t('neutral.refused') })
+      if (await inNeutralView(ctx, trx))
+        return response.conflict({ message: i18n.t('neutral.refused') })
       if (!found.surprise.acted && !(action === 'destroy' && isAdmin))
         return response.forbidden({ message: i18n.t(`surprises.forbidden_${action}`) })
       if (found.list.archived_at)

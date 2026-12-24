@@ -8,6 +8,7 @@ import db from '@adonisjs/lucid/services/db'
 import { demoPeople } from '#services/demo_account'
 import { neutralViewCookie } from '#services/neutral_view'
 import { sessionCookies } from '#tests/helpers/auth'
+import { enterNeutralView } from '#tests/helpers/browser'
 import { calledRoutes } from '#tests/helpers/called_routes'
 import { appoint, pageProps, visit } from '#tests/helpers/lists'
 import { adminPerson, memberPerson, managerApi, managerSession } from '#tests/helpers/managers'
@@ -498,12 +499,15 @@ test('The neutral view of {who} is the same whether gifts are reserved or not')
         },
         async () => {
           const { observations, inspect } = observer(assert)
-          const session = await managerSession(client, person)
+          let browser = await managerSession(client, person)
           for (const view of ['view=neutral', 'view=unknown', 'view'])
             for (const [path, status] of pages) {
               const page = `${path}?${view}`
-              inspect(await client.get(page).cookies(session).accept('html'), status)
-              const answer = await visit(client, session, page)
+              const loaded = await client.get(page).cookies(browser).accept('html')
+              inspect(loaded, status)
+              // The first neutral page lets the browser know that it is in the neutral view.
+              browser = { ...browser, ...sessionCookies(loaded) }
+              const answer = await visit(client, browser, page)
               inspect(answer, status)
               if (status === 200 && /^\/(lists|wishes)/.test(path)) {
                 assert.isNull(answer.body().props.secrets, page)
@@ -548,7 +552,7 @@ test('A browser in the neutral view gets no Secret at any address, nor in any an
             answered()
           }
           const session = await managerSession(client, person)
-          const browser = { ...session, [neutralViewCookie]: '1' }
+          const browser = await enterNeutralView(client, session, pages[0])
           for (const page of pages) {
             const get = (address = page) => client.get(address).cookies(browser).redirects(0)
             inspect(await get().accept('html'), 302)
@@ -629,12 +633,11 @@ test('The Recipient reads and changes the same whether their browser is in the n
   const ids = giftIds()
   await managerSession(client, memberPerson)
   const gifts = [ids.free, ids.reserved, ids.bought, ids.chosen]
-  let inside = {}
+  let neutral = false
   const worlds = await withFrozenClock(() =>
     observeTwoWorlds(
       (world) => {
-        // The test encrypts what it sends: both worlds must draw for a cookie.
-        inside = { [world === 'B' ? neutralViewCookie : 'another-cookie']: '1' }
+        neutral = world === 'B'
         return prepareGifts('B', ids, memberPerson.id, member.id)
       },
       async (answered) => {
@@ -643,7 +646,11 @@ test('The Recipient reads and changes the same whether their browser is in the n
           observe(response, expected)
           answered()
         }
-        const browser = { ...(await managerSession(client, memberPerson)), ...inside }
+        // Written by hand, as the Recipient never enters: this browser was in the neutral view of
+        // someone else's List. The test encrypts what it sends: both worlds must draw for a cookie.
+        const copy = neutral ? `${neutralViewCookie}-entry` : 'another-cookie'
+        const browser = { ...(await managerSession(client, memberPerson)), [copy]: '1' }
+        await db.from('sessions').update({ neutral_entry: neutral ? 'entry' : null })
         const send = managerApi(client, browser)
         for (const page of [`/lists/${ids.list}`, ...gifts.map((id) => `/wishes/${id}`)])
           for (const query of ['', '?view=neutral']) {
