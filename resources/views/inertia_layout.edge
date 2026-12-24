@@ -55,9 +55,9 @@
         const isOrdinary = () =>
           /^\/(lists|wishes)\//.test(location.pathname) &&
           !new URLSearchParams(location.search).has('view')
-        const toNeutral = () => {
+        const toNeutral = (address) => {
           document.documentElement.hidden = true
-          const url = new URL(location.href)
+          const url = new URL(address, location.origin)
           url.searchParams.set('view', 'neutral')
           url.hash = ''
           location.replace(url)
@@ -67,16 +67,19 @@
           const current = isCurrent(shown)
           if (current && !(wantsNeutral() && isOrdinary())) return
           event?.stopImmediatePropagation()
-          if (current) toNeutral()
+          if (current) toNeutral(location.href)
           else leave(shown)
         }
 
         window.accountGuard = {
           check,
-          /** A partial answer is merged into the page on screen: both must come from the same session. */
-          admits(marker, active) {
+          /**
+           * A partial answer is merged into the page on screen: both must come from the same session.
+           * `address` is the one of the page to come: the tab can still be on the former one.
+           */
+          admits(marker, active, address) {
             if (!isCurrent(marker) || (marker && shown && marker !== shown)) leave(marker)
-            else if (active === false && wantsNeutral()) toNeutral()
+            else if (active === false && wantsNeutral()) toNeutral(address)
             else return true
             return false
           },
@@ -88,7 +91,6 @@
             check()
           },
           neutral,
-          wantsNeutral,
         }
 
         // Before Inertia, whose own `popstate` listener renders the page it finds. The window alone:

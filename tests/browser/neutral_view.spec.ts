@@ -303,3 +303,31 @@ test('LST-9 the List of a Person without Account offers the neutral view at once
   await page.getByRole('button', { name: 'Je l’offre : Lanterne' }).waitFor()
   assert.deepEqual(errors, [])
 })
+
+test('LST-9 a List created from a neutral tab opens in its neutral view', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, errors } = await member(assert, browserContext, 'Hermine')
+  const { list } = shareList('b009', 'Hermine', [])
+  adopt('b009', 'Hermine', 'Pistache')
+  await page.goto(`${production.httpsUrl}/my-lists`)
+  const create = page.getByRole('button', { name: 'Créer une liste pour Pistache' })
+  const name = page.getByRole('dialog').getByLabel('Nom')
+  await create.click()
+  await name.fill('Équinoxe')
+  await name.press('Enter')
+  const title = page.getByRole('heading', { level: 1, name: 'Équinoxe' })
+  await title.waitFor()
+  await enter(page)
+
+  await page.getByRole('link', { name: 'Mes listes' }).first().click()
+  await create.click()
+  await name.fill('Équinoxe')
+  await name.press('Enter')
+  await title.waitFor()
+  await banner(page).waitFor()
+  assert.match(page.url(), /\?view=neutral$/)
+  assert.notEqual(page.url(), `${list}?view=neutral`)
+  assert.deepEqual(errors, [])
+})
