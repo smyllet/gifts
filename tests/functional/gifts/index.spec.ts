@@ -176,7 +176,8 @@ test.group('My gifts', (group) => {
       const cards = await giftCards(client, giver)
       return cards.map(({ origin }) => origin?.href)
     }
-    assert.deepEqual(await links(), [`/wishes/${wish}`, `/surprises/${surprise}`])
+    // Made in the same millisecond, they have no order.
+    assert.sameMembers(await links(), [`/wishes/${wish}`, `/surprises/${surprise}`])
     await leaveGroup(paul.id, rives)
     assert.deepEqual(await links(), [undefined, undefined])
   })

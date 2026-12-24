@@ -220,7 +220,8 @@ test.group('Rights on my gifts', (group) => {
       refused.assertStatus(404)
     }
     // Refused where Secrets are read, not only by the page.
-    const read = (person: string) => SecrecyService.gifts(db.connection(), personViewer(paul.id), person)
+    const read = (person: string) =>
+      SecrecyService.gifts(db.connection(), personViewer(paul.id), person)
     assert.deepEqual([await read(papy), await read(lea.id)], [[], null])
     await db.from('managers').where('manager_person_id', paul.id).delete()
     assert.isNull(await read(papy))
