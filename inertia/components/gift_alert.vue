@@ -41,7 +41,7 @@ function once(event: MouseEvent, answer: (trigger: HTMLElement) => void) {
             <img v-if="change.before.image" :src="change.before.image" :alt="change.label" />
             <template v-else>{{ change.before.text ?? labels.nothing }}</template>
           </del>
-          <span aria-hidden="true">→</span>
+          <span class="diff-arrow" aria-hidden="true">→</span>
           <span class="sr-only">{{ labels.after }}</span>
           <ins>
             <img v-if="change.after.image" :src="change.after.image" :alt="change.label" />

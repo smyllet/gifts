@@ -976,7 +976,7 @@ a[href],
 .gifts-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
+  gap: 1.75rem;
 }
 
 .gift-filters {
@@ -1032,7 +1032,7 @@ a[href],
   gap: 4px;
   padding: 4px;
   border-radius: 1.75rem;
-  background: #e5ecf7;
+  background: #e1e9f6;
 }
 
 .gift-tabs a {
@@ -1070,6 +1070,10 @@ a[href],
 
 .person-head:has(.gift-total) {
   flex-wrap: wrap;
+}
+
+.gift-meta .countdown {
+  background: var(--color-card);
 }
 
 .gift-total {
@@ -1138,6 +1142,10 @@ a[href],
   text-decoration: none;
 }
 
+.diff-arrow {
+  margin-inline: 0.25em;
+}
+
 .diff-row del {
   color: var(--color-muted-foreground);
 }
@@ -1152,7 +1160,7 @@ a[href],
 }
 
 .btn-pair .ui-button {
-  flex: 1 1 11rem;
+  flex: 1 1 13rem;
   width: auto;
 }
 
@@ -1620,11 +1628,13 @@ a[href],
 
 .person-head-text {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 0.125rem;
 }
 
 .person-name {
+  overflow-wrap: anywhere;
   font: 800 1.375rem / 1.15 var(--font-display);
 }
 
