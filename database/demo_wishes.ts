@@ -61,6 +61,12 @@ export const demoWishes: DemoWish[] = [
     ],
   },
   { list: 8, title: 'Un carnet de croquis', price: 1200 },
+  // Free, where the first Account chooses between itself and the Person it manages.
+  {
+    list: 5,
+    title: 'Un plaid en laine',
+    variants: [{ name: 'Vert mousse', price: 4500, preferred: true }, { name: 'Écru' }],
+  },
 ]
 
 /**

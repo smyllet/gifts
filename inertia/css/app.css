@@ -1906,6 +1906,7 @@ a[href],
 
 .secrecy-banner .ui-button {
   flex: none;
+  color: var(--color-foreground);
   margin-right: -8px;
   padding-inline: 16px;
 }

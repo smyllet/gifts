@@ -319,6 +319,14 @@ test('LST-9 a List created from a neutral tab opens in its neutral view', async 
   await name.press('Enter')
   const title = page.getByRole('heading', { level: 1, name: 'Équinoxe' })
   await title.waitFor()
+  // Pistache has no Account: the banner itself offers the neutral view, and must be readable.
+  // axe does not report a text of the very color of its background.
+  const offer = page.locator('.secrecy-banner').getByRole('button')
+  const [text, background] = await offer.evaluate((button) => {
+    const { color, backgroundColor } = getComputedStyle(button)
+    return [color, backgroundColor]
+  })
+  assert.notEqual(text, background)
   await enter(page)
 
   await page.getByRole('link', { name: 'Mes listes' }).first().click()
