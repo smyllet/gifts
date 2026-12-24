@@ -219,18 +219,19 @@ test.group('The neutral view of a session', (group) => {
   })
 
   test('LST-9 a session closed while a page is made shows no gift there: {page}')
-    .with([{ page: 'list' }, { page: 'wish' }] as const)
+    .with([{ page: 'list' }, { page: 'wish' }])
     .run(async ({ assert, client }, { page }) => {
-      const { browser, ...addresses } = await scene(client)
-      await browser.open(`${addresses.list}?view=neutral`)
+      const { browser, list, wish } = await scene(client)
+      const address = page === 'list' ? list : wish
+      await browser.open(`${list}?view=neutral`)
       const { 'gifts-session': session } = browser.cookies()
       aroundRequests(async (next) => {
         await db.from('sessions').where('id', session).delete()
         return next()
       })
-      const answer = await browser.ask('get', addresses[page])
+      const answer = await browser.ask('get', address)
       answer.assertStatus(302)
-      assert.equal(answer.header('location'), `${addresses[page]}?view=neutral`)
+      assert.equal(answer.header('location'), `${address}?view=neutral`)
       assert.notInclude(answer.text(), 'Papy')
     })
 
