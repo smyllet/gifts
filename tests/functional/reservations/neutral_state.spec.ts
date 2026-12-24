@@ -218,6 +218,43 @@ test.group('The neutral view of a session', (group) => {
     assert.include(page.text(), 'Papy')
   })
 
+  test('LST-9 a session closed while a page is made shows no gift there: {page}')
+    .with([{ page: 'list' }, { page: 'wish' }] as const)
+    .run(async ({ assert, client }, { page }) => {
+      const { browser, ...addresses } = await scene(client)
+      await browser.open(`${addresses.list}?view=neutral`)
+      const { 'gifts-session': session } = browser.cookies()
+      aroundRequests(async (next) => {
+        await db.from('sessions').where('id', session).delete()
+        return next()
+      })
+      const answer = await browser.ask('get', addresses[page])
+      answer.assertStatus(302)
+      assert.equal(answer.header('location'), `${addresses[page]}?view=neutral`)
+      assert.notInclude(answer.text(), 'Papy')
+    })
+
+  test('LST-9 the copy of a former neutral view goes, and the current one stays', async ({
+    assert,
+    client,
+  }) => {
+    const { browser: signedIn, list } = await scene(client)
+    await signedIn.open(`${list}?view=neutral`)
+    const [held] = copies(signedIn.cookies())
+    const former = `${neutralViewCookie}-former`
+    const browser = cookieJar(client, { ...signedIn.cookies(), [former]: '1' })
+    const answer = await browser.ask('get', '/me')
+    answer.assertStatus(302)
+    const sent = [answer.header('set-cookie') ?? []].flat()
+    const names = sent.map((cookie) => cookie.split('=')[0])
+    assert.sameMembers(
+      names.filter((name) => name.startsWith(neutralViewCookie)),
+      [former, held]
+    )
+    browser.receive(answer)
+    assert.deepEqual(copies(browser.cookies()), [held])
+  })
+
   test('LST-9 a browser that only holds the former cookie stays in the neutral view: {first}')
     .with([{ first: 'page' }, { first: 'gift' }, { first: 'exit' }])
     .run(async ({ assert, client }, { first }) => {
