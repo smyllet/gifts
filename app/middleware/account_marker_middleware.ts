@@ -22,7 +22,8 @@ export default class AccountMarkerMiddleware {
       if (received) clearAccountMarker(ctx)
       return next()
     }
-    if (['GET', 'HEAD'].includes(ctx.request.method()) && received !== pageAccountMarker(ctx)) {
+    const marked = received && received === pageAccountMarker(ctx)
+    if (!marked && ['GET', 'HEAD'].includes(ctx.request.method())) {
       sendAccountMarker(ctx)
       return ctx.response
         .redirect()

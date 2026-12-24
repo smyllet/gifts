@@ -383,6 +383,21 @@ test('An expired CSRF cookie produces a visible message and allows a second logo
   await page.waitForURL('**/login')
 })
 
+test('Scripts read the marker of an Account session, which travels over HTTPS only', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enroll(assert, browserContext, 'Lunéale')
+  const cookies = await browserContext.cookies()
+  const [marker, session] = ['gifts-account-marker', 'gifts-session'].map(
+    (wanted) => cookies.find(({ name }) => name === wanted)!
+  )
+  assert.containSubset(marker, { path: '/', secure: true, httpOnly: false, sameSite: 'Lax' })
+  assert.containSubset(session, { path: '/', secure: true, httpOnly: true, sameSite: 'Lax' })
+  assert.closeTo(marker.expires, session.expires, 10)
+  assert.include(await page.evaluate(() => document.cookie), marker.value)
+})
+
 test('A cancelled Invitation confirmation focuses a plain-language retry message', async ({
   assert,
   browserContext,

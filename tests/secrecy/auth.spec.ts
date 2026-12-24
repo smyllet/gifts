@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
+import { accountMarkerCookie } from '#services/account_marker'
 import { createDemoLogin, demoPeople } from '#services/demo_account'
 import { createLink, tokenDigest } from '#services/one_time_link_service'
 import {
@@ -86,6 +87,11 @@ test('SEC-9 protects the signed-in home for an Admin and another Account')
             `/admin/groups/${groupId}`
           )
         const { observations, inspect } = observer(assert)
+        // Without its marker, a session receives the same one again before any page.
+        const unmarked = { ...sessionCookies(session), [accountMarkerCookie]: '' }
+        const marked = await client.get('/').cookies(unmarked).redirects(0)
+        inspect(marked, 302)
+        assert.equal(marked.cookie(accountMarkerCookie)?.value, sessionCookies(session)[accountMarkerCookie])
         for (const path of paths) {
           const response = await client.get(path).cookies(sessionCookies(session)).accept('html')
           inspect(response, 200)
