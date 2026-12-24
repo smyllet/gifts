@@ -552,6 +552,7 @@ a[href],
   width: 100%;
   max-width: none;
   max-height: 92dvh;
+  scroll-padding-block: 22px;
   margin: 0;
   padding: 22px 18px calc(18px + env(safe-area-inset-bottom, 0px));
   border: 0;
@@ -974,7 +975,7 @@ a[href],
 }
 
 /* The focused action stays clear of the header, the navigation and the notification. */
-.wish-card :is(a, button) {
+:is(.wish-card, .surprises-head) :is(a, button) {
   scroll-margin-block: 5rem calc(60px + 8rem);
 }
 
