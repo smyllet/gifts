@@ -259,6 +259,66 @@ test.group('Reservations on behalf of someone', (group) => {
     assert.isNull(await reservationOf(wish))
   })
 
+  test('RSV-7 an Admin no longer releases the gift of a Wish withdrawn since they opened the page', async ({
+    assert,
+    client,
+  }) => {
+    const { boss, owner, manager, member, group: rives, papy, list, wish } = await scene(client)
+    await joinGroup(admin.id, rives)
+    const other = await makeWish(list, 'Carafe')
+    const own = await makeWish(await makeList(admin.id, [rives]), 'Boussole')
+    const ids = [await makeReservation(zoe.id, wish), await makeReservation(papy, other)]
+    const hidden = await makeReservation(papy, own)
+    const paths = ids.map((id) => `/reservations/${id}`)
+    const { change } = (await secretsOf(client, boss, list)).wishes[wish]
+    assert.isNotNull(change.release)
+    const rows = () => db.from('reservations').orderBy('id')
+    const recipients = async () => {
+      const answers = [
+        await owner.send('delete', paths[0]),
+        await boss.send('delete', `/reservations/${hidden}`),
+        await owner.send('delete', `/reservations/${unknown}`),
+      ]
+      for (const answer of answers) answer.assertStatus(404)
+      return answers.map((answer) => answer.text())
+    }
+    const before = await recipients()
+
+    for (const [reader, id] of [
+      [owner, wish],
+      [owner, other],
+      [boss, own],
+    ] as const) {
+      const withdrawn = await reader.send('delete', `/wishes/${id}`)
+      withdrawn.assertStatus(200)
+    }
+    const kept = await rows()
+    assert.deepEqual(
+      kept.map(({ wish_id: id }) => id),
+      [null, null, null]
+    )
+    const [refused, ordinary] = [
+      await boss.send('delete', paths[0]),
+      await manager.send('delete', paths[0]),
+    ]
+    for (const answer of [refused, ordinary]) {
+      answer.assertStatus(403)
+      answer.assertBody({ message: forbidden })
+    }
+    assert.deepEqual(await recipients(), before)
+    assert.lengthOf(new Set(before), 1)
+    assert.deepEqual(await rows(), kept)
+
+    for (const [index, sender] of [member, manager].entries()) {
+      const released = await sender.send('delete', paths[index])
+      released.assertStatus(200)
+    }
+    assert.deepEqual(
+      (await rows()).map(({ id }) => id),
+      [hidden]
+    )
+  })
+
   test('RSV-7 a Manager of the Recipient, who gives nothing, is refused like any member', async ({
     client,
   }) => {

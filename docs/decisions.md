@@ -203,6 +203,7 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - Quand plusieurs Personnes sont proposées, aucune n'est cochée d'avance : le choix engage quelqu'un. Avec une seule, son nom est sur le bouton.
 - Changer de Variante demande que la Personne qui offre voie encore elle-même la Liste, même si son Manager la voit par un autre chemin : la nouvelle copie lui révélerait des données récentes.
 - Un Admin qui libère lit une confirmation sans « Personne n'est prévenu » : la spec prévoit de prévenir la Personne concernée, ce qui arrive en L17. D'ici là, rien à l'écran ne promet cette notification.
+- Un Admin ne libère que la Réservation d'un Souhait qui existe encore (A105). Depuis une page périmée, il effacerait sinon la trace que garde celui qui offre. Il lit alors le même refus 403 qu'un simple lecteur ; le Destinataire reçoit toujours 404, avant comme après le retrait.
 - La Vue neutre sert à parcourir : elle cache aussi modification, partage et suppression à un Manager. L'enfant qui tient l'appareil ne peut rien changer.
 - Une adresse avec `view` est neutre quelle que soit sa valeur. Le Destinataire, lui, reçoit la même page avec ou sans `view`.
 - La Vue neutre reste possible sur une Liste archivée, que seuls voient les Managers du Destinataire. La maquette ne la montrait pas ; la spec la donne à tout lecteur de la Liste.

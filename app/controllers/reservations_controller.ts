@@ -48,7 +48,8 @@ export default class ReservationsController {
       const viewer = personViewer(me)
       const found = await SecrecyService.reservation(trx, viewer, ctx.params.id)
       if (!found) return notFound(ctx)
-      if (!found.acted && !(admin && isAdmin))
+      // Once the Wish is withdrawn, its Reservation is only the giver's own trace.
+      if (!found.acted && !(admin && isAdmin && found.reservation.wishId))
         return ctx.response.forbidden({ message: ctx.i18n.t('reservations.forbidden') })
       return run(trx, found.reservation, viewer)
     })
