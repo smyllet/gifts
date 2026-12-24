@@ -95,7 +95,7 @@ test('LST-9 the neutral view shows no gift on any page, by any way, until it is 
   const sightings = await watchForGifts(page)
   assert.equal(page.url(), `${list}?view=neutral`)
   await page.getByText('Vue neutre activée.').waitFor()
-  await page.locator('#main-content:focus').waitFor()
+  await focused(page.getByRole('button', { name: 'Quitter la vue neutre' }))
   assert.equal(await trigger.count(), 0)
   assert.deepEqual(await seriousViolations(page), [])
 
@@ -193,6 +193,33 @@ test('LST-9 Back never finds an ordinary page seen before the neutral view: {way
     }
     assert.deepEqual(sightings.slice(0, 1), [])
   })
+
+test('The keyboard goes in and out of the neutral view without moving the page', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, errors } = await givenList(assert, browserContext, 'b00a')
+  const panel = page.getByRole('dialog')
+  const menu = page.getByRole('button', { name: 'Actions de la liste' })
+  const quit = page.getByRole('button', { name: 'Quitter la vue neutre' })
+  await tabTo(menu)
+  await page.keyboard.press('Enter')
+  await focused(page.getByRole('menuitem', { name: 'Vue neutre' }))
+  await page.keyboard.press('Enter')
+  await tabTo(panel.getByRole('button', { name: 'Vue neutre', exact: true }))
+  await page.keyboard.press('Enter')
+  await page.getByText('Vue neutre activée.').waitFor()
+  await focused(quit)
+  assert.equal(await page.evaluate(() => scrollY), 0)
+
+  await page.keyboard.press('Enter')
+  await tabTo(panel.getByRole('button', { name: 'Quitter', exact: true }))
+  await page.keyboard.press('Enter')
+  await page.getByText('Vue normale.').waitFor()
+  await focused(menu)
+  assert.equal(await page.evaluate(() => scrollY), 0)
+  assert.deepEqual(errors, [])
+})
 
 test('LST-9 a reservation under way when the neutral view opens shows nothing there', async ({
   assert,

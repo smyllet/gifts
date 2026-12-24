@@ -166,7 +166,7 @@ test('The keyboard alone reserves, buys and releases at 360px and 200% text', as
   await fits()
   await page.keyboard.press('Enter')
   await page.getByRole('button', { name: 'Je l’offre : Écharpe' }).waitFor()
-  await page.locator('#main-content:focus').waitFor()
+  await focused(page.getByRole('link', { name: 'Écharpe', exact: true }))
   assert.deepEqual(errors, [])
 })
 

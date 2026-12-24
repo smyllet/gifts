@@ -1,0 +1,193 @@
+/// <reference lib="dom" />
+import { DatabaseSync } from 'node:sqlite'
+import { test } from '@japa/runner'
+import type { Locator, Page } from 'playwright'
+import { production } from '../bootstrap.js'
+import { card, focused, member, phone, shareList, tabTo } from './gifts.js'
+
+const sizes = [
+  { width: 390, height: 844 },
+  { width: 390, height: 900 },
+  { width: 412, height: 915 },
+  { width: 360, height: 640 },
+  { width: 1280, height: 800 },
+]
+const keyed = (prefix: string) =>
+  sizes.map((size, index) => ({ key: `${prefix}${index}`, ...size }))
+
+/** Height hidden from the element that has the focus: by the window, a fixed bar or the notification. */
+function hiddenPart(target: Locator) {
+  return target.evaluate(async (element) => {
+    await new Promise(requestAnimationFrame)
+    const { left, right, top, bottom, height } = element.getBoundingClientRect()
+    let hidden = Math.max(0, -top, bottom - innerHeight)
+    for (const cover of document.querySelectorAll('.detail-action, .app-navigation, .toast')) {
+      const box = cover.getBoundingClientRect()
+      const isOver =
+        !cover.contains(element) && cover.checkVisibility() && box.left < right && box.right > left
+      if (isOver) hidden = Math.max(hidden, Math.min(bottom, box.bottom) - Math.max(top, box.top))
+    }
+    return Math.min(height, Math.round(hidden))
+  })
+}
+
+const scrolled = (page: Page) => page.evaluate(() => scrollY)
+
+test('The focus goes back to the card of a gift just released at {width}x{height}')
+  .with(keyed('d10'))
+  .run(async ({ assert, browserContext }, { key, width, height }) => {
+    await using giverContext = await browserContext.browser()!.newContext(phone)
+    await member(assert, browserContext, `Clémentin-${key}`)
+    const { page, errors } = await member(assert, giverContext, `Ondeline-${key}`)
+    const { list } = shareList(key, `Clémentin-${key}`, [`Ondeline-${key}`], 9)
+    await page.setViewportSize({ width, height })
+    await page.goto(list)
+    const give = page.getByRole('button', { name: 'Je l’offre : Bougie 6' })
+    await tabTo(give)
+    await page.keyboard.press('Enter')
+    await focused(page.getByRole('button', { name: 'Je l’ai acheté : Bougie 6' }))
+    await tabTo(page.getByRole('button', { name: 'Actions pour Bougie 6' }), 'Shift+Tab')
+    await page.keyboard.press('Enter')
+    await focused(page.getByRole('menuitem').first())
+    await page.keyboard.press('End')
+    await focused(page.getByRole('menuitem', { name: 'Je ne l’offre plus' }))
+    await page.keyboard.press('Enter')
+    await tabTo(page.getByRole('dialog').getByRole('button', { name: 'Ne plus l’offrir' }))
+    await page.keyboard.press('Enter')
+    await give.waitFor()
+
+    const link = page.getByRole('link', { name: 'Bougie 6', exact: true })
+    await focused(link)
+    assert.equal(await hiddenPart(link), 0)
+    const before = await scrolled(page)
+    await page.keyboard.press('Tab')
+    await focused(give)
+    assert.equal(await hiddenPart(give), 0)
+    assert.isBelow(Math.abs((await scrolled(page)) - before), height / 2)
+    assert.deepEqual(errors, [])
+  })
+
+test('The focus goes back to the card when someone was faster while the panel was open', async ({
+  assert,
+  browserContext,
+}) => {
+  await using giverContext = await browserContext.browser()!.newContext(phone)
+  await using otherContext = await browserContext.browser()!.newContext(phone)
+  await member(assert, browserContext, 'Clémentin-d110')
+  const { page, errors } = await member(assert, giverContext, 'Ondeline-d110')
+  const other = await member(assert, otherContext, 'Isoline-d110')
+  const { list } = shareList('d110', 'Clémentin-d110', ['Ondeline-d110', 'Isoline-d110'])
+  await page.goto(list)
+  await tabTo(page.getByRole('button', { name: 'Je l’offre : Écharpe' }))
+  await page.keyboard.press('Enter')
+  const panel = page.getByRole('dialog')
+  await panel.getByRole('radio', { name: /Rouge/ }).and(page.locator(':focus')).waitFor()
+
+  await other.page.goto(list)
+  await other.page.getByRole('button', { name: 'Je l’offre : Écharpe' }).click()
+  await other.page.getByRole('radio', { name: /Bleue/ }).check()
+  await other.page.getByRole('dialog').getByRole('button', { name: 'Je l’offre' }).click()
+  await card(other.page, 'Écharpe').getByText('Tu l’offres · Réservé').waitFor()
+
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Enter')
+  await card(page, 'Écharpe').getByText('Réservé par Isoline-d110').waitFor()
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'hidden' })
+  await focused(page.getByRole('link', { name: 'Écharpe', exact: true }))
+  assert.deepEqual(errors, [])
+})
+
+test('The focus is not lost with the card of a Wish withdrawn before its gift is released', async ({
+  assert,
+  browserContext,
+}) => {
+  await using giverContext = await browserContext.browser()!.newContext(phone)
+  await member(assert, browserContext, 'Clémentin-d120')
+  const { page, errors } = await member(assert, giverContext, 'Ondeline-d120')
+  const { list, lantern } = shareList('d120', 'Clémentin-d120', ['Ondeline-d120'])
+  await page.goto(list)
+  await page.getByRole('button', { name: 'Je l’offre : Lanterne' }).click()
+  await page.getByRole('button', { name: 'Actions pour Lanterne' }).click()
+  await page.getByRole('menuitem', { name: 'Je ne l’offre plus' }).click()
+  const submit = page.getByRole('dialog').getByRole('button', { name: 'Ne plus l’offrir' })
+  await submit.waitFor()
+  {
+    using fixture = new DatabaseSync(production.databasePath)
+    const id = lantern.split('/').at(-1)!
+    fixture
+      .prepare(
+        "UPDATE reservations SET wish_id = NULL, withdrawn_at = '2026-01-01' WHERE wish_id = ?"
+      )
+      .run(id)
+    fixture.prepare('DELETE FROM wishes WHERE id = ?').run(id)
+  }
+  await submit.click()
+  await card(page, 'Lanterne').waitFor({ state: 'detached' })
+  await page.locator('#main-content:focus').waitFor()
+  assert.deepEqual(errors, [])
+})
+
+test('No fixed bar hides what the keyboard reaches on a Wish at {width}x{height}')
+  .with(keyed('d20'))
+  .run(async ({ assert, browserContext }, { key, width, height }) => {
+    await using giverContext = await browserContext.browser()!.newContext(phone)
+    await member(assert, browserContext, `Clémentin-${key}`)
+    const { page, errors } = await member(assert, giverContext, `Ondeline-${key}`)
+    const { scarf } = shareList(key, `Clémentin-${key}`, [`Ondeline-${key}`])
+    {
+      using fixture = new DatabaseSync(production.databasePath)
+      const id = scarf.split('/').at(-1)!
+      fixture.prepare("UPDATE wishes SET url = 'https://exemple.test/' WHERE id = ?").run(id)
+      const variant = fixture.prepare(
+        "INSERT INTO wish_variants (id, wish_id, name, url, is_preferred, position) VALUES (?, ?, ?, 'https://exemple.test/', 0, ?)"
+      )
+      for (let rank = 2; rank < 10; rank++) variant.run(`${id}-${rank}`, id, `Teinte ${rank}`, rank)
+    }
+    await page.setViewportSize({ width, height })
+    await page.goto(scarf)
+    const links = page.getByRole('link', { name: /Voir sur exemple.test/ })
+    assert.equal(await links.count(), 9)
+    const back = page.locator('.page-back')
+    const action = page.getByRole('button', { name: 'Je l’offre : Écharpe' })
+    const hidden: Array<[string, number, number]> = []
+    const walk = async (press: 'Tab' | 'Shift+Tab', stops: Locator[]) => {
+      for (const [index, stop] of stops.entries()) {
+        await page.keyboard.press(press)
+        await focused(stop)
+        const part = await hiddenPart(stop)
+        if (part) hidden.push([press, index, part])
+      }
+    }
+    await tabTo(back)
+    const all = await links.all()
+    await walk('Tab', [...all, action])
+    await walk('Shift+Tab', [...all.toReversed(), back])
+    assert.deepEqual(hidden, [])
+    assert.deepEqual(errors, [])
+  })
+
+test('The notification leaves the focused action of the last Wish visible at {width}x{height}')
+  .with(keyed('d30'))
+  .run(async ({ assert, browserContext }, { key, width, height }) => {
+    await using giverContext = await browserContext.browser()!.newContext(phone)
+    await member(assert, browserContext, `Clémentin-${key}`)
+    const { page, errors } = await member(assert, giverContext, `Ondeline-${key}`)
+    const { list, scarf } = shareList(key, `Clémentin-${key}`, [`Ondeline-${key}`], 5)
+    {
+      using fixture = new DatabaseSync(production.databasePath)
+      fixture.prepare('UPDATE wishes SET position = 99 WHERE id = ?').run(scarf.split('/').at(-1)!)
+    }
+    await page.setViewportSize({ width, height })
+    await page.goto(list)
+    await tabTo(page.getByRole('button', { name: 'Je l’offre : Écharpe' }))
+    await page.keyboard.press('Enter')
+    await page.getByRole('radio', { name: /Rouge/ }).and(page.locator(':focus')).waitFor()
+    await page.keyboard.press('Space')
+    await page.keyboard.press('Enter')
+    const buy = page.getByRole('button', { name: 'Je l’ai acheté : Écharpe' })
+    await focused(buy)
+    await page.locator('.toast').filter({ hasText: 'Réservé.' }).waitFor()
+    assert.equal(await hiddenPart(buy), 0)
+    assert.deepEqual(errors, [])
+  })

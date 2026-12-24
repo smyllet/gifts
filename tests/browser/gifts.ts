@@ -98,9 +98,9 @@ export const card = (page: Page, title: string) =>
 export const focused = (target: Locator) =>
   target.and(target.page().locator(':focus-visible')).waitFor()
 
-export async function tabTo(target: Locator) {
+export async function tabTo(target: Locator, key: 'Tab' | 'Shift+Tab' = 'Tab') {
   for (let tab = 0; tab < 30; tab++) {
-    await target.page().keyboard.press('Tab')
+    await target.page().keyboard.press(key)
     if (await target.evaluate((element) => element.matches(':focus-visible'))) break
   }
   await focused(target)

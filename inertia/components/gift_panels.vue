@@ -19,6 +19,8 @@ const gift = ref<GiftState>()
 const variantId = ref<string | null>(null)
 const giverId = ref<string | null>(null)
 const refusal = ref<FieldError>()
+/** Takes the focus back when the button that opened a panel is gone: the title of its card. */
+const cardTitle = ref<string>()
 const giving = computed(() => Boolean(gift.value?.give))
 const giver = computed(() => props.secrets.givers.find(({ id }) => id === giverId.value))
 const complete = computed(
@@ -45,6 +47,7 @@ async function run(action: GiftAction, chosen: GiftState, trigger: HTMLElement |
   gift.value = chosen
   variantId.value = change?.variantId ?? null
   giverId.value = only
+  cardTitle.value = trigger?.closest('.wish-card')?.querySelector('.wish-link')?.id
   refusal.value = undefined
   await nextTick()
   return (action === 'release' ? release : choice).value?.open(trigger)
@@ -117,6 +120,7 @@ defineExpose({ run, pending })
     :labels="labels"
     :submit-label="giving ? (giver?.text ?? secrets.labels.give!) : secrets.labels.save!"
     :waiting="!complete"
+    :focus-target="cardTitle"
     :announce="announce"
     :request="request"
     @refused="refused"
@@ -190,6 +194,7 @@ defineExpose({ run, pending })
     :labels="labels"
     :submit-label="secrets.labels.release_submit"
     :help="gift.change.release.help"
+    :focus-target="cardTitle"
     :announce="announce"
   />
 </template>

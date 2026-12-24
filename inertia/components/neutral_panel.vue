@@ -36,7 +36,11 @@ function onClose() {
   const focused = document.activeElement
   if (focused && focused !== document.body && !dialog.value?.element?.contains(focused)) return
   if (opener?.isConnected) opener.focus()
-  else document.getElementById('main-content')?.focus()
+  else {
+    // One view opens the panel from the menu, the other from the banner.
+    const other = '.secrecy-banner button, .list-header .action-menu-trigger'
+    document.querySelector<HTMLElement>(other)?.focus()
+  }
 }
 
 /** The page replaces this one, so that « Précédent » does not come back to it. */

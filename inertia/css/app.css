@@ -978,6 +978,13 @@ a[href],
   scroll-margin-block: 5rem calc(60px + 8rem);
 }
 
+/* The last card needs room below it to do so. */
+@media (width < 48rem) {
+  .app-content > main:has(.wish-card) {
+    padding-bottom: 8rem;
+  }
+}
+
 .me-page > [role='alert'] + form {
   margin-top: -1rem;
 }
@@ -1961,6 +1968,11 @@ a[href],
 
     .has-action .app-content > main {
       padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+    }
+
+    /* What the keyboard reaches stays above the bar. */
+    .has-action .app-content :is(a, button) {
+      scroll-margin-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
     }
 
     .detail-action {

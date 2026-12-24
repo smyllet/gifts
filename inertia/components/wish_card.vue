@@ -25,7 +25,7 @@ defineProps<{ wish: WishCard; gift?: GiftState; wishLabels: Record<string, strin
       <div class="wish-card-head">
         <div class="wish-heading">
           <h3 class="wish-title">
-            <Link class="wish-link" :href="wish.href">
+            <Link :id="`wish-${wish.id}`" class="wish-link" :href="wish.href">
               <bdi>{{ wish.title }}</bdi>
             </Link>
           </h3>
