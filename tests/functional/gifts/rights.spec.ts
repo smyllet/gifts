@@ -1,0 +1,309 @@
+import { randomUUIDv7 } from 'node:crypto'
+import { test } from '@japa/runner'
+import type { ApiClient } from '@japa/api-client'
+import db from '@adonisjs/lucid/services/db'
+import limiter from '@adonisjs/limiter/services/main'
+import { demoPeople } from '#services/demo_account'
+import { acknowledge, giftCards, giftScene, giftsPage, onlyCard } from '#tests/helpers/gifts'
+import { appoint, leaveGroup, makeList, makePerson, visit } from '#tests/helpers/lists'
+import { clearPeople, makeReservation, reservationOf } from '#tests/helpers/reservations'
+import { comparable, makeSurprise, type Member } from '#tests/helpers/surprises'
+import { imageStatus, makeImage, makeWish } from '#tests/helpers/wishes'
+
+const [admin, lea, paul, zoe] = demoPeople
+
+/** Every address of a gift answers this Account as an unknown one does. */
+async function hidden(client: ApiClient, reader: Member, id: string) {
+  const calls = (gift: string) => [
+    visit(client, reader.cookies, `/gifts/${gift}`),
+    reader.send('post', `/gifts/${gift}/acknowledge`, { seen: 'withdrawn' }),
+  ]
+  const before = await db.from('reservations').where('id', id).first()
+  const answers = await Promise.all(calls(id))
+  const unknown = await Promise.all(calls(randomUUIDv7()))
+  const same = answers.every(
+    (answer, index) =>
+      JSON.stringify(comparable(answer)).replaceAll(id, 'ID') ===
+      JSON.stringify(comparable(unknown[index]!)).replaceAll(/[\da-f]{8}-[\da-f-]{27}/g, 'ID')
+  )
+  const after = await db.from('reservations').where('id', id).first()
+  return {
+    statuses: answers.map((answer) => answer.status()),
+    same,
+    untouched: JSON.stringify(before) === JSON.stringify(after),
+  }
+}
+const nothing = { statuses: [404, 404], same: true, untouched: true }
+
+test.group('Rights on my gifts', (group) => {
+  group.each.setup(async () => {
+    const clear = async () => {
+      await clearPeople()
+      await limiter.clear()
+    }
+    await clear()
+    return clear
+  })
+
+  test('GFT-6 Marie, Manager of Papy, never learns what he gives her, even once it is withdrawn')
+    .with(['reserved', 'Wish removed', 'List removed', 'List archived', 'received'])
+    .run(async ({ assert, client }, state) => {
+      const { owner, papy, list, group: rives } = await giftScene(client)
+      const image = await makeImage(lea.id)
+      const other = await makeList(paul.id, [rives])
+      const known = await makeWish(other, 'Rabot', { price_cents: 100 })
+      await makeReservation(papy, known)
+      const query = `?person=${papy}`
+      const past = `${query}&tab=past`
+      const read = async () => [
+        await giftsPage(client, owner, query),
+        await giftsPage(client, owner, past),
+      ]
+      const without = await read()
+      const wish = await makeWish(list, 'Théière', { price_cents: 5000, image_id: image })
+      const id = await makeReservation(papy, wish)
+      if (state === 'Wish removed') await owner.send('delete', `/wishes/${wish}`)
+      if (state === 'List removed') await owner.send('delete', `/lists/${list}`)
+      const now = new Date().toISOString()
+      if (state === 'List archived')
+        await db.from('lists').where('id', list).update({ archived_at: now })
+      if (state === 'received')
+        await db.from('wishes').where('id', wish).update({ received_at: now })
+      assert.deepEqual(await read(), without)
+      assert.notInclude(JSON.stringify(await read()), id)
+      assert.notInclude(JSON.stringify(await read()), 'Théière')
+      assert.deepEqual(await hidden(client, owner, id), nothing)
+      for (const [method, body] of [
+        ['put', { status: 'bought' }],
+        ['delete', {}],
+      ] as const)
+        (await owner.send(method, `/reservations/${id}`, body)).assertStatus(404)
+      if (state.endsWith('removed'))
+        assert.equal(await imageStatus(client, owner.cookies, image), 404)
+    })
+
+  test('GFT-7 the second Manager of Papy sees it, with its picture and its actions')
+    .with([false, true])
+    .run(async ({ assert, client }, removed) => {
+      const { owner, giver, papy, list } = await giftScene(client)
+      const image = await makeImage(lea.id)
+      const wish = await makeWish(list, 'Théière', { price_cents: 5000, image_id: image })
+      const id = await makeReservation(papy, wish)
+      if (removed) await owner.send('delete', `/lists/${list}`)
+      const card = await onlyCard(client, giver, `?person=${papy}`)
+      assert.equal(card.title, 'Théière')
+      assert.equal(await imageStatus(client, giver.cookies, image), 200)
+      const detail = await visit(client, giver.cookies, `/gifts/${id}`)
+      detail.assertStatus(200)
+      if (removed) {
+        assert.equal(card.alerts[0]!.help, `${lea.name} ne sait pas que Papy l’avait réservé.`)
+        const kept = await acknowledge(giver, card, 'withdrawn')
+        kept.assertStatus(200)
+      }
+      const bought = await giver.send('put', card.gift.change!.url, { status: 'bought' })
+      bought.assertStatus(200)
+    })
+
+  test('GFT-9 the copy answers 404 to anyone but its giver and their Managers')
+    .with([
+      'member',
+      'other Group',
+      'Admin',
+      'Recipient',
+      'indirect Manager',
+      'former Manager',
+      'Manager of the Recipient',
+    ])
+    .run(async ({ assert, client }, reader) => {
+      const { boss, owner, giver, member, group: rives, papy, list } = await giftScene(client)
+      const wish = await makeWish(list, 'Théière')
+      const byPapy = ['indirect Manager', 'former Manager'].includes(reader)
+      const id = await makeReservation(byPapy ? papy : paul.id, wish)
+      if (reader === 'other Group') await leaveGroup(zoe.id, rives)
+      if (reader === 'indirect Manager') await appoint(admin.id, paul.id)
+      if (reader === 'former Manager')
+        await db.from('managers').where('manager_person_id', paul.id).delete()
+      if (reader === 'Manager of the Recipient') await appoint(zoe.id, lea.id)
+      const who = {
+        'member': member,
+        'other Group': member,
+        'Admin': boss,
+        'Recipient': owner,
+        'indirect Manager': boss,
+        'former Manager': giver,
+        'Manager of the Recipient': member,
+      }[reader]!
+      for (const withdrawn of [false, true]) {
+        if (withdrawn) await owner.send('delete', `/wishes/${wish}`)
+        assert.deepEqual(await hidden(client, who, id), nothing)
+        assert.lengthOf(await giftCards(client, who), 0)
+      }
+    })
+
+  test('a Recipient who is an Admin has no more right than another', async ({ assert, client }) => {
+    const { owner, papy, list } = await giftScene(client)
+    await db.from('accounts').where('person_id', lea.id).update({ is_admin: true })
+    const id = await makeReservation(papy, await makeWish(list, 'Théière'))
+    assert.deepEqual(await hidden(client, owner, id), nothing)
+    assert.lengthOf(await giftCards(client, owner, `?person=${papy}`), 0)
+  })
+
+  test('the Manager of a giver sees nothing of a Recipient they do not see', async ({
+    assert,
+    client,
+  }) => {
+    const { boss, owner, list } = await giftScene(client)
+    await appoint(admin.id, paul.id)
+    const wish = await makeWish(list, 'Théière')
+    await makeReservation(paul.id, wish)
+    const before = await onlyCard(client, boss, `?person=${paul.id}`)
+    assert.isNull(before.access)
+    await db.from('list_groups').delete()
+    const without = await onlyCard(client, boss, `?person=${paul.id}`)
+    assert.isNotNull(without.access)
+    await owner.send('put', `/wishes/${wish}`, { title: 'Bouilloire' })
+    assert.deepEqual(await onlyCard(client, boss, `?person=${paul.id}`), without)
+  })
+
+  test('MGR-3 managing Papy, who manages Mamie, gives neither her Drafts nor her gifts', async ({
+    assert,
+    client,
+  }) => {
+    const { boss, member, group: rives, list } = await giftScene(client)
+    // Admin manages Zoé, who manages Mamie.
+    await appoint(admin.id, zoe.id)
+    const mamie = await makePerson('Mamie', [rives])
+    await appoint(zoe.id, mamie)
+    const draft = await makeList(mamie)
+    const secret = await makeWish(draft, 'Châle')
+    const id = await makeReservation(mamie, await makeWish(list, 'Théière'))
+    const direct = await visit(client, member.cookies, `/gifts?person=${mamie}`)
+    direct.assertStatus(200)
+    const indirect = await visit(client, boss.cookies, `/gifts?person=${mamie}`)
+    const unknown = await visit(client, boss.cookies, `/gifts?person=${randomUUIDv7()}`)
+    indirect.assertStatus(404)
+    assert.equal(
+      JSON.stringify(comparable(indirect)).replaceAll(/[\da-f]{8}-[\da-f-]{27}/g, 'ID'),
+      JSON.stringify(comparable(unknown)).replaceAll(/[\da-f]{8}-[\da-f-]{27}/g, 'ID')
+    )
+    assert.deepEqual(await hidden(client, boss, id), nothing)
+    const people = (await giftsPage(client, boss)).people.map(({ name }) => name)
+    assert.deepEqual(people, ['Moi', zoe.name])
+    for (const path of [`/lists/${draft}`, `/wishes/${secret}`])
+      (await visit(client, boss.cookies, path)).assertStatus(404)
+  })
+
+  test('only a Person I manage has a tab of gifts: anyone else is unknown', async ({
+    assert,
+    client,
+  }) => {
+    const { boss, giver, member, papy } = await giftScene(client)
+    const unknown = await visit(client, member.cookies, `/gifts?person=${randomUUIDv7()}`)
+    unknown.assertStatus(404)
+    for (const [reader, person] of [
+      [member, papy],
+      [member, lea.id],
+      [boss, papy],
+      [giver, lea.id],
+      [member, 'papy'],
+    ] as const)
+      (await visit(client, reader.cookies, `/gifts?person=${person}`)).assertStatus(404)
+    await db.from('managers').where('manager_person_id', paul.id).delete()
+    const former = await visit(client, giver.cookies, `/gifts?person=${papy}`)
+    former.assertStatus(404)
+    assert.deepEqual(
+      (await giftsPage(client, giver)).people.map(({ name }) => name),
+      ['Moi']
+    )
+  })
+
+  test('without a session nothing can be acknowledged', async ({ assert, client }) => {
+    const { list } = await giftScene(client)
+    const wish = await makeWish(list, 'Théière')
+    const id = await makeReservation(paul.id, wish)
+    const answer = await client
+      .post(`/gifts/${id}/acknowledge`)
+      .accept('json')
+      .redirects(0)
+      .json({ seen: 'withdrawn' })
+    assert.notEqual(answer.status(), 200)
+    assert.isNull((await reservationOf(wish)).acknowledged_at)
+  })
+})
+
+test.group('My gifts in the neutral view', (group) => {
+  group.each.setup(async () => {
+    await clearPeople()
+    return clearPeople
+  })
+
+  test('no address of a gift shows one, and the page is the same with or without gifts', async ({
+    assert,
+    client,
+  }) => {
+    const { giver, papy, list } = await giftScene(client)
+    const cookies = { ...giver.cookies, 'gifts-neutral-view': '1' }
+    const read = async () => {
+      const page = await visit(client, cookies, '/gifts?view=neutral')
+      page.assertStatus(200)
+      return page.body()
+    }
+    const without = await read()
+    const id = await makeReservation(paul.id, await makeWish(list, 'Théière'))
+    await makeReservation(papy, await makeSurprise(list, zoe.id))
+    assert.deepEqual(await read(), without)
+    assert.isTrue(without.props.neutral.active)
+    assert.isUndefined(without.props.groups)
+    for (const path of [
+      '/gifts',
+      '/gifts?tab=past',
+      `/gifts?person=${papy}`,
+      `/gifts/${id}`,
+      `/gifts/${id}?view=neutral`,
+      `/gifts/${randomUUIDv7()}`,
+    ]) {
+      const answer = await visit(client, cookies, path)
+      answer.assertStatus(302)
+      answer.assertHeader('location', '/gifts?view=neutral')
+    }
+  })
+
+  test('its actions are refused, and the way out leads back to the gifts', async ({
+    assert,
+    client,
+  }) => {
+    const { giver, owner, list } = await giftScene(client)
+    const wish = await makeWish(list, 'Théière')
+    const id = await makeReservation(paul.id, wish)
+    await owner.send('delete', `/wishes/${wish}`)
+    const card = await onlyCard(client, giver)
+    const send = (path: string, body: object) =>
+      giver.send('post', path, body).cookie('gifts-neutral-view', '1')
+    const { body } = card.alerts[0]!.acknowledge!
+    const refused = await send(card.acknowledgeUrl, body)
+    refused.assertStatus(409)
+    assert.deepEqual(refused.body(), {
+      message: 'La vue neutre est activée dans ce navigateur : rien n’a changé.',
+    })
+    const row = await db.from('reservations').where('id', id).firstOrFail()
+    assert.isNull(row.acknowledged_at)
+    const left = await giver
+      .send('delete', '/neutral-view', { page: '/gifts' })
+      .cookie('gifts-neutral-view', '1')
+    left.assertStatus(303)
+    left.assertHeader('location', '/gifts')
+  })
+
+  test('an ordinary page tells the guard of the browser that it holds Secrets', async ({
+    assert,
+    client,
+  }) => {
+    const { giver, list } = await giftScene(client)
+    const id = await makeReservation(paul.id, await makeWish(list, 'Théière'))
+    for (const path of ['/gifts', `/gifts/${id}`]) {
+      const page = await visit(client, giver.cookies, path)
+      assert.deepEqual(page.body().props.neutral, { active: false })
+      page.assertHeader('cache-control', 'private, no-store')
+    }
+  })
+})
