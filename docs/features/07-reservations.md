@@ -46,7 +46,7 @@ Dire « je l'offre », pour que personne d'autre ne l'achète, sans que le Desti
 ### Affichage
 - États : [ui.md](../ui.md#états-dun-souhait-pour-les-autres).
 - Bandeau en haut de la Liste d'un autre : « Léa ne voit pas ces informations ». Pour une Personne sans Compte : « Léo ne doit pas voir cet écran », avec le raccourci « Vue neutre ».
-- Dans un navigateur en [Vue neutre](05-lists.md#vue-neutre), réserver, acheter, changer de Variante ou libérer est refusé (409) par un message unique, avant le formulaire, les droits et l'état : il ne nomme personne et ne dit pas si le Souhait est réservé. Le 404 du Destinataire et d'un identifiant inconnu passe avant.
+- Dans un navigateur en [Vue neutre](05-lists.md#vue-neutre), réserver, acheter, changer de Variante ou libérer est refusé (409) par un message unique, avant le formulaire, les droits et l'état : il ne nomme personne et ne dit pas si le Souhait est réservé. Pour un Souhait, qui n'est pas un secret, le 404 du Destinataire et d'un identifiant inconnu passe avant. Pour une Réservation, la Vue neutre passe la première : tout identifiant, réel, disparu, inconnu ou mal formé, reçoit ce même 409 sans être cherché. Le 404 du Destinataire vaut donc hors Vue neutre ; dans les deux vues, il reçoit la réponse d'un identifiant inventé.
 
 ## Données
 `reservations`, lue et écrite par `SecrecyService` seulement.

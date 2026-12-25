@@ -215,7 +215,7 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - Un cookie sans identifiant d'entrée est une copie fausse comme une autre : le serveur l'efface, et il ne fait ni entrer ni sortir. Ce format n'a existé que pendant l'écriture du lot L10, jamais dans une version publiée ; le reprendre réactivait la Vue neutre quand la réponse à « Quitter » se perdait (R49).
 - Une adresse ordinaire est redirigée vers l'adresse neutre plutôt que calculée neutre sur place : l'écran, l'adresse et l'historique disent la même chose.
 - Une page neutre rouverte après « Quitter » (« Précédent », onglet oublié) remet tout le navigateur en Vue neutre. L'erreur va dans le sens sûr, et « Quitter » reste à un geste.
-- Les actions de réservation sont refusées en Vue neutre par un 409 unique (R48). Leurs réponses ordinaires nomment celui qui offre ou disent l'état : les refuser toutes de la même façon évite de trier. Le contrôle d'accès passe avant : agir sur un Souhait ou une Réservation inconnus, invisibles ou destinés à l'Acteur garde son 404.
+- Les actions de réservation sont refusées en Vue neutre par un 409 unique (R48). Leurs réponses ordinaires nomment celui qui offre ou disent l'état : les refuser toutes de la même façon évite de trier. Le contrôle d'accès passe avant : agir sur une Liste ou un Souhait inconnus, invisibles ou destinés à l'Acteur garde son 404. Pour une Surprise ou une Réservation, c'est l'inverse depuis L11 (R51).
 - Le message d'une action de réservation (« Noté comme acheté », « Papy vient de le réserver ») disparaît quand sa page devient neutre, par exemple parce qu'un autre onglet y est entré entre-temps. Seul le refus propre à la Vue neutre reste : il ne dit rien du Souhait.
 - Une réponse déjà partie du serveur au moment d'entrer arrive quand même au navigateur, qui ne l'affiche pas. Rien ne peut la rappeler.
 - Une réponse en retard d'une session fermée n'efface pas la copie. Se déconnecter et se connecter l'effacent, et une nouvelle session commence en vue ordinaire.
@@ -227,7 +227,8 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 
 ## L11 — Surprises
 
-- Les droits se lisent dans l'ordre : 404 pour le Destinataire et pour qui ne voit pas la Liste, 403 pour un lecteur qui ne peut pas agir, 409 sur une Liste archivée, puis le formulaire. Tout est relu dans la transaction.
+- En Vue neutre, une action dont l'identifiant désigne une Surprise ou une Réservation est refusée avant de le chercher : même 409 pour tout identifiant, réel, disparu, inconnu, invisible, mal formé ou destiné à l'Acteur (R51). Un 404 à côté du 409 disait lesquels existent. SUR-2, RSV-7 et RSV-8, qui promettent 404 au Destinataire, se lisent hors Vue neutre ; dans les deux vues, il reçoit la réponse d'un identifiant inventé. Une Liste et un Souhait ne sont pas secrets : leur 404 passe toujours avant.
+- Hors Vue neutre, les droits se lisent dans l'ordre : 404 pour le Destinataire et pour qui ne voit pas la Liste, 403 pour un lecteur qui ne peut pas agir, 409 sur une Liste archivée, puis le formulaire. Tout est relu dans la transaction.
 - Un Manager du Destinataire qui n'est pas celui de l'auteur lit la Surprise comme les autres, et reçoit 403 s'il veut la changer.
 - L'auteur qui a perdu l'accès à la Liste reçoit 404 : la page lui montrerait des données récentes, dont la Réservation. Même analogie qu'en L10 pour la Variante. Ses Managers qui voient la Liste gardent la main.
 - « Je l'offre moi-même » engage la Personne au nom de qui la Surprise est proposée. Quand c'est une autre, la case porte son nom (« Lumine l'offre »).

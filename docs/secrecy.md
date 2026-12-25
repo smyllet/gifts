@@ -45,7 +45,7 @@ La seconde crée un **angle mort** : si Marie est la seule Manager de Papy, pers
 | Compteurs et totaux | Aucun compteur calculé avec des Réservations ou des Surprises n'est envoyé à D, même à zéro ou sous la forme « 3 masqués » |
 | Ordre des Souhaits | Ne dépend jamais des Réservations |
 | Identifiants | UUID partout, jamais de numéro qui se suit : un trou révélerait une Surprise |
-| Ressource secrète appelée par D (URL d'une Surprise, d'une Réservation, de son image) | 404, identique à celle d'un identifiant qui n'existe pas |
+| Ressource secrète appelée par D (URL d'une Surprise, d'une Réservation, de son image) | 404, identique à celle d'un identifiant qui n'existe pas. En Vue neutre, toute action sur une Surprise ou une Réservation reçoit le même 409, pour tout lecteur et tout identifiant, sans que celui-ci soit cherché |
 | D, ou son Manager en son nom, essaie de réserver sur la Liste de D | 404, **avant** de regarder si le Souhait est déjà réservé |
 | Image d'un Souhait retiré par D | 404 pour D, même si elle est conservée pour la personne qui avait réservé |
 | « Mes cadeaux » de Papy, lus par sa Manager Marie | Les cadeaux destinés à Marie n'y figurent pas, et rien ne signale leur absence |

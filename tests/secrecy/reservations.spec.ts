@@ -600,6 +600,24 @@ test('A browser in the neutral view gets no Secret at any address, nor in any an
               inspect(refused, 409)
               refusals.push(refused.text())
             }
+          // A Surprise or a Reservation is one Secret: not even its existence shows.
+          for (const id of [...surpriseIds(ids), unknown])
+            for (const refused of [
+              await send('put', `/surprises/${id}`, surpriseForm()),
+              await send('delete', `/surprises/${id}`),
+              await send('post', `/surprises/${id}/reservation`),
+            ]) {
+              inspect(refused, 409)
+              refusals.push(refused.text())
+            }
+          for (const id of [ids.reservedGift, ids.surpriseReservedGift, ids.withdrawnGift, unknown])
+            for (const refused of [
+              await send('put', `/reservations/${id}`, { status: 'bought' }),
+              await send('delete', `/reservations/${id}`),
+            ]) {
+              inspect(refused, 409)
+              refusals.push(refused.text())
+            }
           assert.lengthOf(new Set(refusals), 1)
           for (const page of pages) inspect(await send('delete', '/neutral-view', { page }), 303)
           return observations
@@ -665,16 +683,8 @@ test('The Recipient reads and changes the same whether their browser is in the n
           }
         for (const id of [...gifts, unknown])
           inspect(await send('post', `/wishes/${id}/reservation`), 404)
-        for (const id of [ids.reservedGift, ids.boughtGift, ids.surpriseReservedGift, unknown]) {
-          inspect(await send('put', `/reservations/${id}`, { status: 'bought' }), 404)
-          inspect(await send('delete', `/reservations/${id}`), 404)
-        }
-        for (const id of [ids.surpriseFree, ids.surpriseReserved, unknown]) {
+        for (const id of [ids.surpriseFree, ids.surpriseReserved, unknown])
           inspect(await visit(client, browser, `/surprises/${id}`), 404)
-          inspect(await send('put', `/surprises/${id}`, surpriseForm()), 404)
-          inspect(await send('post', `/surprises/${id}/reservation`), 404)
-          inspect(await send('delete', `/surprises/${id}`), 404)
-        }
         inspect(await send('post', `/lists/${ids.list}/surprises`, { title: 'A' }), 404)
         return observations
       },
@@ -683,6 +693,54 @@ test('The Recipient reads and changes the same whether their browser is in the n
   )
   assert.deepEqual(worlds.withoutSecrets, worlds.withSecrets)
 })
+
+test('SEC-3 the Recipient never tells a real Surprise or Reservation from an invented one, {view}')
+  .with([
+    { view: 'in the ordinary view', entry: null, status: 404 },
+    { view: 'in the neutral view', entry: 'entry', status: 409 },
+  ])
+  .run(async ({ assert, client }, { entry, status }) => {
+    const ids = giftIds()
+    await managerSession(client, memberPerson)
+    const worlds = await withFrozenClock(() =>
+      observeTwoWorlds(
+        (world) => prepareGifts(world, ids, memberPerson.id, member.id),
+        async (answered) => {
+          const { observations, inspect } = observer(assert)
+          // Written by hand, as the Recipient enters by the List of someone else.
+          const session = await managerSession(client, memberPerson)
+          await db.from('sessions').update({ neutral_entry: entry })
+          const send = managerApi(client, session)
+          const texts = new Set<string>()
+          const gifts = [
+            ids.reservedGift,
+            ids.boughtGift,
+            ids.surpriseReservedGift,
+            ids.withdrawnGift,
+            ids.surpriseWithdrawnGift,
+          ]
+          for (const id of [...surpriseIds(ids), ...gifts, unknown, 'malformed'])
+            for (const body of [{}, surpriseForm(), { status: 'bought' }])
+              for (const [method, path] of [
+                ['put', `/surprises/${id}`],
+                ['delete', `/surprises/${id}`],
+                ['post', `/surprises/${id}/reservation`],
+                ['put', `/reservations/${id}`],
+                ['delete', `/reservations/${id}`],
+              ] as const) {
+                const answer = await send(method, path, body)
+                inspect(answer, status)
+                answered()
+                texts.add(answer.text())
+              }
+          assert.lengthOf(texts, 1)
+          return observations
+        },
+        { fixedDraws: true }
+      )
+    )
+    assert.deepEqual(worlds.withoutSecrets, worlds.withSecrets)
+  })
 
 test('SEC-5 the witnesses reach another member of the Group and never the Recipient', async ({
   assert,

@@ -984,24 +984,70 @@ test.group('Surprises', (surprises) => {
     }
     assert.deepEqual(await rows(), before)
 
-    // The Recipient, and whoever acts in their name, get the 404 of an unknown Surprise.
+    // A List is no Secret: its Recipient, and whoever acts in their name, get the 404 of an unknown one.
     const asOwner = managerApi(client, recipient)
     await appoint(paul.id, lea.id)
-    const missing = await send('delete', `/surprises/${unknown}`)
+    const missing = await send('post', `/lists/${unknown}/surprises`, { title: 'A' })
     missing.assertStatus(404)
     for (const answer of [
       await asOwner('post', `/lists/${list}/surprises`, { title: 'A' }),
-      await asOwner('put', `/surprises/${id}`, surpriseForm()),
-      await asOwner('delete', `/surprises/${id}`),
-      await asOwner('post', `/surprises/${id}/reservation`),
       await send('post', `/lists/${list}/surprises`, { title: 'A', authorId: lea.id }),
-      await send('post', `/surprises/${free}/reservation`, { giverId: lea.id }),
     ]) {
       answer.assertStatus(404)
       assert.equal(answer.text(), missing.text())
     }
     assert.deepEqual(await rows(), before)
   })
+
+  test('LST-9 in the neutral view, every action on a Surprise or a Reservation answers alike, known or not: {$self}')
+    .with(['its author', 'the Recipient', 'who sees nothing of it'] as const)
+    .run(async ({ assert, client }, who) => {
+      const { boss, owner, author, group, papy, list } = await surpriseScene(client)
+      const surprise = await makeSurprise(list, papy)
+      const gift = await makeReservation(paul.id, surprise)
+      const gone = await makeSurprise(list, papy, 'Boussole')
+      const trace = await makeReservation(paul.id, gone)
+      const removed = await author.send('delete', `/surprises/${gone}`)
+      removed.assertStatus(200)
+      // Entered by the List of someone else, in a Group which the Admin shares too.
+      const elsewhere = await makeList(zoe.id, [group, await makeGroup('Cimes', admin.id, zoe.id)])
+      const { cookies } =
+        who === 'its author' ? author : who === 'the Recipient' ? owner : boss
+      const send = managerApi(client, await enterNeutralView(client, cookies, `/lists/${elsewhere}`))
+      const rows = () =>
+        Promise.all(['surprises', 'reservations'].map((table) => db.from(table).orderBy('id')))
+      const before = await rows()
+      const { config } = db.getRawConnection('sqlite')!.connection!
+      const originalDebug = config.debug
+      const statements: string[] = []
+      config.debug = true
+      const unsubscribe = emitter.on('db:query', ({ sql }: { sql: string }) => {
+        statements.push(sql)
+      })
+      const answers = []
+      try {
+        for (const id of [surprise, gone, gift, trace, unknown, 'malformed'])
+          for (const body of [{}, surpriseForm(), { giverId: lea.id }, { status: 'x' }]) {
+            answers.push(await send('put', `/surprises/${id}`, body))
+            answers.push(await send('delete', `/surprises/${id}`, body))
+            answers.push(await send('post', `/surprises/${id}/reservation`, body))
+            answers.push(await send('put', `/reservations/${id}`, body))
+            answers.push(await send('delete', `/reservations/${id}`, body))
+          }
+      } finally {
+        unsubscribe()
+        config.debug = originalDebug
+      }
+      const [first] = answers
+      first.assertStatus(409)
+      first.assertBody({
+        message: 'La vue neutre est activée dans ce navigateur : rien n’a changé.',
+      })
+      for (const answer of answers) assert.deepEqual(comparable(answer), comparable(first))
+      assert.isNotEmpty(statements)
+      assert.isEmpty(statements.filter((sql) => /surprises|reservations/.test(sql)))
+      assert.deepEqual(await rows(), before)
+    })
 
   test('Proposing, changing, reserving and removing a Surprise touch neither the List nor its Wishes', async ({
     assert,
