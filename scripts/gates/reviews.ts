@@ -68,8 +68,9 @@ const FINDING_ID_RE = /^[-+*]\s+(?:[*_`\[]*\s*)[A-Z]+\d+[*_`\]]*(?=\s|[—–:-]
 const CLOSED_FINDING_RE = /^-\s+[A-Z]+\d+\s+[—–]\s+(?:fermé|écarté)(?=[.,;:]|$)/u
 /** Prose about a lot or a version ("- L02 passé…", "- v1 reste…"), unless it looks like a finding. */
 const LOT_OR_VERSION_BULLET_RE = /^[-+*]\s+(?:L\d{2,3}[a-z]?|v\d+)\s+(?![\s—–:-])/
-const FINDING_HINT_RE = /corriger|suggestion|\S:\d/i
-const BLOCKING_WORD = /(?:\b|_)bloquant(?:e?s?)(?:\b|_)/i
+/** Severities count as whole words, accents included: not « corrigerait », nor « débloquant ». */
+const FINDING_HINT_RE = /(?<!\p{L})(?:corriger|suggestions?)(?!\p{L})|\S:\d/iu
+const BLOCKING_WORD = /(?<!\p{L})bloquante?s?(?!\p{L})/iu
 const INDENTED = /^(?: {0,3}\t| {4})/
 
 export function parseReviewComment(comment: PullRequestComment): ParsedReview | null {

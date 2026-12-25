@@ -127,7 +127,10 @@ export function evaluateGates(data: PullRequestData): GatesEvaluation {
     data.headRepoFullName === null ||
     data.headRepoFullName.toLowerCase() !== data.baseRepoFullName.toLowerCase()
 
-  const touchesOnlyRoadmap = data.files.length === 1 && data.files[0].filename === 'docs/roadmap.md'
+  const touchesOnlyRoadmap =
+    data.files.length === 1 &&
+    data.files[0].filename === 'docs/roadmap.md' &&
+    !data.files[0].previousFilename
 
   const isSplitPr = touchesOnlyRoadmap && isValidSplitRoadmap(baseLots, headLots)
   const ownerAuthored = data.authorLogin.toLowerCase() === data.repoOwner.toLowerCase()
@@ -276,11 +279,13 @@ export function evaluateGates(data: PullRequestData): GatesEvaluation {
   const transitionedLots = findTransitionedToDoneLots(baseLots, headLots)
 
   if (isGateChangePr) {
-    const disallowedMix = data.files.filter(
-      (f) =>
-        !isGateFile(f.filename, f) &&
-        !/^tests\/unit\/scripts\/.+/.test(f.filename) &&
-        !/^docs\/.+/.test(f.filename)
+    const disallowedMix = data.files.filter((f) =>
+      // Both paths of a renamed file must be allowed
+      [f.filename, f.previousFilename ?? f.filename].some(
+        (path) =>
+          !isGateFile(path, { ...f, filename: path, previousFilename: undefined }) &&
+          !/^(?:tests\/unit\/scripts|docs)\/.+/.test(path)
+      )
     )
     if (disallowedMix.length > 0 || transitionedLots.length > 0) {
       gate4Errors.push(

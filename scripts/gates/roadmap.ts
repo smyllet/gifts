@@ -589,19 +589,24 @@ interface SectionEntry {
 
 /** A lot is not an entry: an agreement about the lot must not cover a question. */
 const ENTRY_ID = String.raw`(?!L\d{2,3}[a-z]?\b)([A-Z]+\d+)`
-const BOLD_ID_RE = new RegExp(
-  String.raw`^((?:#{1,6}|[-*+]|\d+[.)])\s+)?\*\*${ENTRY_ID}(?:\*\*|(?=\s*[—–:→]))`
-)
-const HEADING_ID_RE = new RegExp(
-  String.raw`^(#{1,6}\s+)${ENTRY_ID}(?:\s*[—–:]|(?=\s*→)|\s+-(?=\s)|$)`
-)
+/** Any run of Markdown markers may stand before the identifier: heading, bullet, checkbox, quote. */
+const MARKERS_RE = /^(?:(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|\[[ x]\]\s|>)\s*)*/i
+const BOLD_ID_RE = new RegExp(String.raw`^\*\*${ENTRY_ID}(?:\*\*|(?=\s*[—–:→]))`)
+/** Only a heading may carry an identifier without bold. */
+const PLAIN_ID_RE = new RegExp(String.raw`^${ENTRY_ID}(?:\s*[—–:]|(?=\s*→)|\s+-(?=\s)|$)`)
 
-function entryId(line: string): string | undefined {
-  return (line.match(BOLD_ID_RE) ?? line.match(HEADING_ID_RE))?.[2]
+/** The only place that reads the identifier of a line; `text` is the line without it. */
+function readEntryLine(line: string): { id?: string; markers: string; text: string } {
+  const markers = line.match(MARKERS_RE)![0]
+  const content = line.slice(markers.length)
+  const match =
+    content.match(BOLD_ID_RE) ?? (markers.includes('#') ? content.match(PLAIN_ID_RE) : null)
+  return { id: match?.[1], markers, text: content.slice(match?.[0].length ?? 0) }
 }
 
 function withoutEntryId(line: string): string {
-  return line.replace(BOLD_ID_RE, '$1 ').replace(HEADING_ID_RE, '$1 ').replace(/\s+/g, ' ')
+  const { markers, text } = readEntryLine(line)
+  return `${markers} ${text}`.replace(/\s+/g, ' ')
 }
 
 /**
@@ -620,7 +625,7 @@ function sectionEntries(rawLines: string[]): SectionEntry[] {
       afterBlank = true
       continue
     }
-    const id = entryId(line)
+    const { id } = readEntryLine(line)
     const level = raw.match(/^(#{1,6})\s/)?.[1].length
     const marker = line.match(/^(?:[-*+]|\d+[.)])\s+/)?.[0]
     const indent = raw.replace(/\t/g, '    ').search(/\S/)
@@ -655,6 +660,17 @@ function missingLines(before: string[], after: string[]): string[] {
   })
 }
 
+/** Everything that differs between two versions of an entry: any of it can change its meaning. */
+function entryDifferences(before: string[], after: string[]): string[] {
+  const differences = [
+    ...missingLines(before, after).map((line) => `ligne retirée ou modifiée : ${line}`),
+    ...missingLines(after, before).map((line) => `ligne ajoutée : ${line}`),
+  ]
+  return differences.length || arraysEqual(before, after)
+    ? differences
+    : [`ordre des lignes modifié : ${before[0]}`]
+}
+
 function compareSection(
   title: string,
   before: SectionEntry[],
@@ -669,35 +685,34 @@ function compareSection(
   for (const { id, lines } of before) {
     const [first, ...rest] = lines
     const isNamed = !!id && !duplicateIds.has(id)
-    let next = isNamed
-      ? remaining.find((entry) => entry.id === id)
-      : remaining.find(
-          (entry) => entry.lines[0] === first && !missingLines(lines, entry.lines).length
-        )
-    let missing = missingLines(lines, next?.lines ?? [])
-    if (!isNamed && !next) {
-      // Numbering an entry keeps its text, and makes it possible to name it later
-      next = remaining.find(
-        (entry) =>
-          !!entry.id &&
-          !knownIds.has(entry.id) &&
-          withoutEntryId(entry.lines[0]) === withoutEntryId(first) &&
-          !missingLines(rest, entry.lines.slice(1)).length
-      )
-      if (next) missing = []
-    }
+    let next = remaining.find((entry) =>
+      isNamed ? entry.id === id : arraysEqual(entry.lines, lines)
+    )
+    // Numbering an entry keeps its text, and makes it possible to name it later
+    const numbered =
+      isNamed || next
+        ? undefined
+        : remaining.find(
+            (entry) =>
+              !!entry.id &&
+              !knownIds.has(entry.id) &&
+              withoutEntryId(entry.lines[0]) === withoutEntryId(first) &&
+              arraysEqual(entry.lines.slice(1), rest)
+          )
+    next ??= numbered ?? remaining.find((entry) => entry.lines[0] === first)
+    let differences = numbered ? [] : entryDifferences(lines, next?.lines ?? [])
     if (next) remaining.splice(remaining.indexOf(next), 1)
 
     const target =
       title === 'Constats reportés'
-        ? withoutEntryId(first).match(/^\S*\s*→\s*(L\d{2,3}[a-z]?)\b/)?.[1]
+        ? readEntryLine(first).text.match(/^\s*→\s*(L\d{2,3}[a-z]?)\b/)?.[1]
         : undefined
     if (id && target && completed.has(target)) {
       // The lot in charge closes the whole finding, or rewrites its first line
-      missing = next ? missing.filter((line) => line !== first) : []
+      differences = next ? entryDifferences(rest, next.lines.slice(1)) : []
     }
-    for (const line of missing) {
-      const message = `${title} — ligne retirée ou modifiée : ${line}`
+    for (const difference of differences) {
+      const message = `${title} — ${difference}`
       if (isNamed) changes.push({ message, ids: [id] })
       else {
         const reason = id
@@ -709,6 +724,11 @@ function compareSection(
         )
       }
     }
+  }
+  for (const entry of remaining.filter(({ id }) => !id)) {
+    refusals.push(
+      `${title} — nouvelle entrée sans identifiant : ${entry.lines[0]} (lui en donner un : « - **Q1** … »)`
+    )
   }
   return { changes, refusals }
 }

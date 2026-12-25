@@ -11,6 +11,7 @@ import {
   type CheckRun,
   type PullRequestComment,
   type PullRequestData,
+  type PullRequestFile,
 } from '../../../scripts/gates.ts'
 
 const HEAD_SHA = '1111111111111111111111111111111111111111'
@@ -3071,6 +3072,128 @@ test.group('scripts/gates — entries and splits named by agreements', () => {
     assert.isTrue(roadmapPr(star, star.replace('* Un', '* **Q1** Un')).isFollowUpPr)
   })
 
+  test('R70: anything added to an existing entry is a change of that entry', ({ assert }) => {
+    const b1 = '- **B1** → L05 : premier constat\n'
+    const later = 'Ce contrôle est reporté après L09'
+    for (const added of [`  - ${later}\n`, `  ${later}\n`, `${later}\n`, `\n  ${later}\n`]) {
+      const head = AGREEMENT_ROADMAP.replace(b1, b1 + added)
+      const result = roadmapPr(AGREEMENT_ROADMAP, head)
+      assert.isFalse(result.isFollowUpPr, added)
+      assert.isFalse(result.gates[1].ok, added)
+      assert.include(result.gates[1].message, 'ligne ajoutée : ')
+      assert.include(result.gates[1].message, 'Accord du propriétaire : B1 — <raison>')
+      assert.isFalse(roadmapPr(AGREEMENT_ROADMAP, head, decided('B2')).gates[1].ok, added)
+      assert.isTrue(roadmapPr(AGREEMENT_ROADMAP, head, decided('B1')).gates[1].ok, added)
+    }
+
+    const base = questions('### Q1 — Payer ?\n- Option A\n- Option B')
+    for (const text of [
+      '### Q1 — Payer ?\n- Option A\n- Option B\n\nOption C',
+      '### Q1 — Payer ?\n- Option B\n- Option A',
+      '### Q1 — Payer ?\n- Option A\n- Option B\n- Option B',
+    ]) {
+      assert.isFalse(roadmapPr(base, questions(text)).isFollowUpPr, text)
+      assert.isFalse(roadmapPr(base, questions(text)).gates[1].ok, text)
+      assert.isTrue(roadmapPr(base, questions(text), decided('Q1')).gates[1].ok, text)
+    }
+
+    // Without an identifier, nothing can name the change: neither alone nor while numbering it.
+    const unnamed = questions('- Un ?\n  - Option A')
+    for (const text of [
+      '- Un ?\n  - Option A\n  - Option B',
+      '- **Q1** Un ?\n  - Option A\n  - Option B',
+    ]) {
+      assert.isFalse(roadmapPr(unnamed, questions(text), decided('Q1')).gates[1].ok, text)
+    }
+    const refused = roadmapPr(unnamed, questions('- Un ?\n  - Option A\n  - Option B')).gates[1]
+    assert.include(refused.message, 'ligne ajoutée : - Option B')
+    assert.notInclude(refused.message, 'ligne retirée')
+    const shortened = roadmapPr(base, questions('### Q1 — Payer ?\n- Option A')).gates[1]
+    assert.include(shortened.message, 'ligne retirée ou modifiée : - Option B')
+    // Two entries that start alike are told apart by their other lines.
+    const alike = ['- Un ?\n  - Option A', '- Un ?\n  - Option B']
+    const swapped = roadmapPr(questions(alike.join('\n')), questions(alike.reverse().join('\n')))
+    assert.isTrue(swapped.isFollowUpPr)
+  })
+
+  test('R70: a new entry needs its own identifier, and nothing else', ({ assert }) => {
+    for (const added of [
+      '- **B3** → L05 : autre constat\n  - Détail\n',
+      '  - **B3** → L05 : autre constat\n',
+      '\n### B3 — Autre constat\nTexte.\n',
+    ]) {
+      const result = roadmapPr(AGREEMENT_ROADMAP, AGREEMENT_ROADMAP + added)
+      assert.isTrue(result.isFollowUpPr, added)
+    }
+    // Loose text would read as part of the entry above it.
+    for (const added of ['\nCes constats sont reportés après L09\n', '- Constat annulé\n']) {
+      const result = roadmapPr(AGREEMENT_ROADMAP, AGREEMENT_ROADMAP + added)
+      assert.isFalse(result.isFollowUpPr, added)
+      assert.isFalse(result.gates[1].ok, added)
+      assert.include(result.gates[1].message, 'nouvelle entrée sans identifiant')
+    }
+  })
+
+  test('R70: usual follow-up PRs still pass, and a done lot only closes its findings', ({
+    assert,
+  }) => {
+    const base = `${AGREEMENT_ROADMAP}
+## Bilan des lots
+| Lot | PR | Bloquants | À corriger | Bilan |
+|---|---|---|---|---|
+| L01 | #1 | 0 | 0 | Rien. |
+`
+    const usual = base
+      .replace('second constat\n', 'second constat\n- **B3** → L05 : autre constat\n')
+      .replace('WSH-1 | à faire', 'WSH-1 | en attente')
+      .concat('| L03 | #3 | 1 | 2 | Un défaut corrigé. |\n')
+    assert.isTrue(roadmapPr(base, usual).isFollowUpPr)
+
+    const finding = base.replace('**B1** → L05', '**B1** → L03')
+    const done = finding.replace('LST-2 | à faire', 'LST-2 | fait')
+    const moved = done.replace('**B1** → L03 : premier', '**B1** → L05 : premier')
+    assert.isTrue(roadmapPr(finding, moved).gates[1].ok)
+    for (const text of [done, moved]) {
+      const extended = text.replace('premier constat\n', 'premier constat\n  - Sans objet\n')
+      assert.isFalse(roadmapPr(finding, extended).gates[1].ok)
+      assert.isTrue(roadmapPr(finding, extended, decided('B1')).gates[1].ok)
+    }
+  })
+
+  test('R72: an entry behind a checkbox or a quote is named by its own identifier', ({
+    assert,
+  }) => {
+    for (const second of [
+      '- [ ] **Q2** Deux ?',
+      '- [x] **Q2** Deux ?',
+      '  - [X] **Q2 — Deux ?**',
+      '1. [ ] **Q2** Deux ?',
+      '  > **Q2** Deux ?',
+      '  >**Q2** Deux ?',
+      '  - ### Q2 — Deux ?',
+    ]) {
+      const base = questions(`- **Q1** Un ?\n${second}`)
+      const head = questions('- **Q1** Un ?')
+      const refused = roadmapPr(base, head, decided('Q1')).gates[1]
+      assert.isFalse(refused.ok, second)
+      assert.include(refused.message, 'Accord du propriétaire : Q2 — <raison>', second)
+      assert.isTrue(roadmapPr(base, head, decided('Q2')).gates[1].ok, second)
+      assert.isFalse(roadmapPr(base, questions(''), decided('Q1')).gates[1].ok, second)
+    }
+    const task = questions('- [ ] Un ?')
+    assert.isTrue(roadmapPr(task, questions('- [ ] **Q1** Un ?')).isFollowUpPr)
+    assert.isFalse(roadmapPr(task, questions('- [x] **Q1** Un ?')).isFollowUpPr)
+    // The lot in charge is read behind the same markers.
+    const base = AGREEMENT_ROADMAP.replace('- **B1** → L05', '- [ ] **B1** → L03')
+    const removed = base
+      .replace('LST-2 | à faire', 'LST-2 | fait')
+      .replace('- [ ] **B1** → L03 : premier constat\n', '')
+    assert.isTrue(roadmapPr(base, removed).gates[1].ok)
+    // A bare identifier inside a bullet stays plain text.
+    const plain = questions('- **Q1** Un ?\n  - Q2 — en dépend')
+    assert.isTrue(roadmapPr(plain, questions(''), decided('Q1')).gates[1].ok)
+  })
+
   test('A123: reads any agreement line in near-linear time', ({ assert }) => {
     const resume: [string, string][] = [['AUTH-2 | en attente', 'AUTH-2 | à faire']]
     const lots = Array.from({ length: 27 }, (_, index) => `L${index + 10}`).join(', ')
@@ -3344,5 +3467,149 @@ test.group('scripts/gates — finding lines in reviews', () => {
     )
     assert.isTrue(reviewGate('- R1 — fermé. Ancien _bloquant_.').ok)
     assert.isTrue(reviewGate('Aucun _blocage_ constaté.').ok)
+  })
+
+  test('R73: a severity hint is a whole word', ({ assert }) => {
+    for (const line of [
+      '- L02 corrigerait le problème au prochain jalon.',
+      '- v1 suggestionne un autre ordre.',
+      'Le débloquant attendu est arrivé.',
+      'Le bloquantisme est un mot inventé.',
+    ]) {
+      assert.isTrue(reviewGate(line).ok, line)
+    }
+    for (const line of [
+      '- L02 à corriger',
+      '- L02 (à _corriger_) relire',
+      '- L02 À CORRIGER : relire la spec',
+      '- L02 Suggestions de relecture',
+      '- L02 _suggestion_ relire',
+      '- L02 relire a.ts:1',
+      'Deux défauts bloquants.',
+      'Une faille bloquante·s.',
+      'Un défaut (bloquant).',
+    ]) {
+      assert.isFalse(reviewGate(line).ok, line)
+    }
+  })
+})
+
+test.group('scripts/gates — both paths of a renamed file count', () => {
+  const renamed = (
+    previousFilename: string,
+    filename: string,
+    baseContent: string,
+    headContent = baseContent
+  ) => ({ filename, previousFilename, status: 'renamed', baseContent, headContent })
+  const gates = (...files: PullRequestFile[]) => evaluateGates(validL01Pr({ files })).gates
+
+  test('R71: a spec renamed out of the specs keeps its criteria under gate 5', ({ assert }) => {
+    const one = '- **LST-1** First text.\n- **LST-2** Second text.'
+    const two = {
+      filename: 'docs/features/two.md',
+      status: 'modified',
+      baseContent: '',
+      headContent: '- **LST-1** Weaker text.',
+    }
+    const left = gates(renamed('docs/features/one.md', 'docs/notes.md', one), two)[4]
+    assert.isFalse(left.ok)
+    for (const id of ['LST-1', 'LST-2']) {
+      assert.include(
+        left.message,
+        `critère ${id} retiré ou réécrit dans docs/notes.md (ancien : docs/features/one.md)`
+      )
+    }
+    // Between two specs, only what changes is reported; a spec made from a note loses nothing.
+    assert.isTrue(gates(renamed('docs/features/one.md', 'docs/features/1.md', one))[4].ok)
+    const rewritten = gates(
+      renamed('docs/features/one.md', 'docs/features/1.md', one, one.replace('First', 'Other'))
+    )[4]
+    assert.include(rewritten.message, 'critère LST-1 retiré ou réécrit dans docs/features/1.md')
+    assert.notInclude(rewritten.message, 'LST-2')
+    assert.isTrue(gates(renamed('docs/notes.md', 'docs/features/1.md', one, two.headContent))[4].ok)
+
+    const unreadable = {
+      ...renamed('docs/features/one.md', 'docs/notes.md', ''),
+      headContent: undefined,
+    }
+    assert.include(gates(unreadable)[4].message, 'contenu indisponible')
+  })
+
+  test('R71: a lint configuration or a test renamed away is reported', ({ assert }) => {
+    const config = gates(renamed('eslint.config.js', 'docs/old_eslint.txt', 'export default []'))[4]
+    assert.isFalse(config.ok)
+    assert.include(config.message, 'configuration lint/TypeScript modifiée')
+    assert.include(config.message, 'eslint.config.js')
+    assert.isFalse(gates(renamed('docs/a.txt', 'eslint.config.js', 'export default []'))[4].ok)
+
+    const spec = `test('works', ({ assert }) => { assert.isTrue(true) })`
+    const helper = 'export const add = (a: number, b: number) => a + b'
+    for (const [from, to, source] of [
+      ['tests/unit/a.spec.ts', 'tests/unit/a.ts', spec],
+      ['tests/unit/a.spec.ts', 'tests/functional/a.spec.ts', spec],
+      ['tests/helpers/add.ts', 'app/add.ts', helper],
+      ['tests/helpers/add.ts', 'tests/helpers/add.txt', helper],
+    ]) {
+      const result = gates(renamed(from, to, source))[4]
+      assert.isFalse(result.ok, to)
+      assert.include(result.message, `renommé hors de sa suite : ${from} -> ${to}`)
+    }
+    assert.isTrue(gates(renamed('tests/unit/a.spec.ts', 'tests/unit/b.spec.ts', spec))[4].ok)
+    assert.isTrue(gates(renamed('tests/helpers/add.ts', 'tests/helpers/sum.ts', helper))[4].ok)
+  })
+
+  test('R71: a directive counts only once its file is code', ({ assert }) => {
+    const source = '// @ts-nocheck\nexport const a = 1'
+    assert.isFalse(gates(renamed('docs/a.txt', 'app/a.ts', source))[4].ok)
+    assert.isTrue(gates(renamed('app/a.ts', 'docs/a.txt', 'export const a = 1', source))[4].ok)
+    assert.isTrue(gates(renamed('app/a.ts', 'app/b.ts', source))[4].ok)
+    const unreadable = { ...renamed('app/a.ts', 'docs/a.txt', ''), baseContent: undefined }
+    assert.include(gates(unreadable)[4].message, 'contenu indisponible')
+  })
+
+  test('R71: a gate PR allows neither path outside the gates', ({ assert }) => {
+    const mixed = (...files: PullRequestFile[]) =>
+      evaluateGates(
+        validL01Pr({
+          baseRoadmapMarkdown: BASE_ROADMAP_L02_DONE,
+          headRoadmapMarkdown: BASE_ROADMAP_L02_DONE,
+          hasSecrecyRoutesAtHead: true,
+          secrecyRoutesNonEmptyAtHead: true,
+          files,
+          comments: [
+            makeReviewComment({ id: 1, kind: 'relecture' }),
+            makeReviewComment({ id: 2, kind: 'attaque' }),
+          ],
+        })
+      )
+    const code = 'export const a = 1'
+    const gate = renamed('scripts/gates/a.ts', 'scripts/gates/b.ts', code)
+    for (const files of [
+      [renamed('app/a.ts', 'scripts/gates/a.ts', code)],
+      [renamed('scripts/gates/a.ts', 'app/a.ts', code)],
+      [gate, renamed('app/a.ts', 'tests/unit/scripts/a.ts', code)],
+      [gate, renamed('app/a.md', 'docs/a.md', 'Text')],
+    ]) {
+      const result = mixed(...files)
+      assert.isTrue(result.isGateChangePr)
+      assert.isFalse(result.gates[3].ok, files.at(-1)!.filename)
+      assert.include(result.gates[3].message, 'PR séparée')
+    }
+    const pkg = {
+      filename: 'package.json',
+      status: 'modified',
+      baseContent: '{"scripts":{"lint":"eslint ."}}',
+      headContent: '{"scripts":{"lint":"eslint app"}}',
+    }
+    // Without a control script, `package.json` is not a gate.
+    const dependency = { ...pkg, headContent: '{"scripts":{"lint":"eslint ."},"dependencies":{}}' }
+    assert.isFalse(mixed(gate, dependency).gates[3].ok)
+    assert.isTrue(mixed(gate, pkg, renamed('docs/a.md', 'docs/b.md', 'Text')).gates[3].ok)
+  })
+
+  test('R71: a file renamed to the roadmap is not a follow-up PR', ({ assert }) => {
+    const file = renamed('docs/old.md', 'docs/roadmap.md', '', AGREEMENT_ROADMAP)
+    assert.isTrue(agreementPr([]).isFollowUpPr)
+    assert.isFalse(agreementPr([], [], { files: [file] }).isFollowUpPr)
   })
 })
