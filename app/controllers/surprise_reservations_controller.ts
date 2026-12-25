@@ -4,8 +4,13 @@ import { giveGift } from '#services/give_gift'
 
 export default class SurpriseReservationsController {
   store(ctx: HttpContext) {
-    return giveGift(ctx, (...gift) => SecrecyService.giftableSurprise(...gift), 'surprises.closed', {
-      secret: true,
-    })
+    return giveGift(
+      ctx,
+      (...gift) => SecrecyService.giftableSurprise(...gift),
+      'surprises.closed',
+      {
+        secret: true,
+      }
+    )
   }
 }

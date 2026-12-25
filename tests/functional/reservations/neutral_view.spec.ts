@@ -173,8 +173,7 @@ test.group('The neutral view of a browser', (group) => {
     for (const id of [own, gift, unknown])
       for (const body of [{ status: 'bought' }, { variantId: variant }, { status: 'x' }, {}])
         answers.push(await send('put', `/reservations/${id}`, body))
-    for (const id of [own, gift, unknown])
-      answers.push(await send('delete', `/reservations/${id}`))
+    for (const id of [own, gift, unknown]) answers.push(await send('delete', `/reservations/${id}`))
     for (const answer of answers) {
       answer.assertStatus(409)
       answer.assertBody({ message: refusal })

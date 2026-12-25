@@ -999,8 +999,10 @@ test.group('Surprises', (surprises) => {
     assert.deepEqual(await rows(), before)
   })
 
-  test('LST-9 in the neutral view, every action on a Surprise or a Reservation answers alike, known or not: {$self}')
-    .with(['its author', 'the Recipient', 'who sees nothing of it'] as const)
+  test(
+    'LST-9 in the neutral view, every action on a Surprise or a Reservation answers alike, known or not: {$self}'
+  )
+    .with(['its author', 'the Recipient', 'who sees nothing of it'])
     .run(async ({ assert, client }, who) => {
       const { boss, owner, author, group, papy, list } = await surpriseScene(client)
       const surprise = await makeSurprise(list, papy)
@@ -1011,9 +1013,11 @@ test.group('Surprises', (surprises) => {
       removed.assertStatus(200)
       // Entered by the List of someone else, in a Group which the Admin shares too.
       const elsewhere = await makeList(zoe.id, [group, await makeGroup('Cimes', admin.id, zoe.id)])
-      const { cookies } =
-        who === 'its author' ? author : who === 'the Recipient' ? owner : boss
-      const send = managerApi(client, await enterNeutralView(client, cookies, `/lists/${elsewhere}`))
+      const { cookies } = who === 'its author' ? author : who === 'the Recipient' ? owner : boss
+      const send = managerApi(
+        client,
+        await enterNeutralView(client, cookies, `/lists/${elsewhere}`)
+      )
       const rows = () =>
         Promise.all(['surprises', 'reservations'].map((table) => db.from(table).orderBy('id')))
       const before = await rows()
