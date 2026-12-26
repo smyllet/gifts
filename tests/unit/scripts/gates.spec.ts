@@ -2487,6 +2487,137 @@ test.group('scripts/gates — owner agreements name what they cover', () => {
     )
   })
 
+  test('B4: refuses reasons that only postpone or announce an agreement', ({ assert }) => {
+    const resume: [string, string][] = [['AUTH-2 | en attente', 'AUTH-2 | à faire']]
+    const refused = [
+      'accord en attente',
+      'ACCORD EN ATTENTE !',
+      '**accord** <b>en attente</b>',
+      'l’accord est toujours en attente',
+      'mon accord reste en attente',
+      'accord à venir',
+      'Accord a venir…',
+      'plus tard',
+      'à plus tard',
+      'on verra plus tard',
+      'je verrai après l’essai',
+      'on verra ça au retour',
+      'à voir et revoir plus tard',
+      'pour le moment, en attente',
+      'pour l’instant en suspens',
+      'accord en cours',
+      'accord en cours de discussion',
+      'décision en cours de validation',
+      'aval en cours de réflexion',
+      'accord du propriétaire en cours',
+      'la décision est encore en cours',
+      'la décision reste toujours en cours',
+      'mon accord, en cours',
+      'accord attendu',
+      'réponse attendue du propriétaire',
+      'j’attends la réponse',
+      'on attend le feu vert',
+      'en attendant l’accord du propriétaire',
+      'accord donné ultérieurement',
+      'accord ultérieur',
+      'confirmation ultérieure',
+      'validation prochainement',
+      'bientôt validé',
+      'raisons et précisions à suivre',
+      'l’accord suivra',
+      'la réponse viendra',
+      'la confirmation arrive demain',
+      'l’accord arrivera',
+      'accord reporté',
+      'décision reportée',
+      'accord différé',
+      'décision différée',
+      'décision remise à plus tard',
+      'la décision sera prise',
+      'je donnerai mon accord',
+      'le propriétaire donnera son accord',
+      'je confirmerai',
+      'le propriétaire confirmera',
+      'il validera',
+      'je validerai',
+      'il décidera',
+      'je déciderai',
+      'il répondra',
+      'je répondrai',
+      'accord manquant',
+      'réponse manquante',
+      'accord absent',
+      'approbation absente',
+      'toujours sans accord',
+      'accord en attente du retour d’un proche',
+      'accord en attente de son passage',
+      'accord en attente d’un essai concluant',
+      'accord en attente après la démo',
+      'aval en attente avant la reprise',
+      'feu vert en attente jusqu’à lundi',
+      'accord en attente tant que la démo manque',
+      'accord en attente car absence cette semaine',
+      'accord en attente, le propriétaire voyage',
+      'accord en attente, on relancera lundi',
+      'accord en suspens avant la démo',
+      'accord à venir après la démo',
+      'accord plus tard, après la démo',
+      'accord reporté à la semaine prochaine',
+      'décision reportée au jalon suivant',
+      'accord différé après la démo',
+      'décision différée jusqu’à la démo',
+      'notre accord en attente de la démo',
+      'l’accord en attente de la démo',
+      'remise de la décision à plus tard',
+      'encore sans accord',
+      'voir plus tard',
+      'revoir plus tard',
+      'aval attendu',
+      'accord remis à plus tard',
+      'la raison suivra',
+      'la précision suivra',
+    ]
+    assert.deepEqual(
+      refused.filter((text) => agreementPr(resume, [`L02 — ${text}`]).gates[1].ok),
+      []
+    )
+    const accepted = [
+      'le Souhait en attente garde sa place',
+      'la notification part plus tard, choix accepté',
+      'la décision en attente a été prise',
+      'la réponse en attente garde sa place',
+      'l’accord en attente est arrivé, reprise confirmée',
+      'décision prise en cours d’essai',
+      'la validation en cours de frappe gêne la saisie',
+      'décision en cours de jalon, l’essai le montre',
+      'plus tard, la migration coûterait plus cher',
+      'en attendant la refonte, l’écran suffit',
+      'rappel à venir affiché dans l’accueil',
+      'lot reporté au prochain jalon',
+      'décision reportée de L11, prise hier',
+      'décision absente de la spec, tranchée ici',
+      'on validera le formulaire sur le serveur',
+      'la réponse arrive trop tard sur mobile',
+      'accord donné après l’essai',
+      'accord donné par le propriétaire',
+      'décision confirmée après retour',
+    ]
+    assert.deepEqual(
+      accepted.filter((text) => !agreementPr(resume, [`L02 — ${text}`]).gates[1].ok),
+      []
+    )
+  })
+
+  test('B4: reads a very long postponed reason in linear time', ({ assert }) => {
+    const resume: [string, string][] = [['AUTH-2 | en attente', 'AUTH-2 | à faire']]
+    const start = performance.now()
+    for (const filler of ['toujours ', 'encore du ', 'plus tard ', 'en attente ']) {
+      const text = `L02 — accord ${filler.repeat(20_000)}`
+      assert.isTrue(agreementPr(resume, [`${text}garde sa place`]).gates[1].ok, filler)
+    }
+    assert.isBelow(performance.now() - start, 5_000)
+  })
+
   test('B1: lists each covered change with its line and refuses the ones left unnamed', ({
     assert,
   }) => {
