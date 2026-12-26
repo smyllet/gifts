@@ -2,7 +2,7 @@ import { randomUUIDv7 } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import router from '@adonisjs/core/services/router'
 import db from '@adonisjs/lucid/services/db'
-import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { Person } from '#services/lists'
 
 /**
@@ -87,6 +87,22 @@ export async function alignCopies(ctx: HttpContext) {
   clearCopies(ctx, entry)
   if (entry) sendCopy(ctx, entry)
   return true
+}
+
+/**
+ * Reads a page that may hold Secrets in one state of the database, the check of the neutral view
+ * included: whatever is written once it is open never shows. Only queries go in there, all on this
+ * `trx`: the caller renders afterwards.
+ */
+export function readPage<T>(
+  ctx: HttpContext,
+  read: (trx: TransactionClientContract) => Promise<T>
+) {
+  return db.transaction(async (trx) => {
+    // Entering writes: the SQLite write lock comes before a read can establish a stale snapshot.
+    if (isNeutral(ctx)) await trx.rawQuery('UPDATE sessions SET id = id WHERE 0')
+    return read(trx)
+  })
 }
 
 /**

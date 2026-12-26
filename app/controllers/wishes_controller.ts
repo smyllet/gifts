@@ -1,12 +1,12 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import router from '@adonisjs/core/services/router'
-import db from '@adonisjs/lucid/services/db'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { SecrecyService } from '#secrecy/secrecy_service'
 import { imageUrl } from '#services/images'
 import { actedFor, changeList, changeListOfWish, formRefusals } from '#services/list_change'
 import { listLabels, ofPerson } from '#services/list_presenter'
 import { visibleLists, type Person } from '#services/lists'
-import { inView, neutralView, strays, toNeutral } from '#services/neutral_view'
+import { inView, neutralView, readPage, strays, toNeutral } from '#services/neutral_view'
 import { pageShell } from '#services/page_shell'
 import { giftContext, giftSecrets } from '#services/reservation_presenter'
 import {
@@ -29,29 +29,33 @@ type Typed<T> = Omit<T, 'priceCents' | 'variants'> & { price: string | null }
 
 export default class WishesController {
   async show(ctx: HttpContext) {
+    const page = await readPage(ctx, (trx) => this.page(ctx, trx))
+    return page && ctx.inertia.render('wishes/show', { ...pageShell(ctx), ...page })
+  }
+
+  /** Nothing but a redirection for a browser in the neutral view that asks for the ordinary page. */
+  private async page(ctx: HttpContext, trx: TransactionClientContract) {
     const { i18n } = ctx
     const me = ctx.auth.user!.personId
-    const client = db.connection()
-    const wish = await visibleWishes(client, me).where('wishes.id', ctx.params.id).firstOrFail()
-    const list = await visibleLists(client, me).where('lists.id', wish.list_id).firstOrFail()
-    const person = await db
+    const wish = await visibleWishes(trx, me).where('wishes.id', ctx.params.id).firstOrFail()
+    const list = await visibleLists(trx, me).where('lists.id', wish.list_id).firstOrFail()
+    const person = await trx
       .query<Person>()
       .from('people')
       .where('id', list.person_id)
       .select('id', 'name', 'color', 'shape')
       .firstOrFail()
     const path = router.urlBuilder.urlFor('wishes.show', { id: wish.id })
-    if (await strays(ctx, client, person)) return toNeutral(ctx, path)
-    const variants = await variantsOf(client, [wish.id])
-    const neutral = await neutralView(ctx, client, person, path)
-    const manages = Boolean(await actedFor(client, me, person.id))
+    if (await strays(ctx, trx, person)) return toNeutral(ctx, path)
+    const variants = await variantsOf(trx, [wish.id])
+    const neutral = await neutralView(ctx, trx, person, path)
+    const manages = Boolean(await actedFor(trx, me, person.id))
     const editable = manages && !neutral?.active && !list.archived_at
-    const gifts = neutral?.active ? null : await giftContext(ctx, client, list, person)
+    const gifts = neutral?.active ? null : await giftContext(ctx, trx, list, person)
     const image = wish.image_id
-      ? await db.from('images').where('id', wish.image_id).select('width', 'height').firstOrFail()
+      ? await trx.from('images').where('id', wish.image_id).select('width', 'height').firstOrFail()
       : null
-    return ctx.inertia.render('wishes/show', {
-      ...pageShell(ctx),
+    return {
       person: { name: person.name, color: person.color, shape: person.shape },
       manages,
       list: {
@@ -80,13 +84,13 @@ export default class WishesController {
         image: variant.image_id && imageUrl(variant.image_id, 400),
       })),
       edit: editable ? wishEdit(ctx, wish, variants) : null,
-      warning: editable ? await wishWarning(ctx, client, person) : null,
+      warning: editable ? await wishWarning(ctx, trx, person) : null,
       neutral,
-      secrets: gifts && (await giftSecrets(ctx, client, list, gifts, wish.id)),
+      secrets: gifts && (await giftSecrets(ctx, trx, list, gifts, wish.id)),
       imagesUrl: router.urlBuilder.urlFor('images.store'),
       labels: listLabels(ctx),
       wishLabels: wishLabels(ctx),
-    })
+    }
   }
 
   async store(ctx: HttpContext) {
