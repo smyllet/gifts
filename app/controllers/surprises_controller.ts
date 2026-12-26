@@ -21,11 +21,9 @@ export default class SurprisesController {
       isNeutral(ctx) || (await inNeutralView(ctx, client))
         ? null
         : await SecrecyService.surprise(client, viewer, ctx.params.id)
-    if (!found) throw new errors.E_ROW_NOT_FOUND()
-    return ctx.inertia.render('surprises/show', {
-      ...pageShell(ctx),
-      ...(await surprisePage(ctx, client, found)),
-    })
+    const page = found && (await surprisePage(ctx, client, found))
+    if (!page) throw new errors.E_ROW_NOT_FOUND()
+    return ctx.inertia.render('surprises/show', { ...pageShell(ctx), ...page })
   }
 
   store(ctx: HttpContext) {
@@ -77,7 +75,10 @@ export default class SurprisesController {
     })
   }
 
-  /** 404 for the Recipient as for an unknown identifier, before the rights, the state and the form. */
+  /**
+   * A neutral browser gets one refusal, the identifier unread: a 404 beside it would tell which
+   * Surprises exist. Else 404 for the Recipient as for an unknown one, before rights, state and form.
+   */
   private change<T>(
     ctx: HttpContext,
     action: 'update' | 'destroy',
@@ -85,11 +86,11 @@ export default class SurprisesController {
   ) {
     const { i18n, params, response } = ctx
     return accountTransaction(ctx, async (trx, { person_id: me, is_admin: isAdmin }) => {
+      if (await inNeutralView(ctx, trx))
+        return response.conflict({ message: i18n.t('neutral.refused') })
       const viewer = personViewer(me)
       const found = await SecrecyService.surprise(trx, viewer, params.id)
       if (!found) return notFound(ctx)
-      if (await inNeutralView(ctx, trx))
-        return response.conflict({ message: i18n.t('neutral.refused') })
       if (!found.surprise.acted && !(action === 'destroy' && isAdmin))
         return response.forbidden({ message: i18n.t(`surprises.forbidden_${action}`) })
       if (found.list.archived_at)

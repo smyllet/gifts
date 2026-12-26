@@ -14,16 +14,21 @@ type Open = (
   giverId: unknown
 ) => Promise<Giftable | null>
 
-/** Reserves a Wish or a Surprise: `open` finds it, `closed` says why it takes no Reservation. */
-export function giveGift(ctx: HttpContext, open: Open, closed: string) {
+/**
+ * Reserves a Wish or a Surprise: `open` finds it, `closed` says why it takes no Reservation.
+ * `secret`: its existence is one, so a neutral browser is refused before it is looked for.
+ */
+export function giveGift(ctx: HttpContext, open: Open, closed: string, { secret = false } = {}) {
   const { i18n, params, request, response } = ctx
   return accountTransaction(ctx, async (trx, { person_id: me }) => {
     const viewer = personViewer(me)
+    const neutral = await inNeutralView(ctx, trx)
+    const refuse = () => response.conflict({ message: i18n.t('neutral.refused') })
+    if (secret && neutral) return refuse()
     // The Recipient, or their Manager in their name, leaves here: before the state and the form.
     const found = await open(trx, viewer, params.id, request.body().giverId)
     if (!found) return notFound(ctx)
-    if (await inNeutralView(ctx, trx))
-      return response.conflict({ message: i18n.t('neutral.refused') })
+    if (neutral) return refuse()
     const { giverId, variantId } = await createReservationValidator.validate(request.body(), {
       messagesProvider: i18n.createMessagesProvider('reservation_validation'),
     })

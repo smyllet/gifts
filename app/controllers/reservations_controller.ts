@@ -35,7 +35,10 @@ export default class ReservationsController {
     )
   }
 
-  /** 404 for the Recipient as for an unknown identifier, before looking at the body. */
+  /**
+   * A neutral browser gets one refusal, the identifier unread: a 404 beside it would tell which
+   * Reservations exist. Else 404 for the Recipient as for an unknown one, before the body.
+   */
   private change<T>(
     ctx: HttpContext,
     run: (
@@ -46,14 +49,12 @@ export default class ReservationsController {
     { admin = false } = {}
   ) {
     return accountTransaction(ctx, async (trx, { person_id: me, is_admin: isAdmin }) => {
+      if (await inNeutralView(ctx, trx))
+        return ctx.response.conflict({ message: ctx.i18n.t('neutral.refused') })
       const viewer = personViewer(me)
       const found = await SecrecyService.reservation(trx, viewer, ctx.params.id)
       if (!found) return notFound(ctx)
-      if (await inNeutralView(ctx, trx))
-        return ctx.response.conflict({ message: ctx.i18n.t('neutral.refused') })
-      // Once the Wish or the Surprise is withdrawn, its Reservation is only the giver's own trace.
-      const { wishId, surpriseId } = found.reservation
-      if (!found.acted && !(admin && isAdmin && (wishId || surpriseId)))
+      if (!found.acted && !(admin && isAdmin))
         return ctx.response.forbidden({ message: ctx.i18n.t('reservations.forbidden') })
       return run(trx, found.reservation, viewer)
     })

@@ -62,49 +62,15 @@ export type ReservationRefusal =
 /**
  * The only reader and writer of Secrets: see docs/secrecy.md. Reading takes a `Viewer`, and the
  * Recipient gets `null`, whatever the state. What the Recipient does returns nothing at all.
+ *
+ * The access and the Secret are read in the same state of the database: in one query, or in one
+ * transaction, that of the caller if there is one. Losing the List in between would else show what
+ * came after.
  */
 export class SecrecyService {
   /** The Reservations of a List, by Wish or Surprise, or `null` when this reader may not know about them. */
-  static async forList(client: QueryClientContract, viewer: Viewer, listId: string) {
-    const me = this.person(viewer)
-    if (!me || !(await this.openList(client, viewer, listId))) return null
-    const acted = await this.actedFor(client, me)
-    const rows = await client
-      .from('reservations')
-      .join('people', 'people.id', 'reservations.giver_person_id')
-      .leftJoin('wish_variants', 'wish_variants.id', 'reservations.variant_id')
-      .where('reservations.list_id', listId)
-      .whereNull('reservations.withdrawn_at')
-      .select(
-        'reservations.id',
-        'reservations.wish_id',
-        'reservations.surprise_id',
-        'reservations.status',
-        'reservations.variant_id',
-        'people.id as giver_id',
-        'people.name',
-        'people.color',
-        'people.shape'
-      )
-      // A Variant that was taken away is still the one being given.
-      .select(
-        client.raw(
-          "coalesce(wish_variants.name, json_extract(reservations.snapshot, '$.variant.name')) as variant"
-        )
-      )
-    return new Map<string, GiftReservation>(
-      rows.map((row) => [
-        row.wish_id ?? row.surprise_id,
-        {
-          id: row.id,
-          status: row.status,
-          giver: { id: row.giver_id, name: row.name, color: row.color, shape: row.shape },
-          acted: acted.has(row.giver_id),
-          variantId: row.variant_id,
-          variant: row.variant,
-        },
-      ])
-    )
+  static forList(client: QueryClientContract, viewer: Viewer, listId: string) {
+    return client.transaction((trx) => this.readReservations(trx, viewer, listId))
   }
 
   /**
@@ -114,17 +80,17 @@ export class SecrecyService {
    * anyone.
    */
   static async openList(
-    client: QueryClientContract,
+    trx: TransactionClientContract,
     viewer: Viewer,
     listId: string,
     actorId?: unknown
   ): Promise<List | null> {
     const me = this.person(viewer)
     if (!me) return null
-    const list = await visibleLists(client, me).where('lists.id', listId).first()
+    const list = await visibleLists(trx, me).where('lists.id', listId).first()
     if (!list || list.person_id === me) return null
     if (typeof actorId === 'string' && actorId.toLowerCase() === list.person_id) {
-      const acted = await this.actedFor(client, me)
+      const acted = await this.actedFor(trx, me)
       if (acted.has(list.person_id)) return null
     }
     return list
@@ -132,31 +98,31 @@ export class SecrecyService {
 
   /** A Wish this reader could offer, with the same rule as for its List. */
   static async giftable(
-    client: QueryClientContract,
+    trx: TransactionClientContract,
     viewer: Viewer,
     wishId: string,
     giverId?: unknown
   ): Promise<Giftable | null> {
     const me = this.person(viewer)
     if (!me) return null
-    const wish = await visibleWishes(client, me)
+    const wish = await visibleWishes(trx, me)
       .where('wishes.id', wishId)
       .select('wishes.received_at')
       .first()
-    const list = wish && (await this.openList(client, viewer, wish.list_id, giverId))
+    const list = wish && (await this.openList(trx, viewer, wish.list_id, giverId))
     if (!wish || !list) return null
     const received = Reflect.get(wish, 'received_at') !== null
     return { column: 'wish_id', gift: wish, list, closed: received || list.archived_at !== null }
   }
 
   static async giftableSurprise(
-    client: QueryClientContract,
+    trx: TransactionClientContract,
     viewer: Viewer,
     surpriseId: string,
     giverId?: unknown
   ): Promise<Giftable | null> {
-    const found = await this.surprise(client, viewer, surpriseId)
-    const list = found && (await this.openList(client, viewer, found.list.id, giverId))
+    const found = await this.surprise(trx, viewer, surpriseId)
+    const list = found && (await this.openList(trx, viewer, found.list.id, giverId))
     if (!list) return null
     return {
       column: 'surprise_id',
@@ -225,23 +191,27 @@ export class SecrecyService {
 
   /**
    * A Reservation, for whoever may know it exists: its giver and their Managers, even without
-   * access to the List any more, and the readers of the List. For anyone else, and always for the Recipient, `null`.
+   * access to the List any more, and the readers of the List as long as the Wish or the Surprise is
+   * there. For anyone else, and always for the Recipient, `null`.
    */
   static async reservation(
-    client: QueryClientContract,
+    trx: TransactionClientContract,
     viewer: Viewer,
     id: string
   ): Promise<OpenReservation | null> {
     const me = this.person(viewer)
     if (!me) return null
-    const reservation = await Reservation.query({ client }).where('id', id).first()
+    const reservation = await Reservation.query({ client: trx }).where('id', id).first()
     if (!reservation || reservation.recipientPersonId === me) return null
-    const people = await this.actedFor(client, me)
+    const people = await this.actedFor(trx, me)
     const acted = people.has(reservation.giverPersonId)
     if (acted) return { reservation, acted }
+    // Once its gift is withdrawn, it is only the giver's own trace.
+    const { listId, wishId, surpriseId } = reservation
     const known =
-      reservation.listId &&
-      (await visibleLists(client, me).where('lists.id', reservation.listId).first())
+      listId &&
+      (wishId || surpriseId) &&
+      (await visibleLists(trx, me).where('lists.id', listId).first())
     return known ? { reservation, acted } : null
   }
 
@@ -301,13 +271,15 @@ export class SecrecyService {
   }
 
   /** One of these gifts and who gives it, or `null`, for the Recipient as for a reader of the List. */
-  static async gift(client: QueryClientContract, viewer: Viewer, id: string) {
-    const me = this.person(viewer)
-    const found = await this.reservation(client, viewer, id)
-    if (!me || !found?.acted) return null
-    const giverId = found.reservation.giverPersonId
-    const [gift] = await this.keptGifts(client, me, giverId, [found.reservation])
-    return { gift: gift!, giverId }
+  static gift(client: QueryClientContract, viewer: Viewer, id: string) {
+    return client.transaction(async (trx) => {
+      const me = this.person(viewer)
+      const found = await this.reservation(trx, viewer, id)
+      if (!me || !found?.acted) return null
+      const giverId = found.reservation.giverPersonId
+      const [gift] = await this.keptGifts(trx, me, giverId, [found.reservation])
+      return { gift: gift!, giverId }
+    })
   }
 
   /**
@@ -434,21 +406,25 @@ export class SecrecyService {
    * The Surprises of a List, oldest first, or `null` when this reader may not know about them. An
    * empty List of Surprises and the `null` of the Recipient must never be told apart by D.
    */
-  static async surprises(client: QueryClientContract, viewer: Viewer, listId: string) {
-    const me = this.person(viewer)
-    if (!me || !(await this.openList(client, viewer, listId))) return null
-    return this.readSurprises(client, me, (query) => query.where('surprises.list_id', listId))
+  static surprises(client: QueryClientContract, viewer: Viewer, listId: string) {
+    return client.transaction(async (trx) => {
+      const me = this.person(viewer)
+      if (!me || !(await this.openList(trx, viewer, listId))) return null
+      return this.readSurprises(trx, me, (query) => query.where('surprises.list_id', listId))
+    })
   }
 
   /** A Surprise and its List, or `null`, for the Recipient as for an unknown identifier. */
-  static async surprise(client: QueryClientContract, viewer: Viewer, id: string) {
-    const me = this.person(viewer)
-    if (!me) return null
-    const [surprise] = await this.readSurprises(client, me, (query) =>
-      query.where('surprises.id', id)
-    )
-    const list = surprise && (await this.openList(client, viewer, surprise.list_id))
-    return list ? { surprise, list } : null
+  static surprise(client: QueryClientContract, viewer: Viewer, id: string) {
+    return client.transaction(async (trx) => {
+      const me = this.person(viewer)
+      if (!me) return null
+      const [surprise] = await this.readSurprises(trx, me, (query) =>
+        query.where('surprises.id', id)
+      )
+      const list = surprise && (await this.openList(trx, viewer, surprise.list_id))
+      return list ? { surprise, list } : null
+    })
   }
 
   /**
@@ -508,7 +484,8 @@ export class SecrecyService {
 
   /**
    * Whether a Secret shows this image to the reader: a Surprise they see, or the description they
-   * or someone they manage reserved, which they keep even once the gift is gone.
+   * or someone they manage reserved, which they keep even once the gift is gone. Each query checks
+   * the right it reads by.
    */
   static async showsImage(client: QueryClientContract, viewer: Viewer, imageId: string) {
     const me = this.person(viewer)
@@ -587,18 +564,64 @@ export class SecrecyService {
       .update({ withdrawn_at: now(), updated_at: now() })
   }
 
+  private static async readReservations(
+    trx: TransactionClientContract,
+    viewer: Viewer,
+    listId: string
+  ) {
+    const me = this.person(viewer)
+    if (!me || !(await this.openList(trx, viewer, listId))) return null
+    const acted = await this.actedFor(trx, me)
+    const rows = await trx
+      .from('reservations')
+      .join('people', 'people.id', 'reservations.giver_person_id')
+      .leftJoin('wish_variants', 'wish_variants.id', 'reservations.variant_id')
+      .where('reservations.list_id', listId)
+      .whereNull('reservations.withdrawn_at')
+      .select(
+        'reservations.id',
+        'reservations.wish_id',
+        'reservations.surprise_id',
+        'reservations.status',
+        'reservations.variant_id',
+        'people.id as giver_id',
+        'people.name',
+        'people.color',
+        'people.shape'
+      )
+      // A Variant that was taken away is still the one being given.
+      .select(
+        trx.raw(
+          "coalesce(wish_variants.name, json_extract(reservations.snapshot, '$.variant.name')) as variant"
+        )
+      )
+    return new Map<string, GiftReservation>(
+      rows.map((row) => [
+        row.wish_id ?? row.surprise_id,
+        {
+          id: row.id,
+          status: row.status,
+          giver: { id: row.giver_id, name: row.name, color: row.color, shape: row.shape },
+          acted: acted.has(row.giver_id),
+          variantId: row.variant_id,
+          variant: row.variant,
+        },
+      ])
+    )
+  }
+
   private static async readSurprises(
-    client: QueryClientContract,
+    trx: TransactionClientContract,
     me: string,
-    scope: (query: ReturnType<QueryClientContract['from']>) => unknown
+    scope: (query: ReturnType<TransactionClientContract['from']>) => unknown
   ): Promise<ReadSurprise[]> {
-    const query = client.from('surprises')
+    const query = trx.from('surprises')
     scope(query)
     const rows = await query
       .leftJoin('people', 'people.id', 'surprises.author_person_id')
       .select('surprises.*', 'people.name', 'people.color', 'people.shape')
       .orderBy(['surprises.created_at', 'surprises.id'])
-    const people = await this.actedFor(client, me)
+    const people = await this.actedFor(trx, me)
     return rows.map(({ name, color, shape, ...surprise }) => ({
       ...(surprise as Surprise),
       author: name === null ? null : { id: surprise.author_person_id, name, color, shape },

@@ -27,9 +27,11 @@ Dire « je l'offre », pour que personne d'autre ne l'achète, sans que le Desti
 ### Libérer
 - « Je ne l'offre plus », après confirmation, depuis Réservé ou Acheté. Le Souhait redevient libre. Personne n'est prévenu.
 - Peuvent changer l'état ou libérer : la Personne qui offre et ses Managers.
-- **Un Admin** peut libérer la Réservation d'un autre sur une Liste **qu'il voit par les règles ordinaires**, sauf s'il en est le Destinataire, et seulement tant que le Souhait existe : après le retrait, la trace n'appartient plus qu'à celui qui offre, et l'Admin reçoit le 403 d'un simple lecteur. La Personne concernée est prévenue ([13](13-notifications.md)).
+- **Un Admin** peut libérer la Réservation d'un autre sur une Liste **qu'il voit par les règles ordinaires**, sauf s'il en est le Destinataire, et seulement tant que le Souhait existe : après le retrait, la trace n'appartient plus qu'à celui qui offre. La Personne concernée est prévenue ([13](13-notifications.md)).
 - La confirmation dit « Personne n'est prévenu » à celui qui offre et à ses Managers, jamais à un Admin qui libère pour un autre.
 - Un Manager du Destinataire ou un simple lecteur qui n'est ni celui qui offre, ni son Manager, ni Admin reçoit 403. Une Personne qui ne voit pas la Liste reçoit 404.
+- Ces réponses valent hors Vue neutre, où un même refus passe avant ([Affichage](#affichage)).
+- Une fois le Souhait ou la Surprise retiré, ou la Liste supprimée, seuls la Personne qui offre et ses Managers ont accès à la trace. Tous les autres, même Admin, reçoivent le 404 d'un identifiant inconnu : un 403 leur dirait qu'elle existe.
 
 ### Interdictions
 - Nul ne réserve sur sa propre Liste, même par un Manager, et nul ne réserve pour un autre sur **sa** propre Liste ([qui peut réserver](../secrecy.md#qui-peut-réserver-ou-proposer-une-surprise)). Réponse : 404.
@@ -45,7 +47,7 @@ Dire « je l'offre », pour que personne d'autre ne l'achète, sans que le Desti
 ### Affichage
 - États : [ui.md](../ui.md#états-dun-souhait-pour-les-autres).
 - Bandeau en haut de la Liste d'un autre : « Léa ne voit pas ces informations ». Pour une Personne sans Compte : « Léo ne doit pas voir cet écran », avec le raccourci « Vue neutre ».
-- Dans un navigateur en [Vue neutre](05-lists.md#vue-neutre), réserver, acheter, changer de Variante ou libérer est refusé (409) par un message unique, avant le formulaire, les droits et l'état : il ne nomme personne et ne dit pas si le Souhait est réservé. Le 404 du Destinataire et d'un identifiant inconnu passe avant.
+- Dans un navigateur en [Vue neutre](05-lists.md#vue-neutre), réserver, acheter, changer de Variante ou libérer est refusé (409) par un message unique, avant le formulaire, les droits et l'état : il ne nomme personne et ne dit pas si le Souhait est réservé. Pour un Souhait, qui n'est pas un secret, le 404 du Destinataire et d'un identifiant inconnu passe avant. Pour une Réservation, la Vue neutre passe la première : tout identifiant, réel, disparu, inconnu ou mal formé, reçoit ce même 409 sans être cherché. Le 404 du Destinataire vaut donc hors Vue neutre ; dans les deux vues, il reçoit la réponse d'un identifiant inventé.
 
 ## Données
 `reservations`, lue et écrite par `SecrecyService` seulement.

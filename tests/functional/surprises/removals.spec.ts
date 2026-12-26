@@ -5,13 +5,7 @@ import { demoPeople } from '#services/demo_account'
 import { appoint, joinGroup, makeList, pageProps } from '#tests/helpers/lists'
 import { imageStatus, makeImage, makeWish } from '#tests/helpers/wishes'
 import { clearPeople, makeReservation, onlyReservation } from '#tests/helpers/reservations'
-import {
-  makeSurprise,
-  surpriseRow,
-  surpriseScene,
-  surprisesOf,
-  type Member,
-} from '#tests/helpers/surprises'
+import { makeSurprise, surpriseRow, surpriseScene, surprisesOf } from '#tests/helpers/surprises'
 
 const [admin, lea, paul, zoe] = demoPeople
 
@@ -161,13 +155,9 @@ test.group('Removals around Surprises', (removals) => {
     const { surprise, reservation } = await fill('reserved', list)
     const removed = await author.send('delete', `/surprises/${surprise}`)
     removed.assertStatus(200)
-    for (const [actor, status] of [
-      [boss, 403],
-      [author, 403],
-      [owner, 404],
-    ] as Array<[Member, number]>) {
+    for (const actor of [boss, author, owner]) {
       const refused = await actor.send('delete', `/reservations/${reservation}`)
-      refused.assertStatus(status)
+      refused.assertStatus(404)
     }
     const again = await member.send('post', `/surprises/${surprise}/reservation`)
     again.assertStatus(404)
