@@ -585,13 +585,16 @@ interface SectionEntry {
   id?: string
   /** Trimmed, non-empty lines; the first one carries the identifier. */
   lines: string[]
+  /** The entry this one stands under, then the titles or bullets of that entry in between. */
+  parent?: SectionEntry
+  path: string[]
 }
 
 /** A lot is not an entry: an agreement about the lot must not cover a question. */
-const ENTRY_ID = String.raw`(?!L\d{2,3}[a-z]?\b)([A-Z]+\d+)`
+const ENTRY_ID = String.raw`(?!L\d{2,3}[a-z]?(?:\b|_))(?<id>[A-Z]+\d+)`
 /** Any run of Markdown markers may stand before the identifier: heading, bullet, checkbox, quote. */
 const MARKERS_RE = /^(?:(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|\[[ x]\]\s|>)\s*)*/i
-const BOLD_ID_RE = new RegExp(String.raw`^\*\*${ENTRY_ID}(?:\*\*|(?=\s*[—–:→]))`)
+const BOLD_ID_RE = new RegExp(String.raw`^(?<bold>\*\*|__)${ENTRY_ID}(?:\k<bold>|(?=\s*[—–:→]))`)
 /** Only a heading may carry an identifier without bold. */
 const PLAIN_ID_RE = new RegExp(String.raw`^${ENTRY_ID}(?:\s*[—–:]|(?=\s*→)|\s+-(?=\s)|$)`)
 
@@ -601,7 +604,7 @@ function readEntryLine(line: string): { id?: string; markers: string; text: stri
   const content = line.slice(markers.length)
   const match =
     content.match(BOLD_ID_RE) ?? (markers.includes('#') ? content.match(PLAIN_ID_RE) : null)
-  return { id: match?.[1], markers, text: content.slice(match?.[0].length ?? 0) }
+  return { id: match?.groups?.id, markers, text: content.slice(match?.[0].length ?? 0) }
 }
 
 function withoutEntryId(line: string): string {
@@ -617,7 +620,7 @@ function withoutEntryId(line: string): string {
 function sectionEntries(rawLines: string[]): SectionEntry[] {
   const entries: SectionEntry[] = []
   /** Open headings, then open bullets; `indent` is what a line needs to belong to them. */
-  let open: { entry: SectionEntry; level: number; indent: number }[] = []
+  let open: { entry: SectionEntry; path: string[]; level: number; indent: number }[] = []
   let afterBlank = true
   for (const raw of rawLines) {
     const line = raw.trim()
@@ -634,13 +637,17 @@ function sectionEntries(rawLines: string[]): SectionEntry[] {
     afterBlank = false
 
     const parent = open.at(-1)
+    const scope = { level: level ?? 7, indent: level ? 0 : indent + (marker?.length ?? 1) }
     if (parent && !id) {
       parent.entry.lines.push(line)
+      if (level || marker) {
+        open.push({ entry: parent.entry, path: [...parent.path, line], ...scope })
+      }
       continue
     }
-    const entry = { id, lines: [line] }
+    const entry = { id, lines: [line], parent: parent?.entry, path: parent?.path ?? [] }
     entries.push(entry)
-    open.push({ entry, level: level ?? 7, indent: level ? 0 : indent + (marker?.length ?? 1) })
+    open.push({ entry, path: [], ...scope })
   }
   return entries
 }
@@ -682,7 +689,11 @@ function compareSection(
   const changes: ProtectedChange[] = []
   const refusals: string[] = []
   const remaining = [...after]
-  for (const { id, lines } of before) {
+  /** What each entry has become; an entry always comes after the one it stands under. */
+  const successors = new Map<SectionEntry, SectionEntry>()
+  const closed = new Set<SectionEntry>()
+  for (const previous of before) {
+    const { id, lines } = previous
     const [first, ...rest] = lines
     const isNamed = !!id && !duplicateIds.has(id)
     let next = remaining.find((entry) =>
@@ -701,7 +712,10 @@ function compareSection(
           )
     next ??= numbered ?? remaining.find((entry) => entry.lines[0] === first)
     let differences = numbered ? [] : entryDifferences(lines, next?.lines ?? [])
-    if (next) remaining.splice(remaining.indexOf(next), 1)
+    if (next) {
+      remaining.splice(remaining.indexOf(next), 1)
+      successors.set(previous, next)
+    }
 
     const target =
       title === 'Constats reportés'
@@ -710,7 +724,17 @@ function compareSection(
     if (id && target && completed.has(target)) {
       // The lot in charge closes the whole finding, or rewrites its first line
       differences = next ? entryDifferences(rest, next.lines.slice(1)) : []
+      if (!next) closed.add(previous)
     }
+    // What a closed finding held goes up to the place of that finding
+    let { parent, path } = previous
+    while (parent && closed.has(parent)) ({ parent, path } = parent)
+    const stays =
+      !next ||
+      (next.parent === (parent && successors.get(parent)) &&
+        !!next.parent === !!parent &&
+        arraysEqual(path, next.path))
+    if (!stays) differences.push(`entrée déplacée : ${first}`)
     for (const difference of differences) {
       const message = `${title} — ${difference}`
       if (isNamed) changes.push({ message, ids: [id] })

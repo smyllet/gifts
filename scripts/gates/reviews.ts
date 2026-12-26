@@ -61,7 +61,7 @@ export function protocolLines(body: string, excludeHtmlBlocks = false): string[]
 
 const LOCATION = String.raw`\x60?(?:[\w./-]|\[\[?[\w.-]+\]?\])+:\d+(?:[-–]\d+)?\x60?`
 const FINDING_LINE_RE = new RegExp(
-  String.raw`^-\s+(?:\*\*)?([A-Z]+\d+)(?:\*\*)?\s+[—–]\s+(bloquant|à corriger|suggestion)\s+[—–]\s+${LOCATION}(?:,\s+${LOCATION})*\s+[—–]\s+\S`,
+  String.raw`^-\s+(?:\*\*|__)?([A-Z]+\d+)(?:\*\*|__)?\s+[—–]\s+(bloquant|à corriger|suggestion)\s+[—–]\s+${LOCATION}(?:,\s+${LOCATION})*\s+[—–]\s+\S`,
   'u'
 )
 const FINDING_ID_RE = /^[-+*]\s+(?:[*_`\[]*\s*)[A-Z]+\d+[*_`\]]*(?=\s|[—–:-]|$)/i

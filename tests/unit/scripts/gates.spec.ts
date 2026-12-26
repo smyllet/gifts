@@ -3194,6 +3194,170 @@ test.group('scripts/gates — entries and splits named by agreements', () => {
     assert.isTrue(roadmapPr(plain, questions(''), decided('Q1')).gates[1].ok)
   })
 
+  test('R74: an entry moved under another title or entry is named by an agreement', ({
+    assert,
+  }) => {
+    const titles = '### Q1 — Avant le jalon\n- **Q3** Quel lot ?\n\n### Q2 — Après le jalon'
+    const cases: [string, string, string][] = [
+      // Under another title, with or without an identifier, or under another entry.
+      [titles, '### Q1 — Avant le jalon\n\n### Q2 — Après le jalon\n- **Q3** Quel lot ?', 'Q3'],
+      ['### Avant\n- **Q3** Lot ?\n### Après', '### Avant\n### Après\n- **Q3** Lot ?', 'Q3'],
+      [
+        '- **Q1** Un ?\n  - **Q3** Lot ?\n- **Q2** Deux ?',
+        '- **Q1** Un ?\n- **Q2** Deux ?\n  - **Q3** Lot ?',
+        'Q3',
+      ],
+      // To the root and back, even when only the indentation says so.
+      ['- **Q1** Un ?\n  - **Q3** Lot ?', '- **Q1** Un ?\n- **Q3** Lot ?', 'Q3'],
+      ['- **Q1** Un ?\n- **Q3** Lot ?', '- **Q1** Un ?\n  - **Q3** Lot ?', 'Q3'],
+      // Under another subtitle or bullet of the same entry, however deep.
+      [
+        '### Q1 — Lots\n#### Avant\n- **Q3** Lot ?\n#### Après',
+        '### Q1 — Lots\n#### Avant\n#### Après\n- **Q3** Lot ?',
+        'Q3',
+      ],
+      [
+        '- **Q1** Lots\n  - Avant\n    - **Q3** Lot ?\n  - Après',
+        '- **Q1** Lots\n  - Avant\n  - Après\n    - **Q3** Lot ?',
+        'Q3',
+      ],
+      [
+        '### Q1 — Lots\n#### Avant\n##### Web\n- **Q3** Lot ?\n#### Après\n##### Web',
+        '### Q1 — Lots\n#### Avant\n##### Web\n#### Après\n##### Web\n- **Q3** Lot ?',
+        'Q3',
+      ],
+      // A title inserted above an entry adopts it.
+      ['- **Q3** Lot ?', '### Q1 — Après le jalon\n- **Q3** Lot ?', 'Q3'],
+      // The title goes, or changes its identifier: what it held moves too.
+      [titles, '### Q2 — Après le jalon\n- **Q3** Quel lot ?', 'Q1, Q3'],
+      ['### Q1 — Avant\n- **Q3** Lot ?', '- **Q3** Lot ?', 'Q1, Q3'],
+      [titles, titles.replace('Q1', 'Q4'), 'Q1, Q3'],
+      // A subtitle without identifier is known by its text only.
+      [
+        '### Q1 — Lots\n#### Avant\n- **Q3** Lot ?',
+        '### Q1 — Lots\n#### Après\n- **Q3** Lot ?',
+        'Q1, Q3',
+      ],
+      // The title keeps its identifier: its new text is a change of the title alone.
+      [titles, titles.replace('Avant', 'Pendant'), 'Q1'],
+    ]
+    for (const [before, after, ids] of cases) {
+      const [base, head] = [questions(before), questions(after)]
+      const refused = roadmapPr(base, head)
+      assert.isFalse(refused.isFollowUpPr, after)
+      assert.isFalse(refused.gates[1].ok, after)
+      assert.include(refused.gates[1].message, `Accord du propriétaire : ${ids} — <raison>`, after)
+      const named = roadmapPr(base, head, decided(ids)).gates[1]
+      assert.isTrue(named.ok, `${after}\n${named.message}`)
+      const last = ids.split(', ').at(-1)!
+      const others = ['Q1', 'Q2', 'Q3', 'Q4'].filter((id) => id !== last).join(', ')
+      assert.isFalse(roadmapPr(base, head, decided(others)).gates[1].ok, after)
+    }
+    const moved = roadmapPr(questions(cases[0][0]), questions(cases[0][1])).gates[1].message
+    assert.include(moved, 'entrée déplacée : - **Q3** Quel lot ?')
+
+    // A title without identifier cannot be renamed: it is numbered first.
+    const plain = '### Avant\n- **Q3** Lot ?'
+    const renamed = roadmapPr(
+      questions(plain),
+      questions(plain.replace('Avant', 'Après')),
+      decided('Q3')
+    )
+    assert.isFalse(renamed.gates[1].ok)
+
+    // The lot in charge may close its finding or rewrite it, not move it.
+    const base = AGREEMENT_ROADMAP.replace('- **B1** → L05', '- **B1** → L03')
+    const done = base.replace('LST-2 | à faire', 'LST-2 | fait')
+    const line = '- **B1** → L03 : premier constat\n'
+    const under = `${done.replace(line, '')}  ${line}`
+    assert.isFalse(roadmapPr(base, under).gates[1].ok)
+    assert.isTrue(roadmapPr(base, under, decided('B1')).gates[1].ok)
+
+    // What a closed finding held takes its place, and goes nowhere else.
+    const holder = (text: string) =>
+      base.replace(/- \*\*B1[^]*/, `### B3 — Un\n#### Web\n${text}\n### B4 — Deux\n`)
+    const held = holder('##### B1 → L03 : constat\n###### Détail\n- **B2** → L05 : autre')
+    const close = (text: string) => holder(text).replace('LST-2 | à faire', 'LST-2 | fait')
+    const kept = roadmapPr(held, close('- **B2** → L05 : autre')).gates[1]
+    assert.isTrue(kept.ok, kept.message)
+    const nested = held.replace('- **B2**', '###### B5 → L03 : constat\n- **B2**')
+    assert.isTrue(roadmapPr(nested, close('- **B2** → L05 : autre')).gates[1].ok)
+    // A finding that is only rewritten still holds its entries.
+    const rewritten = close('##### B1 → L05 : reste\n###### Détail\n- **B2** → L05 : autre')
+    assert.isTrue(roadmapPr(held, rewritten).gates[1].ok)
+    const elsewhere = close('').replace('Deux\n', 'Deux\n- **B2** → L05 : autre\n')
+    assert.isFalse(roadmapPr(held, elsewhere).gates[1].ok)
+    assert.isTrue(roadmapPr(held, elsewhere, decided('B2')).gates[1].ok)
+  })
+
+  test('R74: reordering, adding or numbering entries moves none of them', ({ assert }) => {
+    const cases: [string, string][] = [
+      // Reordered under the same title, or with it.
+      ['### Q1 — Un\n- **Q2** A ?\n- **Q3** B ?', '### Q1 — Un\n- **Q3** B ?\n- **Q2** A ?'],
+      ['### Avant\n- **Q2** A ?\n- **Q3** B ?', '### Avant\n- **Q3** B ?\n- **Q2** A ?'],
+      [
+        '### Q1 — Un\n- **Q3** A ?\n### Q2 — Deux\n- **Q4** B ?',
+        '### Q2 — Deux\n- **Q4** B ?\n### Q1 — Un\n- **Q3** A ?',
+      ],
+      ['- **Q1** Un ?\n- **Q2** Deux ?', '- **Q2** Deux ?\n- **Q1** Un ?'],
+      // A new entry between, above or inside others.
+      ['- **Q1** Un ?\n- **Q2** Deux ?', '- **Q1** Un ?\n- **Q3** Trois ?\n- **Q2** Deux ?'],
+      [
+        '### Q1 — Un\n- **Q3** A ?\n### Q2 — Deux\n- **Q4** B ?',
+        '### Q1 — Un\n- **Q6** C ?\n- **Q3** A ?\n### Q5 — Neuf\n### Q2 — Deux\n- **Q4** B ?',
+      ],
+      [
+        '- **Q1** Un ?\n  - Option A\n    - **Q2** Deux ?',
+        '- **Q1** Un ?\n  - Option A\n    - **Q3** Trois ?\n    - **Q2** Deux ?',
+      ],
+      // Numbering a title keeps what it holds.
+      ['### Avant\n- **Q3** Lot ?', '### Q1 — Avant\n- **Q3** Lot ?'],
+      // Another indentation under the same entry.
+      ['- **Q1** Un ?\n  - **Q2** Deux ?', '- **Q1** Un ?\n\n    - **Q2** Deux ?'],
+      ['### Q1 — Un\nTexte.\n- **Q2** Deux ?', '### Q1 — Un\nTexte.\n - **Q2** Deux ?'],
+    ]
+    for (const [before, after] of cases) {
+      const result = roadmapPr(questions(before), questions(after))
+      assert.isTrue(result.isFollowUpPr, `${after}\n${result.gates[1].message}`)
+    }
+  })
+
+  test('R75: an identifier in __bold__ reads like one in **bold**', ({ assert }) => {
+    for (const second of [
+      '- [ ] __Q2__ Quel lot ?',
+      '  - [ ] __Q2__ Quel lot ?',
+      '- __Q2__ Quel lot ?',
+      '  - __Q2 — Quel lot ?__',
+      '  > __Q2__ Quel lot ?',
+      '__Q2__ Quel lot ?',
+      '### __Q2__ Quel lot ?',
+    ]) {
+      const base = questions(`- **Q1** Un ?\n${second}`)
+      const head = questions('- **Q1** Un ?')
+      const refused = roadmapPr(base, head, decided('Q1')).gates[1]
+      assert.isFalse(refused.ok, second)
+      assert.include(refused.message, 'Accord du propriétaire : Q2 — <raison>', second)
+      assert.isTrue(roadmapPr(base, head, decided('Q2')).gates[1].ok, second)
+      assert.isTrue(roadmapPr(head, base).isFollowUpPr, second)
+    }
+    const unnamed = questions('- Un ?')
+    assert.isTrue(roadmapPr(unnamed, questions('- __Q1__ Un ?')).isFollowUpPr)
+    const twins = roadmapPr(questions('- **Q1** Un ?'), questions('- **Q1** Un ?\n- __Q1__ Deux ?'))
+    assert.include(twins.gates[1].message, 'identifiant Q1 en double')
+    // The lot in charge is read behind it, and a lot is still not an identifier.
+    const base = AGREEMENT_ROADMAP.replace('- **B1** → L05', '- __B1__ → L03')
+    const removed = base
+      .replace('LST-2 | à faire', 'LST-2 | fait')
+      .replace('- __B1__ → L03 : premier constat\n', '')
+    assert.isTrue(roadmapPr(base, removed).gates[1].ok)
+    const lot = questions('- __L03__ Payer ?')
+    assert.isFalse(roadmapPr(lot, questions(''), decided('L03')).gates[1].ok)
+    // Marks that do not match are not bold.
+    for (const text of ['- **Q1__ Un ?', '- __Q1** Un ?']) {
+      assert.isFalse(roadmapPr(questions(''), questions(text)).isFollowUpPr, text)
+    }
+  })
+
   test('A123: reads any agreement line in near-linear time', ({ assert }) => {
     const resume: [string, string][] = [['AUTH-2 | en attente', 'AUTH-2 | à faire']]
     const lots = Array.from({ length: 27 }, (_, index) => `L${index + 10}`).join(', ')
@@ -3449,6 +3613,16 @@ test.group('scripts/gates — finding lines in reviews', () => {
       '`pages/[id].vue`',
     ]) {
       assert.isFalse(reviewGate(`- R1 — à corriger — ${location} — Scenario`).ok, location)
+    }
+  })
+
+  test('R75: a finding may carry its identifier in either bold', ({ assert }) => {
+    for (const id of ['**R1**', '__R1__']) {
+      const minor = reviewGate(`- ${id} — à corriger — \`app/x.ts:1\` — Scenario`)
+      assert.isTrue(minor.ok, minor.message)
+      const blocking = `- ${id} — bloquant — \`app/x.ts:1\` — Scenario`
+      assert.include(reviewGate(blocking, 1).message, 'bloquant R1 non résolu')
+      assert.isFalse(reviewGate(blocking).ok, id)
     }
   })
 

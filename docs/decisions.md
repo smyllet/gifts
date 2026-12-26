@@ -181,6 +181,7 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - Une scission ne dispense d'accord que le lot scindé et ses nouveaux lots. Elle cachait sinon tout autre changement de la feuille de route.
 - Un identifiant de question ou de constat en double est refusé, même dans une PR de suivi : un seul accord couvrirait deux sujets.
 - Une ligne ajoutée sous une question ou un constat compte comme un changement de cette entrée : elle peut en renverser le sens. Pour la même raison, une nouvelle entrée doit avoir son identifiant.
+- Une question ou un constat déplacé sous un autre titre ou une autre puce compte aussi comme un changement : le titre peut porter son échéance. L'ordre sous un même titre ne compte pas.
 - L'ancien et le nouveau chemin d'un fichier renommé comptent tous les deux. Un simple renommage faisait sinon sortir une spec, un test ou une configuration du champ des portes.
 - La liste des raisons creuses refuse trop plutôt que pas assez. Elle ne juge pas le sens : une raison bien formée mais fausse reste à voir par le propriétaire.
 - Un critère d'un lot fait peut être réécrit, déplacé ou abandonné avec accord. La porte 5 demande toujours l'assouplissement recopié par le relecteur : l'accord dit ce que veut le propriétaire, l'avis dit que le texte a été relu.
