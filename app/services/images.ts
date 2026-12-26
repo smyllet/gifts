@@ -168,15 +168,12 @@ async function deleteOrphanFiles(limit: Date) {
  * List they see, their own upload that was never attached, or a Secret they may know. The neutral view
  * leaves the Secrets out.
  */
-export async function readImage(
+export async function mayReadImage(
   client: QueryClientContract,
   me: string,
   id: string,
-  size: string,
   { secrets }: { secrets: boolean }
 ) {
-  const known = imageSizes.find((value) => String(value) === size)
-  if (!known) return null
   const wishes = () => visibleWishes(client, me).whereColumn('wishes.image_id', 'images.id')
   const variants = () =>
     visibleWishes(client, me)
@@ -193,10 +190,13 @@ export async function readImage(
     )
     .select('images.id')
     .first()
-  if (!image) {
-    const shown = secrets && (await SecrecyService.showsImage(client, personViewer(me), id))
-    if (!shown) return null
-  }
+  return Boolean(image) || (secrets && SecrecyService.showsImage(client, personViewer(me), id))
+}
+
+/** The file of an image this reader may read: see `mayReadImage`. Never called in a transaction. */
+export async function readImage(id: string, size: string) {
+  const known = imageSizes.find((value) => String(value) === size)
+  if (!known) return null
   try {
     return Buffer.from(await drive.use().getBytes(file(id, known)))
   } catch (error) {

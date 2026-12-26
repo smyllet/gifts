@@ -111,16 +111,26 @@ test.group('Access lost while my gifts are being read', (group) => {
     const { giver, papy, list } = await giftScene(client)
     const image = await makeImage(lea.id)
     const wish = await makeWish(list, 'Théière')
-    await makeReservation(papy, wish, {}, { imageId: image })
+    const id = await makeReservation(papy, wish, {}, { imageId: image })
     assert.equal(await imageStatus(client, giver.cookies, image), 200)
-    const { sent, restore } = after(images, () => [dismiss(papy)])
+    const { snapshot } = await db.from('reservations').where('id', id).firstOrFail()
+    const copy = (imageId: string | null) => {
+      const changed = JSON.stringify({ ...JSON.parse(snapshot as string), imageId })
+      return db.from('reservations').where('id', id).update({ snapshot: changed }).exec()
+    }
+    // The copy only holds the picture once its reader has lost the right to it.
+    await copy(null)
+    const { sent, restore } = after(images, () => [dismiss(papy), copy(image)])
     try {
       assert.equal(await imageStatus(client, giver.cookies, image), 404)
-      assert.lengthOf(sent, 1)
+      assert.lengthOf(sent, 2)
       await Promise.all(sent)
     } finally {
       restore()
     }
+    assert.equal(await imageStatus(client, giver.cookies, image), 404)
+    await appoint(paul.id, papy)
+    assert.equal(await imageStatus(client, giver.cookies, image), 200)
   })
 
   test('« J’ai vu » and the pages of the same gifts wait for each other, without an error', async ({
