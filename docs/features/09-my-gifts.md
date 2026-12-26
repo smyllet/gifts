@@ -12,26 +12,30 @@ Retrouver tout ce qu'on s'est engagé à offrir, et savoir ce qui a changé depu
 - Mes Réservations, regroupées par Destinataire, la prochaine occasion d'abord. Deux onglets : **À offrir** et **Passés**.
 - Passés : Souhait reçu, Liste archivée, ou Souhait retiré qu'on a choisi d'offrir quand même, une fois passée la date d'occasion copiée. Sans date, il reste dans À offrir jusqu'à ce qu'on le libère.
 - Le total des prix connus est affiché par Destinataire, comme une estimation.
-- Un onglet par Personne gérée. Les cadeaux destinés à l'Acteur n'y figurent pas, et rien ne le signale. Le total est calculé sans eux.
+- Un onglet par Personne gérée ; sans Personne gérée, aucun. Seule la gestion en décide, jamais les cadeaux. Les cadeaux destinés à l'Acteur n'y figurent pas, et rien ne le signale. Le total est calculé sans eux.
 - Depuis une ligne : ouvrir le Souhait s'il est encore visible, marquer acheté, libérer.
 
 ### La copie
 - Réserver copie la description : titre, note, lien, prix, image, Variantes, nom de la Liste et date d'occasion, ainsi que le nom, la couleur et la forme du Destinataire.
 - L'application compare la copie à l'état actuel. Comptent : titre, note, lien, prix, image et Variantes (la choisie en premier). Ne comptent pas : l'ordre, le coup de cœur, le nom de la Liste, la date, ni le nom et l'avatar du Destinataire, qui sont simplement mis à jour à l'affichage.
-- **Modifié** : badge « Léa a modifié ce souhait », avec l'avant et l'après de chaque champ. « J'ai vu » remplace la copie par l'état actuel. La Réservation reste.
-- **Variante choisie retirée** : signalé à part, car il faut en choisir une autre. Il suffit d'en choisir une nouvelle, ou « Je garde l'ancienne », si elle est déjà achetée : la Variante reste dans la copie avec `variantKept: true`, l'alerte disparaît, et « J'ai vu » ne l'efface pas.
+- **Modifié** : badge « Léa a modifié ce souhait », avec l'avant et l'après de chaque champ. Une Variante ajoutée ou retirée est montrée avec son nom, son prix, son lien et sa photo. « J'ai vu » remplace la copie par l'état actuel. La Réservation reste.
+- **Variante choisie retirée** : signalé à part, car il faut en choisir une autre. Il suffit d'en choisir une nouvelle, ou « Je garde l'ancienne », si elle est déjà achetée : la Variante reste dans la copie avec `variantKept: true`, l'alerte disparaît, et « J'ai vu » ne l'efface pas. Tant que le cadeau est seulement réservé, garder l'ancienne n'est ni proposé ni accepté (409) : on choisit une autre Variante, on marque le cadeau acheté, ou on le libère. Repasser à Réservé fait revenir l'alerte.
 - **Retiré** : « Léa a retiré ce souhait. Léa ne sait pas que tu l'avais réservé. » La copie reste lisible, image comprise. On choisit « Je l'offre quand même » (remplit `acknowledged_at` : l'alerte disparaît, le cadeau reste dans À offrir) ou « Je ne l'offre plus » (supprime la Réservation).
 - **Reçu** : « Léa a noté l'avoir reçu ». Va dans Passés.
 - Si l'on n'a plus accès à la Liste, la ligne le dit et montre la copie, sans comparer. Un retrait est tout de même signalé.
 
 ### Précisions
 - **Accès à la Liste** : celui qui offre la voit lui-même, et l'Acteur la voit aussi. Quand l'un des deux ne la voit plus, seule la copie est montrée, et rien ne dit que la Liste a changé, hors un retrait. Le nom et l'avatar du Destinataire viennent eux aussi de la copie. Une ancienne copie sans couleur ni forme montre un avatar neutre, jamais l'actuel.
-- **Un seul état lu** : le droit de lire un cadeau, sa copie et l'état actuel sont lus dans une même transaction. Un accès perdu entre-temps ne laisse rien sortir de plus.
+- **Un seul état lu** : le droit de lire un cadeau, sa copie et l'état actuel sont lus dans une même transaction, avec l'état de la Vue neutre : ce qui est réservé ou modifié après l'entrée en Vue neutre ne sort jamais. Un accès perdu entre-temps ne laisse rien sortir de plus.
 - **Trace d'un retrait** : une fois le cadeau ou sa Liste retirés, voir la page, acheter, libérer ou répondre donne 404 à tous, Admin compris, sauf à celui qui offre et à ses Managers.
 - **Accepter ce qu'on a lu** : si le Souhait change entre l'affichage et « J'ai vu », la réponse est un 409 et la page montre le nouvel état.
 - **Total** : la Variante choisie compte d'abord, sinon le Souhait. Un prix absent n'est pas compté. Sans aucun prix, aucun total n'est affiché.
 - **Passés** ne compare plus la copie à l'état actuel.
 - **Vue neutre** : la page et l'adresse d'un cadeau ne montrent ni cadeau, ni nombre, ni total, qu'il y en ait ou non. « J'ai vu », changer de Variante ou d'état et libérer répondent le même 409 pour tout identifiant (réel, disparu, inconnu ou mal formé) et tout contenu envoyé, sans rien chercher.
+
+- **Lien vers le Souhait ou la Surprise** : montré seulement si sa page répondrait 200 au même Acteur.
+- **Surprise retirée** : elle reste annoncée comme une Surprise, que l'on ait retiré la Surprise, sa Liste ou son Destinataire.
+- **Destinataire supprimé** : ses cadeaux restent ensemble, avec leur total, à part de ceux d'un autre Destinataire supprimé du même nom.
 
 ### Côté Destinataire
 Rien ne change, et rien ne s'affiche. Les appels à `SecrecyService` ne rendent aucune valeur ([secrecy.md](../secrecy.md#garantie-dans-le-code)).

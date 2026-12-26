@@ -66,7 +66,7 @@ _Aucune._
 - **B3** → L13, par la même PR : une scission ne doit pas sortir un critère d'un lot « en attente » sans accord.
 - **G1** → L13, par la même PR : dans un avis, une puce comme `- L02 …` ou `- v1 …` est prise à tort pour un constat mal formé ; de même une plage de lignes ou un chemin à crochets dans un constat (B6).
 - **G2** → L13, par la même PR : hors d'une ligne de constat, une gravité entre soulignés échappe encore à la porte 4.
-- **A140** → L14 : après l'archivage d'une Liste, celui qui offre lit encore son nom et sa date actuels, et garde un lien « Voir le souhait » qui répond 404 ; aucune route n'archive encore.
+- **A140** → L14 : après l'archivage d'une Liste, celui qui offre lit encore son nom et sa date actuels ; aucune route n'archive encore.
 
 ## Bilan des lots
 | Lot | PR | Allers-retours | Bloquants trouvés | Remarque |

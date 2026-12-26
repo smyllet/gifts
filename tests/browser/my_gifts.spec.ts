@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import type { Assert } from '@japa/assert'
+import { randomUUIDv7 } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from '@japa/runner'
 import type { BrowserContext, Page } from 'playwright'
@@ -281,10 +282,18 @@ test('« Mes cadeaux » holds in {width} pixels with a text at {zoom} %')
       "UPDATE wishes SET title = 'Lanterne-de-très-longue-veillée-au-bord-de-la-rivière', price_cents = 123456 WHERE title = 'Lanterne' AND list_id LIKE ?",
       `%${key}00000002`
     )
+    // A version that comes with a link too long for a line.
+    change(
+      'INSERT INTO wish_variants (id, wish_id, name, url, is_preferred, position) SELECT ?, id, ?, ?, 0, 2 FROM wishes WHERE id LIKE ?',
+      randomUUIDv7(),
+      'Verte',
+      `https://boutique.example/${'laine'.repeat(30)}`,
+      `%${key}00000004`
+    )
     await page.setViewportSize({ width, height })
     await page.goto(gifts())
     await page.locator('html').evaluate((html, size) => (html.style.fontSize = `${size}%`), zoom)
-    await page.locator('.diff-list').waitFor()
+    await page.getByText(/^Verte, https/).waitFor()
     const { overflow, small } = await page.evaluate(() => ({
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       small: [...document.querySelectorAll('#main-content a, #main-content button, nav a')]
@@ -370,20 +379,62 @@ test('GFT-5 another version chosen from the alert leaves the keyboard on the gif
     assert.deepEqual(errors, [])
   })
 
-test('LST-9 leaving the neutral view of « Mes cadeaux » takes the keyboard to the content', async ({
-  assert,
-  browserContext,
-}) => {
-  const { page, errors } = await givenGifts(assert, browserContext, 'd012')
-  await page.goto(`${gifts()}?view=neutral`)
-  const quit = page.getByRole('button', { name: 'Quitter la vue neutre' })
-  await tabTo(quit)
-  await page.keyboard.press('Enter')
-  await focused(panelOf(page).getByRole('button', { name: 'Annuler' }))
-  await tabTo(panelOf(page).getByRole('button', { name: 'Quitter', exact: true }))
-  await page.keyboard.press('Enter')
-  await card(page, 'Lanterne').waitFor()
-  await panelOf(page).waitFor({ state: 'hidden' })
-  await page.locator('#main-content:focus').waitFor()
-  assert.deepEqual(errors, [])
-})
+test(
+  'LST-9 leaving the neutral view of « Mes cadeaux » takes the keyboard to the content, seen in {width} pixels'
+)
+  .with([
+    { width: 390, height: 844, key: 'd012' },
+    { width: 360, height: 640, key: 'd013' },
+    { width: 1280, height: 800, key: 'd014' },
+  ])
+  .run(async ({ assert, browserContext }, { width, height, key }) => {
+    const { page, errors } = await givenGifts(assert, browserContext, key)
+    await page.setViewportSize({ width, height })
+    await page.goto(`${gifts()}?view=neutral`)
+    const quit = page.getByRole('button', { name: 'Quitter la vue neutre' })
+    await tabTo(quit)
+    await page.keyboard.press('Enter')
+    await focused(panelOf(page).getByRole('button', { name: 'Annuler' }))
+    await tabTo(panelOf(page).getByRole('button', { name: 'Quitter', exact: true }))
+    await page.keyboard.press('Enter')
+    await card(page, 'Lanterne').waitFor()
+    await panelOf(page).waitFor({ state: 'hidden' })
+    const main = page.locator('#main-content')
+    await focused(main)
+    const ring = await main.evaluate((element) => {
+      const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(element)
+      const reach = Number.parseFloat(outlineWidth) + Number.parseFloat(outlineOffset)
+      const { left, right, top } = element.getBoundingClientRect()
+      return { outlineStyle, left: left - reach, right: right + reach, top: top - reach }
+    })
+    assert.equal(ring.outlineStyle, 'solid')
+    assert.isAtLeast(ring.left, 0)
+    assert.isAtLeast(ring.top, 0)
+    assert.isAtMost(ring.right, await page.evaluate(() => document.documentElement.clientWidth))
+    assert.deepEqual(errors, [])
+  })
+
+test('Who gives is only shown to someone who manages a Person, whatever is given')
+  .with([
+    { width: 390, height: 844, key: 'd015' },
+    { width: 1280, height: 800, key: 'd016' },
+  ])
+  .run(async ({ assert, browserContext }, { width, height, key }) => {
+    const { page, errors, giverName } = await givenGifts(assert, browserContext, key)
+    await page.setViewportSize({ width, height })
+    await page.goto(gifts())
+    await card(page, 'Lanterne').waitFor()
+    const who = page.getByRole('group', { name: 'Qui offre' })
+    const tabs = page.getByRole('navigation', { name: 'État des cadeaux' })
+    const alone = (await tabs.boundingBox())!
+    assert.equal(await who.count(), 0)
+
+    adopt(key, giverName, `Papyrus-${key}`)
+    await page.goto(gifts())
+    // The managed Person gives nothing: showing them says nothing about their gifts.
+    await who.getByRole('link', { name: `Papyrus-${key}` }).waitFor()
+    assert.equal(await who.getByRole('link').count(), 2)
+    const beside = (await tabs.boundingBox())!
+    assert.deepEqual([alone.x, alone.width], [beside.x, beside.width])
+    assert.deepEqual(errors, [])
+  })

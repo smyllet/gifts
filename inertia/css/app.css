@@ -1203,6 +1203,13 @@ a[href],
   scroll-margin-block: 5rem calc(60px + 8rem);
 }
 
+/* The content takes the whole width of a phone: its focus ring goes inside. */
+@media (width < 48rem) {
+  #main-content:focus-visible {
+    outline-offset: -3px;
+  }
+}
+
 /* The last card needs room below it to do so. */
 @media (width < 48rem) {
   .app-content > main:has(.wish-card, .gift-alert) {
@@ -2601,6 +2608,7 @@ a[href],
 
   .gift-tabs {
     width: 18rem;
+    margin-left: auto;
   }
 
   .person-head .gift-total {
