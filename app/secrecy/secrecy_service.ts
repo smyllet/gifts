@@ -48,7 +48,7 @@ export type KeptGift = {
   acknowledged: boolean
   /** What the Wish or the Surprise says now. Only an open gift is compared to its copy. */
   now: ReturnType<typeof compared> | null
-  /** The Wish or the Surprise to open, while its page is still shown. */
+  /** The Wish or the Surprise to open, only while its page answers this reader. */
   giftId: string | null
 }
 export type SurpriseInput = Pick<WishInput, 'title' | 'note' | 'url' | 'priceCents' | 'imageId'>
@@ -299,7 +299,7 @@ export class SecrecyService {
   ): Promise<'missing' | 'stale' | null> {
     const found = await this.gift(trx, viewer, id)
     if (!found) return 'missing'
-    const { copy, list, recipient, now: current, state, variantId } = found.gift
+    const { status, copy, list, recipient, now: current, state, variantId } = found.gift
     // Nothing here touches `updated_at`: the Reservation itself has not changed.
     const row = trx.from('reservations').where('id', id)
     if (state === 'withdrawn') {
@@ -308,7 +308,7 @@ export class SecrecyService {
       return null
     }
     if (!current || !list || seen !== current.seen) return 'stale'
-    if (keepVariant && !current.lostVariant) return 'stale'
+    if (keepVariant && !(current.lostVariant && status === 'bought')) return 'stale'
     const snapshot: Snapshot = keepVariant
       ? { ...copy, variantKept: true }
       : {
@@ -347,6 +347,8 @@ export class SecrecyService {
           .select('lists.id')
       )
     const listIds = lists.map(({ id }) => id)
+    // Their pages follow the ordinary rule, which leaves out most archived Lists.
+    const opened = await visibleLists(trx, me).whereIn('lists.id', listIds)
     const wishIds = reservations.flatMap(({ wishId }) => wishId ?? [])
     const wishes = await trx
       .query<Described & { received_at: string | null }>()
@@ -407,7 +409,7 @@ export class SecrecyService {
                 reservation
               )
             : null,
-        giftId: list && gift ? gift.id : null,
+        giftId: gift && opened.some(({ id: open }) => open === list?.id) ? gift.id : null,
       }
     })
   }
@@ -549,8 +551,15 @@ export class SecrecyService {
     return this.withdrawLists(trx, trx.from('lists').where('id', listId))
   }
 
-  static withdrawPerson(trx: TransactionClientContract, personId: string): Promise<void> {
-    return this.withdrawLists(trx, trx.from('lists').where('person_id', personId))
+  /** Before their Recipient goes, all their gifts get one mark: see `recipientGone`. */
+  static async withdrawPerson(trx: TransactionClientContract, personId: string): Promise<void> {
+    await this.withdrawLists(trx, trx.from('lists').where('person_id', personId))
+    await trx
+      .from('reservations')
+      .where('recipient_person_id', personId)
+      .update({
+        snapshot: trx.raw("json_set(snapshot, '$.recipientGone', ?)", [randomUUIDv7()]),
+      })
   }
 
   private static async withdrawLists(
@@ -571,7 +580,14 @@ export class SecrecyService {
     await trx
       .from('reservations')
       .whereIn(column, gifts.select('id'))
-      .update({ withdrawn_at: now(), updated_at: now() })
+      .update({
+        withdrawn_at: now(),
+        updated_at: now(),
+        // Its identifier goes with the Surprise: the copy has to say what it was.
+        ...(column === 'surprise_id' && {
+          snapshot: trx.raw("json_set(snapshot, '$.surprise', json('true'))"),
+        }),
+      })
   }
 
   private static async readReservations(
@@ -659,7 +675,7 @@ function description({ id, name, price_cents: priceCents, url, image_id: imageId
 }
 
 function compared(gift: Described, variants: Variant[], reservation: Reservation) {
-  const { snapshot, variantId } = reservation
+  const { snapshot, variantId, status } = reservation
   const state: Current = {
     title: gift.title,
     note: gift.note,
@@ -672,7 +688,7 @@ function compared(gift: Described, variants: Variant[], reservation: Reservation
     state,
     variants,
     changes: changesOf(snapshot, state, variantId),
-    lostVariant: lostVariant(snapshot, variantId),
+    lostVariant: lostVariant(snapshot, variantId, status),
     seen: fingerprint(state, variantId),
   }
 }

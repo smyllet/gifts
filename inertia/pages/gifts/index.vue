@@ -53,7 +53,12 @@ const leaving = computed<NeutralView | null>((last) => neutralView.value ?? last
     />
     <div v-if="groups && giftLabels && secrets" class="gifts-page">
       <div class="gift-filters">
-        <div class="giver-bar" role="group" :aria-label="giftLabels.people">
+        <div
+          v-if="people && people.length > 1"
+          class="giver-bar"
+          role="group"
+          :aria-label="giftLabels.people"
+        >
           <Link
             v-for="person in people"
             :key="person.id"

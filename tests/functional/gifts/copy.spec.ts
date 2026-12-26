@@ -13,7 +13,7 @@ import {
   onlyCard,
   type Card,
 } from '#tests/helpers/gifts'
-import { leaveGroup, pageProps } from '#tests/helpers/lists'
+import { appoint, leaveGroup, makeList, makePerson, pageProps } from '#tests/helpers/lists'
 import { clearPeople, makeReservation, onlyReservation } from '#tests/helpers/reservations'
 import { makeSurprise, surpriseForm } from '#tests/helpers/surprises'
 import {
@@ -48,6 +48,12 @@ async function reserved(client: ApiClient, form: Record<string, unknown> = {}, c
     answer.assertStatus(200)
   }
   return { ...scene, wish, ids, change }
+}
+
+/** The Reservation of the only Surprise. */
+async function onlySurprise() {
+  const row = await db.from('reservations').whereNotNull('surprise_id').firstOrFail()
+  return { ...row, snapshot: JSON.parse(row.snapshot) }
 }
 
 const colors = ['Rouge', 'Bleue', 'Verte']
@@ -254,6 +260,9 @@ test.group('The copy of a gift', (group) => {
     .run(async ({ assert, client }, left) => {
       const { giver, ids, change } = await reserved(client, { variants: variants({}) }, 'Rouge')
       await change({ variants: variants(ids, left) })
+      const { gift } = await onlyCard(client, giver)
+      const bought = await giver.send('put', gift.change!.url, { status: 'bought' })
+      bought.assertStatus(200)
       const kept = await acknowledge(giver, await onlyCard(client, giver), 'variant')
       kept.assertStatus(200)
       const { snapshot } = await onlyReservation()
@@ -359,6 +368,9 @@ test.group('The copy of a gift', (group) => {
       change,
     } = await reserved(client, { variants: variants({}) }, 'Rouge')
     await change({ title: 'Bouilloire', variants: variants(ids, ['Bleue', 'Verte']) })
+    const { gift } = await onlyCard(client, giver)
+    const bought = await giver.send('put', gift.change!.url, { status: 'bought' })
+    bought.assertStatus(200)
     const card = await onlyCard(client, giver)
     assert.deepEqual(kinds(card), ['variant', 'changed'])
     const look = { name: 'Marguerite', color: 'rose', shape: 'shield' }
@@ -366,8 +378,8 @@ test.group('The copy of a gift', (group) => {
     const repainted = await onlyCard(client, giver)
     assert.deepEqual(changes(repainted), changes(card))
     assert.deepEqual(
-      repainted.alerts.map(({ acknowledge: { body } }) => body),
-      card.alerts.map(({ acknowledge: { body } }) => body)
+      repainted.alerts.map(({ acknowledge: answer }) => answer!.body),
+      card.alerts.map(({ acknowledge: answer }) => answer!.body)
     )
     // The Variant that is kept touches nothing else, then the rest follows what was shown.
     const { snapshot: first } = await onlyReservation()
@@ -479,6 +491,47 @@ test.group('The copy of a gift', (group) => {
     const kept = await acknowledge(giver, gone, 'withdrawn')
     kept.assertStatus(200)
     assert.deepEqual(kinds(await onlyCard(client, giver)), [])
+  })
+
+  test('a Surprise reserved before its copy said so is still called one once it is gone')
+    .with(['the Surprise', 'its List', 'its Recipient'])
+    .run(async ({ assert, client }, removed) => {
+      const { boss, giver, member, group: rives } = await giftScene(client)
+      const mamie = await makePerson('Mamie', [rives])
+      await appoint(zoe.id, mamie)
+      const list = await makeList(mamie, [rives])
+      const surprise = await makeSurprise(list, zoe.id)
+      await makeReservation(paul.id, surprise, {}, { recipientName: 'Mamie' })
+      await makeReservation(paul.id, await makeWish(list), {}, { recipientName: 'Mamie' })
+      const { snapshot } = await onlySurprise()
+      assert.notProperty(snapshot, 'surprise')
+      const gone = await {
+        'the Surprise': () => member.send('delete', `/surprises/${surprise}`),
+        'its List': () => member.send('delete', `/lists/${list}`),
+        'its Recipient': () => boss.send('delete', `/admin/people/${mamie}`, { name: 'Mamie' }),
+      }[removed]!()
+      gone.assertStatus(200)
+      const cards = await giftCards(client, giver)
+      const titles = cards.map(({ title, alerts }) => [title, alerts[0]?.title])
+      assert.sameDeepMembers(titles, [
+        ['Kaléidoscope', 'Cette surprise a été retirée'],
+        ['Théière', removed === 'the Surprise' ? undefined : 'Mamie a retiré ce souhait'],
+      ])
+    })
+
+  test('a Surprise stays one when its author leaves the Group, then the instance', async ({
+    assert,
+    client,
+  }) => {
+    const { boss, giver, group: rives, list } = await giftScene(client)
+    await makeReservation(paul.id, await makeSurprise(list, zoe.id))
+    await leaveGroup(zoe.id, rives)
+    const left = await onlyCard(client, giver)
+    assert.equal(left.origin!.text, 'Voir la surprise')
+    const gone = await boss.send('delete', `/admin/people/${zoe.id}`, { name: zoe.name })
+    gone.assertStatus(200)
+    const card = await onlyCard(client, giver)
+    assert.deepEqual([card.origin, card.alerts], [left.origin, []])
   })
 
   test('the Recipient writes and reads the same thing, whatever their giver acknowledges', async ({

@@ -218,6 +218,38 @@ test.group('Rights on my gifts', (group) => {
     }
   })
 
+  test('the Manager of a giver only reads the copy of what they do not see themselves', async ({
+    assert,
+    client,
+  }) => {
+    const { giver, papy } = await giftScene(client)
+    const tom = await makePerson('Tom')
+    await appoint(papy, tom)
+    // Papy sees it as the Manager of Tom, Paul has nothing to do with it.
+    const list = await makeList(tom, [], { name: 'Brouillon' })
+    const wish = await makeWish(list, 'Théière')
+    const surprise = await makeSurprise(list, papy, 'Kaléidoscope')
+    const ids = [await makeReservation(papy, wish), await makeReservation(papy, surprise)]
+    await db.from('wishes').where('id', wish).update({ title: 'CANARY-Bouilloire' })
+    await db.from('surprises').where('id', surprise).update({ title: 'CANARY-Boussole' })
+    await db.from('lists').where('id', list).update({ name: 'CANARY-Solstice' })
+    const cards = await giftCards(client, giver, `?person=${papy}`)
+    assert.sameDeepMembers(
+      cards.map(({ title, access, origin, alerts }) => ({ title, access, origin, alerts })),
+      ['Théière', 'Kaléidoscope'].map((title) => ({
+        title,
+        access: 'Cette liste n’est plus accessible. Voici ce que Papy avait réservé.',
+        origin: null,
+        alerts: [],
+      }))
+    )
+    for (const path of [`/gifts?person=${papy}`, ...ids.map((id) => `/gifts/${id}`)]) {
+      const page = await visit(client, giver.cookies, path)
+      page.assertStatus(200)
+      assert.notInclude(page.text(), 'CANARY-')
+    }
+  })
+
   test('only a Person I manage has a tab of gifts: anyone else is unknown', async ({
     assert,
     client,
@@ -347,7 +379,7 @@ test.group('My gifts in the neutral view', (group) => {
     for (const id of [own, forPapy, others, withdrawn, mine, randomUUIDv7(), 'malformed'])
       for (const body of [
         {},
-        alerts[0]!.acknowledge.body,
+        alerts[0]!.acknowledge!.body,
         { seen: ['x'], keepVariant: 'yes' },
         { status: 'bought' },
         { status: 12, variantId: randomUUIDv7() },

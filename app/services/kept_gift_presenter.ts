@@ -17,7 +17,8 @@ type Alert = {
   title: string
   help: string | null
   changes: Array<{ label: string; before: Shown; after: Shown }>
-  acknowledge: { text: string; body: { seen: string; keepVariant?: true } }
+  /** `null` when there is nothing to accept yet. */
+  acknowledge: { text: string; body: { seen: string; keepVariant?: true } } | null
 }
 
 const labels = ['people', 'tabs', 'before', 'after', 'nothing', 'see_wish', 'see_surprise'] as const
@@ -128,10 +129,14 @@ function texts(ctx: HttpContext) {
   }
 }
 
-/** By Recipient, even deleted. Whatever is hidden from this reader is not here any more. */
+/**
+ * By Recipient. Once deleted, only the mark left on the copies tells them from a namesake. Whatever
+ * is hidden from this reader is not here any more.
+ */
 function groups(ctx: HttpContext, gifts: KeptGift[], cards: Awaited<ReturnType<typeof giftCards>>) {
-  const byRecipient = Map.groupBy(gifts, ({ recipient: person, copy }) =>
-    person ? person.id : `name:${copy.recipientName}`
+  const byRecipient = Map.groupBy(
+    gifts,
+    ({ id, recipient: person, copy }) => person?.id ?? copy.recipientGone ?? id
   )
   return [...byRecipient]
     .map(([id, own]) => {
@@ -283,7 +288,7 @@ function giftCard(ctx: HttpContext, gift: KeptGift, giver: Person, givers: Perso
 
 function alerts(ctx: HttpContext, gift: KeptGift, { name: giver }: Person, own: boolean): Alert[] {
   const { i18n } = ctx
-  const { copy, state, now, isSurprise, acknowledged } = gift
+  const { copy, status, state, now, isSurprise, acknowledged } = gift
   const name = recipientName(gift)
   const kind = isSurprise ? 'surprise' : 'wish'
   const text = (key: string) => i18n.t(`gifts.${own ? key : `${key}_for`}`, { giver })
@@ -307,9 +312,15 @@ function alerts(ctx: HttpContext, gift: KeptGift, { name: giver }: Person, own: 
           {
             kind: 'variant' as const,
             title: i18n.t('gifts.lost_variant', { variant: copy.variant!.name }),
-            help: i18n.t('gifts.lost_variant_help'),
+            help: i18n.t(
+              `gifts.lost_variant_${now.variants.length ? 'choice' : 'alone'}_${status}`
+            ),
             changes: [],
-            acknowledge: { text: text('keep_variant'), body: { seen, keepVariant: true as const } },
+            // Only what is already bought can be kept.
+            acknowledge:
+              status === 'bought'
+                ? { text: text('keep_variant'), body: { seen, keepVariant: true as const } }
+                : null,
           },
         ]
       : []),
@@ -330,11 +341,13 @@ function alerts(ctx: HttpContext, gift: KeptGift, { name: giver }: Person, own: 
 function shownChange(ctx: HttpContext, change: Change) {
   const { i18n } = ctx
   if (change.field === 'variant') {
-    const shown = (variant: Description | null) => ({
+    const shown = (variant: Description | null): Shown => ({
       text:
         variant &&
-        [variant.name, shownPrice(ctx, variant.priceCents)].filter((part) => part).join(', '),
-      image: null,
+        [variant.name, shownPrice(ctx, variant.priceCents), variant.url]
+          .filter((part) => part)
+          .join(', '),
+      image: variant?.imageId ? imageUrl(variant.imageId, 400) : null,
     })
     return {
       label: i18n.t('gifts.field_variant'),

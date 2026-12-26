@@ -169,7 +169,7 @@ export type GiftAlert = {
   title: string
   help: string | null
   changes: Array<{ label: string; before: ShownValue; after: ShownValue }>
-  acknowledge: { text: string; body: { seen: string; keepVariant?: true } }
+  acknowledge: { text: string; body: { seen: string; keepVariant?: true } } | null
 }
 /** A gift as its giver keeps it, whatever became of the List. */
 export type KeptGift = {

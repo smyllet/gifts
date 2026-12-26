@@ -28,6 +28,11 @@ export type Snapshot = {
   variants: Description[]
   /** Only on the copy of a Surprise: once it is withdrawn, nothing else tells it from a Wish. */
   surprise?: true
+  /**
+   * Drawn when the Recipient is deleted, the same on all their gifts, to keep them together and
+   * apart from a namesake. It names nobody and never leaves the server.
+   */
+  recipientGone?: string
 }
 
 export type ReservationStatus = 'reserved' | 'bought'

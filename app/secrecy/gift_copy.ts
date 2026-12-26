@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import type { Description, Snapshot } from './reservation.js'
+import { isDeepStrictEqual } from 'node:util'
+import type { Description, ReservationStatus, Snapshot } from './reservation.js'
 
 export type { Description } from './reservation.js'
 
@@ -21,9 +22,32 @@ export type Change =
 const giftFields = ['title', 'note', 'url', 'priceCents', 'imageId'] as const
 const variantFields = ['name', 'url', 'priceCents', 'imageId'] as const
 
-/** Copies made before Variants kept their identifier are matched by name. */
-function same(a: Description, b: Description) {
-  return a.id && b.id ? a.id === b.id : a.name === b.name
+/**
+ * Pairs the Variants of a copy with others, one to one. Without the identifier that older copies
+ * did not keep, those alike in everything go first, so that a name used twice confuses nothing.
+ */
+function paired(before: Description[], after: Description[]) {
+  const pairs = new Map<Description, Description>()
+  const left = new Set(after)
+  const alike: Array<(a: Description, b: Description) => boolean> = [
+    (a, b) => a.id === b.id,
+    (a, b) => !a.id && variantFields.every((field) => a[field] === b[field]),
+    (a, b) => !a.id && a.name === b.name,
+  ]
+  for (const same of alike)
+    for (const variant of before) {
+      const other = !pairs.has(variant) && [...left].find((candidate) => same(variant, candidate))
+      if (!other) continue
+      pairs.set(variant, other)
+      left.delete(other)
+    }
+  return pairs
+}
+
+/** Only one entry is the chosen Variant, whatever the others are called. */
+function without(variants: Description[], chosen: Description | null) {
+  const index = variants.findIndex((variant) => isDeepStrictEqual(variant, chosen))
+  return variants.filter((_, rank) => rank !== index)
 }
 
 /**
@@ -46,24 +70,28 @@ export function changesOf(copy: Snapshot, current: Current, variantId: string | 
   const kept = copy.variant
   const chosen = current.variants.find(({ id }) => id === variantId)
   if (kept && chosen) changes.push(...compare(kept, chosen, true))
-  const before = copy.variants.filter((variant) => !kept || !same(variant, kept))
+  const before = without(copy.variants, kept)
   const after = current.variants.filter((variant) => variant !== chosen)
-  for (const variant of before) {
-    const now = after.find((other) => same(variant, other))
-    if (now) changes.push(...compare(variant, now, false))
-  }
+  const pairs = paired(before, after)
+  const known = new Set(pairs.values())
+  for (const [variant, now] of pairs) changes.push(...compare(variant, now, false))
   for (const variant of after)
-    if (!before.some((other) => same(variant, other)))
-      changes.push({ field: 'variant', before: null, after: variant })
+    if (!known.has(variant)) changes.push({ field: 'variant', before: null, after: variant })
   for (const variant of before)
-    if (!after.some((other) => same(variant, other)))
-      changes.push({ field: 'variant', before: variant, after: null })
+    if (!pairs.has(variant)) changes.push({ field: 'variant', before: variant, after: null })
   return changes
 }
 
-/** The chosen Variant was taken away, and the giver has not said yet that they keep it. */
-export function lostVariant({ variant, variantKept }: Snapshot, variantId: string | null) {
-  return variant !== null && variantId === null && !variantKept
+/**
+ * The chosen Variant was taken away, and its giver still has to answer. Only a gift already bought
+ * can keep it: one that no longer is has to be answered again.
+ */
+export function lostVariant(
+  { variant, variantKept }: Snapshot,
+  variantId: string | null,
+  status: ReservationStatus
+) {
+  return variant !== null && variantId === null && !(variantKept && status === 'bought')
 }
 
 /** Names a state, so that a giver only accepts the one they were shown. */
@@ -82,9 +110,8 @@ export function renewed(copy: Snapshot, current: Current, variantId: string | nu
 
 /** The copy once another Variant is chosen: what else changed is still to be seen. */
 export function withVariant(copy: Snapshot, chosen: Description, lost: boolean): Snapshot {
-  const { variant: previous } = copy
-  const variants = copy.variants.filter(
-    (variant) => !same(variant, chosen) && !(lost && previous && same(variant, previous))
-  )
+  const others = without(copy.variants, copy.variant)
+  const [former] = paired(others, [chosen]).keys()
+  const variants = (lost ? others : copy.variants).filter((variant) => variant !== former)
   return { ...copy, variant: chosen, variantKept: false, variants: [...variants, chosen] }
 }

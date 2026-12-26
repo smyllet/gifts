@@ -1,10 +1,11 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
+import { SecrecyService } from '#secrecy/secrecy_service'
 import { demoPeople } from '#services/demo_account'
 import { today } from '#services/list_presenter'
 import { giftCards, giftScene, giftsPage, kinds, onlyCard } from '#tests/helpers/gifts'
-import { leaveGroup, makeList, makePerson, visit } from '#tests/helpers/lists'
+import { appoint, leaveGroup, makeList, makePerson, visit } from '#tests/helpers/lists'
 import { clearPeople, makeReservation, reservationOf } from '#tests/helpers/reservations'
 import { makeSurprise } from '#tests/helpers/surprises'
 import { makeVariants, makeWish } from '#tests/helpers/wishes'
@@ -182,6 +183,31 @@ test.group('My gifts', (group) => {
     assert.deepEqual(await links(), [undefined, undefined])
   })
 
+  test('the link to the Wish or the Surprise is there exactly when its page answers 200')
+    .with([
+      { gift: 'Wish', manages: false },
+      { gift: 'Surprise', manages: false },
+      { gift: 'Wish', manages: true },
+      { gift: 'Surprise', manages: true },
+    ])
+    .run(async ({ assert, client }, { gift, manages }) => {
+      const { giver, group: rives } = await giftScene(client)
+      const mamie = await makePerson('Mamie', [rives])
+      if (manages) await appoint(paul.id, mamie)
+      const list = await makeList(mamie, [rives])
+      const id = gift === 'Wish' ? await makeWish(list) : await makeSurprise(list, zoe.id)
+      await makeReservation(paul.id, id)
+      const path = `/${gift === 'Wish' ? 'wishes' : 'surprises'}/${id}`
+      const open = async (query = '') => {
+        const { origin } = await onlyCard(client, giver, query)
+        const page = await visit(client, giver.cookies, path)
+        return [origin?.href, page.status()]
+      }
+      assert.deepEqual(await open(), [path, 200])
+      await db.from('lists').where('id', list).update({ archived_at: new Date().toISOString() })
+      assert.deepEqual(await open('?tab=past'), manages ? [path, 200] : [undefined, 404])
+    })
+
   test('buying and releasing work from here, even without access to the List', async ({
     assert,
     client,
@@ -269,6 +295,63 @@ test.group('My gifts', (group) => {
       ['Mamie', null, 'Vase de Mamie'],
       ['Tonton', null, 'Vase de Tonton'],
     ])
+  })
+
+  test('two Recipients of the same name stay apart once both are gone, each with their gifts', async ({
+    assert,
+    client,
+  }) => {
+    const { boss, giver, group: rives } = await giftScene(client)
+    const recipient = async (gifts: Array<[string, number]>) => {
+      const person = await makePerson('Mamie', [rives])
+      const ids: string[] = []
+      for (const [title, price] of gifts) {
+        const wish = await makeWish(await makeList(person, [rives]), title, { price_cents: price })
+        await makeReservation(paul.id, wish, {}, { recipientName: 'Mamie' })
+        ids.push(wish)
+      }
+      return { person, wishes: ids }
+    }
+    const first = await recipient([
+      ['Vase', 100],
+      ['Tasse', 200],
+    ])
+    const second = await recipient([
+      ['Loupe', 400],
+      ['Hamac', 800],
+    ])
+    // Withdrawn on its own, before its Recipient goes.
+    const [vase] = first.wishes
+    await db.transaction((trx) => SecrecyService.withdrawWish(trx, vase!))
+    await db.from('wishes').where('id', vase!).delete()
+    const sections = async () => {
+      const { groups } = await giftsPage(client, giver)
+      return groups.map(({ person, total, gifts }) => [
+        person.name,
+        total && spaced(total),
+        gifts.map(({ title }) => title).toSorted(),
+      ])
+    }
+    const expected = [
+      ['Mamie', 'Total : environ 3 €', ['Tasse', 'Vase']],
+      ['Mamie', 'Total : environ 12 €', ['Hamac', 'Loupe']],
+    ]
+    assert.sameDeepMembers(await sections(), expected)
+    for (const { person } of [first, second]) {
+      const gone = await boss.send('delete', `/admin/people/${person}`, { name: 'Mamie' })
+      gone.assertStatus(200)
+      assert.sameDeepMembers(await sections(), expected)
+    }
+    // What tells them apart names nobody and stays on the server.
+    const rows = await db.from('reservations')
+    const marks = rows.map(({ snapshot }) => JSON.parse(snapshot).recipientGone as string)
+    assert.lengthOf(new Set(marks), 2)
+    const page = await visit(client, giver.cookies, '/gifts')
+    const detail = await visit(client, giver.cookies, `/gifts/${rows[0].id}`)
+    for (const text of [page.text(), detail.text()])
+      for (const secret of [...marks, first.person, second.person]) assert.notInclude(text, secret)
+    for (const { snapshot } of rows)
+      for (const { person } of [first, second]) assert.notInclude(snapshot, person)
   })
 
   test('without a session, every address asks to sign in', async ({ assert, client }) => {

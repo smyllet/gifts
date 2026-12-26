@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Pencil, TriangleAlert } from 'lucide-vue-next'
+import { computed } from 'vue'
 import { Button } from '~/components/ui/button'
 import type { GiftAction, GiftAlert, GiftState, KeptGiftTexts } from '~/types'
 
@@ -15,9 +16,15 @@ const props = defineProps<{
   giftLabels: KeptGiftTexts['labels']
 }>()
 const emit = defineEmits<{
-  acknowledge: [body: GiftAlert['acknowledge']['body'], trigger: HTMLElement]
+  acknowledge: [body: NonNullable<GiftAlert['acknowledge']>['body'], trigger: HTMLElement]
   act: [action: GiftAction, trigger: HTMLElement]
 }>()
+
+/** Another Variant can take the place of the lost one. */
+const choosable = computed(
+  () =>
+    props.alert.kind === 'variant' && props.gift.change?.variants && props.gift.variants.length > 0
+)
 
 /** The second click of a double click would land on what the page shows next. */
 function once(event: MouseEvent, answer: (trigger: HTMLElement) => void) {
@@ -38,21 +45,25 @@ function once(event: MouseEvent, answer: (trigger: HTMLElement) => void) {
         <dd>
           <span class="sr-only">{{ labels.before }}</span>
           <del>
+            <template v-if="change.before.text || !change.before.image">
+              {{ change.before.text ?? labels.nothing }}
+            </template>
             <img v-if="change.before.image" :src="change.before.image" :alt="change.label" />
-            <template v-else>{{ change.before.text ?? labels.nothing }}</template>
           </del>
           <span class="diff-arrow" aria-hidden="true">→</span>
           <span class="sr-only">{{ labels.after }}</span>
           <ins>
+            <template v-if="change.after.text || !change.after.image">
+              {{ change.after.text ?? labels.nothing }}
+            </template>
             <img v-if="change.after.image" :src="change.after.image" :alt="change.label" />
-            <template v-else>{{ change.after.text ?? labels.nothing }}</template>
           </ins>
         </dd>
       </div>
     </dl>
-    <div class="btn-pair">
+    <div v-if="alert.acknowledge || choosable" class="btn-pair">
       <Button
-        v-if="alert.kind === 'variant' && gift.change?.variants && gift.variants.length"
+        v-if="choosable"
         type="button"
         variant="secondary"
         :aria-disabled="busy"
@@ -61,11 +72,12 @@ function once(event: MouseEvent, answer: (trigger: HTMLElement) => void) {
         {{ giftLabels.change_variant }}
       </Button>
       <Button
+        v-if="alert.acknowledge"
         type="button"
         variant="secondary"
         :aria-busy="busy && acknowledging"
         :aria-disabled="busy"
-        @click="once($event, (trigger) => emit('acknowledge', alert.acknowledge.body, trigger))"
+        @click="once($event, (trigger) => emit('acknowledge', alert.acknowledge!.body, trigger))"
       >
         {{ busy && acknowledging ? busyLabel : alert.acknowledge.text }}
       </Button>
