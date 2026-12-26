@@ -71,7 +71,8 @@ test.group('Access lost while my gifts are being read', (group) => {
     const later = await visit(client, giver.cookies, `/gifts?person=${papy}`)
     later.assertStatus(404)
     await appoint(paul.id, papy)
-    assert.equal((await onlyCard(client, giver, `?person=${papy}`)).title, 'CANARY-Boussole')
+    const { title } = await onlyCard(client, giver, `?person=${papy}`)
+    assert.equal(title, 'CANARY-Boussole')
   })
 
   test('GFT-8 what a Wish became after its giver lost the List is on no page: {page}')
@@ -132,9 +133,10 @@ test.group('Access lost while my gifts are being read', (group) => {
     await owner.send('delete', `/wishes/${wish}`)
     const card = await onlyCard(client, giver)
     const reads = () =>
-      ['/gifts', `/gifts/${id}`].map(async (path) =>
-        (await visit(client, giver.cookies, path)).status()
-      )
+      ['/gifts', `/gifts/${id}`].map(async (path) => {
+        const answer = await visit(client, giver.cookies, path)
+        return answer.status()
+      })
     // Held open while the requests come in: they queue behind it.
     const holding = db.transaction((trx) =>
       SecrecyService.gifts(trx, personViewer(paul.id), paul.id)

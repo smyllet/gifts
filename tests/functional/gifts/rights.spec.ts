@@ -336,9 +336,8 @@ test.group('My gifts in the neutral view', (group) => {
     const withdrawn = await makeReservation(paul.id, removed)
     await owner.send('delete', `/wishes/${removed}`)
     const mine = await makeReservation(zoe.id, await makeWish(await makeList(paul.id), 'Rabot'))
-    const { gift, alerts, acknowledgeUrl } = (await giftCards(client, giver)).find(
-      ({ id }) => id === withdrawn
-    )!
+    const cards = await giftCards(client, giver)
+    const { gift, alerts, acknowledgeUrl } = cards.find(({ id }) => id === withdrawn)!
     assert.equal(acknowledgeUrl, `/gifts/${withdrawn}/acknowledge`)
     assert.equal(gift.change!.url, `/reservations/${withdrawn}`)
     const browser = await enterNeutralView(client, giver.cookies, '/gifts')

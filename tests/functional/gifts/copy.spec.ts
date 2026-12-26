@@ -352,7 +352,12 @@ test.group('The copy of a gift', (group) => {
     assert,
     client,
   }) => {
-    const { giver, group: rives, ids, change } = await reserved(client, { variants: variants({}) }, 'Rouge')
+    const {
+      giver,
+      group: rives,
+      ids,
+      change,
+    } = await reserved(client, { variants: variants({}) }, 'Rouge')
     await change({ title: 'Bouilloire', variants: variants(ids, ['Bleue', 'Verte']) })
     const card = await onlyCard(client, giver)
     assert.deepEqual(kinds(card), ['variant', 'changed'])
@@ -366,10 +371,15 @@ test.group('The copy of a gift', (group) => {
     )
     // The Variant that is kept touches nothing else, then the rest follows what was shown.
     const { snapshot: first } = await onlyReservation()
-    assert.include(first, { recipientName: lea.name, recipientColor: 'sky', recipientShape: 'arch' })
+    assert.include(first, {
+      recipientName: lea.name,
+      recipientColor: 'sky',
+      recipientShape: 'arch',
+    })
     const kept = await acknowledge(giver, card, 'variant')
     kept.assertStatus(200)
-    assert.deepEqual((await onlyReservation()).snapshot, { ...first, variantKept: true })
+    const { snapshot: second } = await onlyReservation()
+    assert.deepEqual(second, { ...first, variantKept: true })
     const seen = await acknowledge(giver, card, 'changed')
     seen.assertStatus(200)
     assert.deepEqual(kinds(await onlyCard(client, giver)), [])
