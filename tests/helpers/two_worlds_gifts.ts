@@ -88,6 +88,8 @@ export const reservationIds = (ids: GiftIds) => [
 /** What the copy of a Reservation holds: nothing of it may reach the Recipient. */
 const witnesses = {
   recipientName: 'CANARY-RECIPIENT',
+  recipientColor: 'CANARY-COLOR',
+  recipientShape: 'CANARY-SHAPE',
   listName: 'CANARY-LIST',
   title: 'CANARY-TITLE',
   note: 'CANARY-NOTE',

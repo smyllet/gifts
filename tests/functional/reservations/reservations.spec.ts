@@ -263,6 +263,8 @@ test.group('Reservations', (group) => {
     const variant = { name: 'Rouge', priceCents: 3900, url: 'https://example.com/v' }
     const copy = {
       recipientName: lea.name,
+      recipientColor: 'sky',
+      recipientShape: 'arch',
       listName: 'Noël',
       occasionOn: '2030-12-24',
       title: 'Théière',

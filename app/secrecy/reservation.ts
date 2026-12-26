@@ -1,4 +1,5 @@
 import { BaseModel, column } from '@adonisjs/lucid/orm'
+import type { AvatarColor, AvatarShape } from '../../inertia/avatar_palette.js'
 
 export type Description = {
   /** Missing from the copies made before this identifier was kept. */
@@ -12,6 +13,9 @@ export type Description = {
 /** What the Wish or the Surprise said when it was reserved. It outlives them. */
 export type Snapshot = {
   recipientName: string
+  /** Missing, like the shape, from the copies made before « Mes cadeaux » kept them. */
+  recipientColor?: AvatarColor
+  recipientShape?: AvatarShape
   listName: string
   occasionOn: string | null
   title: string

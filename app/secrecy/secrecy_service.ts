@@ -153,6 +153,8 @@ export class SecrecyService {
     const id = randomUUIDv7()
     const snapshot: Snapshot = {
       recipientName: recipient.name,
+      recipientColor: recipient.color,
+      recipientShape: recipient.shape,
       listName: list.name,
       occasionOn: list.occasion_on,
       title: gift.title,
@@ -256,18 +258,21 @@ export class SecrecyService {
 
   /**
    * What a Person gives, or `null` when this reader does not act for them. What is meant for the
-   * reader is left out before anything is counted, whatever became of its List.
+   * reader is left out before anything is counted, whatever became of its List. The right and the
+   * gifts are read in the same state.
    */
-  static async gifts(client: QueryClientContract, viewer: Viewer, giverId: string) {
-    const me = this.person(viewer)
-    if (!me) return null
-    const people = await this.actedFor(client, me)
-    if (!people.has(giverId)) return null
-    const reservations = await Reservation.query({ client })
-      .where('giverPersonId', giverId)
-      .where((query) => query.whereNull('recipientPersonId').orWhereNot('recipientPersonId', me))
-      .orderBy('id')
-    return this.keptGifts(client, me, giverId, reservations)
+  static gifts(client: QueryClientContract, viewer: Viewer, giverId: string) {
+    return client.transaction(async (trx) => {
+      const me = this.person(viewer)
+      if (!me) return null
+      const people = await this.actedFor(trx, me)
+      if (!people.has(giverId)) return null
+      const reservations = await Reservation.query({ client: trx })
+        .where('giverPersonId', giverId)
+        .where((query) => query.whereNull('recipientPersonId').orWhereNot('recipientPersonId', me))
+        .orderBy('id')
+      return this.keptGifts(trx, me, giverId, reservations)
+    })
   }
 
   /** One of these gifts and who gives it, or `null`, for the Recipient as for a reader of the List. */
@@ -294,7 +299,7 @@ export class SecrecyService {
   ): Promise<'missing' | 'stale' | null> {
     const found = await this.gift(trx, viewer, id)
     if (!found) return 'missing'
-    const { copy, list, now: current, state, variantId } = found.gift
+    const { copy, list, recipient, now: current, state, variantId } = found.gift
     // Nothing here touches `updated_at`: the Reservation itself has not changed.
     const row = trx.from('reservations').where('id', id)
     if (state === 'withdrawn') {
@@ -310,6 +315,11 @@ export class SecrecyService {
           ...renewed(copy, current.state, variantId),
           listName: list.name,
           occasionOn: list.occasion_on,
+          ...(recipient && {
+            recipientName: recipient.name,
+            recipientColor: recipient.color,
+            recipientShape: recipient.shape,
+          }),
         }
     await row.update({ snapshot: JSON.stringify(snapshot) })
     return null
@@ -320,30 +330,30 @@ export class SecrecyService {
    * where the giver still sees the List themselves, and this reader too.
    */
   private static async keptGifts(
-    client: QueryClientContract,
+    trx: TransactionClientContract,
     me: string,
     giverId: string,
     reservations: Reservation[]
   ): Promise<KeptGift[]> {
-    const lists = await visibleLists(client, me, { evenArchived: true })
+    const lists = await visibleLists(trx, me, { evenArchived: true })
       .whereIn(
         'lists.id',
         reservations.flatMap(({ listId }) => listId ?? [])
       )
       .whereIn(
         'lists.id',
-        visibleLists(client, giverId, { evenArchived: true, alone: true })
+        visibleLists(trx, giverId, { evenArchived: true, alone: true })
           .clearSelect()
           .select('lists.id')
       )
     const listIds = lists.map(({ id }) => id)
     const wishIds = reservations.flatMap(({ wishId }) => wishId ?? [])
-    const wishes = await client
+    const wishes = await trx
       .query<Described & { received_at: string | null }>()
       .from('wishes')
       .whereIn('id', wishIds)
       .whereIn('list_id', listIds)
-    const surprises = await client
+    const surprises = await trx
       .query<Described>()
       .from('surprises')
       .whereIn(
@@ -357,8 +367,8 @@ export class SecrecyService {
         row,
       ])
     )
-    const variants = await variantsOf(client, wishIds)
-    const recipients = await client
+    const variants = await variantsOf(trx, wishIds)
+    const recipients = await trx
       .query<Avatar & { id: string; name: string }>()
       .from('people')
       .whereIn(

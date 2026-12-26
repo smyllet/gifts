@@ -179,10 +179,12 @@ function recipientName({ list, recipient: person, copy }: KeptGift) {
 
 function recipient(gifts: KeptGift[]) {
   const gift = gifts.find(({ list }) => list) ?? gifts[0]!
+  const { list, recipient: person, copy } = gift
   return {
     name: recipientName(gift),
-    color: gift.recipient?.color ?? avatarColors.at(-1)!,
-    shape: gift.recipient?.shape ?? avatarShapes[0],
+    // Without the List, an old copy that kept no look shows a neutral one, never the current one.
+    color: (list && person ? person.color : copy.recipientColor) ?? avatarColors.at(-1)!,
+    shape: (list && person ? person.shape : copy.recipientShape) ?? avatarShapes[0],
   }
 }
 

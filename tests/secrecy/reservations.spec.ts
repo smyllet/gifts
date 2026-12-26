@@ -641,11 +641,12 @@ test('A browser in the neutral view gets no Secret at any address, nor in any an
               inspect(refused, 409)
               refusals.push(refused.text())
             }
-          for (const id of [...reservationIds(ids), unknown]) {
-            const refused = await send('post', `/gifts/${id}/acknowledge`, { seen: 'withdrawn' })
-            inspect(refused, 409)
-            refusals.push(refused.text())
-          }
+          for (const id of [...reservationIds(ids), unknown, 'malformed'])
+            for (const body of [{}, { seen: 'withdrawn' }, { seen: 12, keepVariant: true }]) {
+              const refused = await send('post', `/gifts/${id}/acknowledge`, body)
+              inspect(refused, 409)
+              refusals.push(refused.text())
+            }
           // A Surprise or a Reservation is one Secret: not even its existence shows.
           for (const id of [...surpriseIds(ids), unknown])
             for (const refused of [
@@ -773,6 +774,7 @@ test('SEC-3 the Recipient never tells a real Surprise or Reservation from an inv
                 ['post', `/surprises/${id}/reservation`],
                 ['put', `/reservations/${id}`],
                 ['delete', `/reservations/${id}`],
+                ['post', `/gifts/${id}/acknowledge`],
               ] as const) {
                 const answer = await send(method, path, body)
                 inspect(answer, status)

@@ -37,6 +37,19 @@ async function hidden(client: ApiClient, reader: Member, id: string) {
     untouched: JSON.stringify(before) === JSON.stringify(after),
   }
 }
+
+/** Once the gift is withdrawn, its two other actions tell this Account nothing either. */
+async function untraced({ send }: Member, id: string) {
+  const answers = [
+    await send('put', `/reservations/${id}`, { status: 'bought' }),
+    await send('delete', `/reservations/${id}`),
+    await send('delete', `/reservations/${randomUUIDv7()}`),
+  ]
+  return {
+    statuses: [...new Set(answers.map((answer) => answer.status()))],
+    texts: new Set(answers.map((answer) => answer.text())).size,
+  }
+}
 const nothing = { statuses: [404, 404], same: true, untouched: true }
 
 test.group('Rights on my gifts', (group) => {
@@ -143,6 +156,7 @@ test.group('Rights on my gifts', (group) => {
         if (withdrawn) await owner.send('delete', `/wishes/${wish}`)
         assert.deepEqual(await hidden(client, who, id), nothing)
         assert.lengthOf(await giftCards(client, who), 0)
+        if (withdrawn) assert.deepEqual(await untraced(who, id), { statuses: [404], texts: 1 })
       }
     })
 
@@ -310,6 +324,52 @@ test.group('My gifts in the neutral view', (group) => {
     const left = await send('delete', '/neutral-view', { page: '/gifts' })
     left.assertStatus(303)
     left.assertHeader('location', '/gifts')
+  })
+
+  test('its actions answer the same to any identifier and any body', async ({ assert, client }) => {
+    const { giver, owner, papy, list } = await giftScene(client)
+    const wish = await makeWish(list, 'Théière')
+    const own = await makeReservation(paul.id, wish)
+    const forPapy = await makeReservation(papy, await makeSurprise(list, zoe.id))
+    const others = await makeReservation(zoe.id, await makeWish(list, 'Loupe'))
+    const removed = await makeWish(list, 'Panier')
+    const withdrawn = await makeReservation(paul.id, removed)
+    await owner.send('delete', `/wishes/${removed}`)
+    const mine = await makeReservation(zoe.id, await makeWish(await makeList(paul.id), 'Rabot'))
+    const { gift, alerts, acknowledgeUrl } = (await giftCards(client, giver)).find(
+      ({ id }) => id === withdrawn
+    )!
+    assert.equal(acknowledgeUrl, `/gifts/${withdrawn}/acknowledge`)
+    assert.equal(gift.change!.url, `/reservations/${withdrawn}`)
+    const browser = await enterNeutralView(client, giver.cookies, '/gifts')
+    const send = managerApi(client, browser)
+    const before = await db.from('reservations').orderBy('id')
+    const answers = new Set<string>()
+    for (const id of [own, forPapy, others, withdrawn, mine, randomUUIDv7(), 'malformed'])
+      for (const body of [
+        {},
+        alerts[0]!.acknowledge.body,
+        { seen: ['x'], keepVariant: 'yes' },
+        { status: 'bought' },
+        { status: 12, variantId: randomUUIDv7() },
+      ])
+        for (const [method, path] of [
+          ['post', `/gifts/${id}/acknowledge`],
+          ['put', `/reservations/${id}`],
+          ['delete', `/reservations/${id}`],
+        ] as const) {
+          const { status, body: text } = comparable(await send(method, path, body))
+          answers.add(`${status} ${text}`)
+        }
+    assert.deepEqual(
+      [...answers],
+      [
+        `409 ${JSON.stringify({
+          message: 'La vue neutre est activée dans ce navigateur : rien n’a changé.',
+        })}`,
+      ]
+    )
+    assert.deepEqual(await db.from('reservations').orderBy('id'), before)
   })
 
   test('an ordinary page tells the guard of the browser that it holds Secrets', async ({

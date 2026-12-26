@@ -423,6 +423,8 @@ test.group('Surprises', (surprises) => {
     })
     assert.containSubset(saved.snapshot, {
       recipientName: lea.name,
+      recipientColor: 'sky',
+      recipientShape: 'arch',
       title: 'Kaléidoscope',
       priceCents: 4990,
       variants: [],

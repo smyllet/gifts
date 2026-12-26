@@ -14,7 +14,7 @@ import {
   type Card,
 } from '#tests/helpers/gifts'
 import { leaveGroup, pageProps } from '#tests/helpers/lists'
-import { clearPeople, onlyReservation } from '#tests/helpers/reservations'
+import { clearPeople, makeReservation, onlyReservation } from '#tests/helpers/reservations'
 import { makeSurprise, surpriseForm } from '#tests/helpers/surprises'
 import {
   imageStatus,
@@ -296,6 +296,8 @@ test.group('The copy of a gift', (group) => {
       } = await reserved(client, { variants: variants({}) }, 'Rouge')
       await leaveGroup(paul.id, rives)
       const before = await onlyCard(client, giver)
+      const { color, shape } = await db.from('people').where('id', lea.id).firstOrFail()
+      const person = { name: lea.name, color, shape }
       if (changed) {
         await change({ title: 'Bouilloire', price: '20' })
         await db.from('wish_variants').where('name', 'Rouge').delete()
@@ -304,7 +306,10 @@ test.group('The copy of a gift', (group) => {
           occasionOn: '2030-01-01',
           groupIds: [rives],
         })
-        await db.from('people').where('id', lea.id).update({ name: 'Marguerite' })
+        const look = { name: 'Marguerite', color: 'rose', shape: 'shield' }
+        assert.notInclude([color, shape], look.color)
+        assert.notInclude([color, shape], look.shape)
+        await db.from('people').where('id', lea.id).update(look)
         await db.from('wishes').update({ received_at: new Date().toISOString() })
         await db.from('lists').update({ archived_at: new Date().toISOString() })
       }
@@ -313,12 +318,79 @@ test.group('The copy of a gift', (group) => {
       assert.equal(card.title, 'Théière')
       assert.equal(card.access, 'Tu n’as plus accès à cette liste. Voici ce que tu avais réservé.')
       assert.isNull(card.origin)
-      const page = JSON.stringify(await pageProps(client, giver.cookies, card.href))
+      const { groups } = await giftsPage(client, giver)
+      assert.deepEqual(groups[0]!.person, person)
+      const detail = await pageProps(client, giver.cookies, card.href)
+      assert.deepEqual(detail.person, person)
+      const page = JSON.stringify(detail)
       for (const text of ['Bouilloire', 'Solstice', 'Marguerite']) assert.notInclude(page, text)
       const released = await giver.send('delete', card.gift.change!.url)
       released.assertStatus(200)
       assert.lengthOf(await giftCards(client, giver), 0)
     })
+
+  test('without access, a copy made before it kept the look of its Recipient shows a neutral one', async ({
+    assert,
+    client,
+  }) => {
+    const { giver, group: rives, list } = await giftScene(client)
+    const wish = await makeWish(list, 'Théière')
+    const id = await makeReservation(paul.id, wish, {}, { recipientName: lea.name })
+    const { color, shape } = await db.from('people').where('id', lea.id).firstOrFail()
+    const read = async () => {
+      const { groups } = await giftsPage(client, giver)
+      const { person } = await pageProps(client, giver.cookies, `/gifts/${id}`)
+      assert.deepEqual(person, groups[0]!.person)
+      return person
+    }
+    assert.deepEqual(await read(), { name: lea.name, color, shape })
+    await leaveGroup(paul.id, rives)
+    assert.deepEqual(await read(), { name: lea.name, color: 'mist', shape: 'clover' })
+  })
+
+  test('a new look of the Recipient is no change to see, and « J’ai vu » still names the same state', async ({
+    assert,
+    client,
+  }) => {
+    const { giver, group: rives, ids, change } = await reserved(client, { variants: variants({}) }, 'Rouge')
+    await change({ title: 'Bouilloire', variants: variants(ids, ['Bleue', 'Verte']) })
+    const card = await onlyCard(client, giver)
+    assert.deepEqual(kinds(card), ['variant', 'changed'])
+    const look = { name: 'Marguerite', color: 'rose', shape: 'shield' }
+    await db.from('people').where('id', lea.id).update(look)
+    const repainted = await onlyCard(client, giver)
+    assert.deepEqual(changes(repainted), changes(card))
+    assert.deepEqual(
+      repainted.alerts.map(({ acknowledge: { body } }) => body),
+      card.alerts.map(({ acknowledge: { body } }) => body)
+    )
+    // The Variant that is kept touches nothing else, then the rest follows what was shown.
+    const { snapshot: first } = await onlyReservation()
+    assert.include(first, { recipientName: lea.name, recipientColor: 'sky', recipientShape: 'arch' })
+    const kept = await acknowledge(giver, card, 'variant')
+    kept.assertStatus(200)
+    assert.deepEqual((await onlyReservation()).snapshot, { ...first, variantKept: true })
+    const seen = await acknowledge(giver, card, 'changed')
+    seen.assertStatus(200)
+    assert.deepEqual(kinds(await onlyCard(client, giver)), [])
+    await db.from('people').where('id', lea.id).update({ color: 'lime', shape: 'pill' })
+    assert.deepEqual(kinds(await onlyCard(client, giver)), [])
+    await leaveGroup(paul.id, rives)
+    const { groups } = await giftsPage(client, giver)
+    assert.deepEqual(groups[0]!.person, look)
+  })
+
+  test('choosing another Variant keeps the look of the Recipient in the copy', async ({
+    assert,
+    client,
+  }) => {
+    const { giver, ids } = await reserved(client, { variants: variants({}) }, 'Rouge')
+    const { gift } = await onlyCard(client, giver)
+    const chosen = await giver.send('put', gift.change!.url, { variantId: ids.Bleue })
+    chosen.assertStatus(200)
+    const { snapshot } = await onlyReservation()
+    assert.include(snapshot, { recipientColor: 'sky', recipientShape: 'arch' })
+  })
 
   test('« J’ai vu » also keeps the name and the date of the List, for the day it is out of reach', async ({
     assert,
