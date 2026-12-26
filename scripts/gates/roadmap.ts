@@ -295,6 +295,27 @@ export function findRemovedCriteriaInRoadmap(
   return removed
 }
 
+function withoutClosingHashes(title: string): string {
+  return title
+    .trim()
+    .replace(/(?<=\s)#+$/, '')
+    .trim()
+}
+
+/** Reads a title as GitHub does: up to three spaces before it, and optional closing hashes. */
+function readTitle(line: string): { level: number; text: string } | undefined {
+  const match = line.match(/^ {0,3}(#{1,6})(?=\s|$)(.*)$/)
+  return match ? { level: match[1].length, text: withoutClosingHashes(match[2]) } : undefined
+}
+
+function underlinedTitles(markdown: string): string[] {
+  const lines = markdown.split(/\r?\n/)
+  return lines.filter(
+    (line, index) =>
+      line.trim() && !readTitle(line.trim()) && /^\s*(?:=+|-+)\s*$/.test(lines[index + 1] ?? '')
+  )
+}
+
 function roadmapSections(markdown: string) {
   const sections = new Map<string, string[]>()
   const milestones = new Map<string, string>()
@@ -303,9 +324,10 @@ function roadmapSections(markdown: string) {
   const outsideFollowUp: string[] = []
   for (const raw of markdown.split(/\r?\n/)) {
     const line = raw.trim()
-    const heading = line.match(/^## (.+)$/)
-    if (heading) {
-      title = heading[1]
+    const heading = readTitle(raw)
+    const isSection = heading?.level === 2
+    if (isSection) {
+      title = heading.text
       milestone = title.startsWith('Jalon ') ? title : ''
     }
     const lot = line.match(/^\|\s*(L\d{2,3}[a-z]?)\s*\|/)
@@ -313,7 +335,7 @@ function roadmapSections(markdown: string) {
     if (isLotRow) milestones.set(lot[1], milestone)
     if (title === 'Questions en attente' || title === 'Constats reportés') {
       const lines = sections.get(title) ?? []
-      lines.push(heading || line === '_Aucune._' || line === '_Aucun._' ? '' : raw)
+      lines.push(isSection || line === '_Aucune._' || line === '_Aucun._' ? '' : raw)
       sections.set(title, lines)
     } else if (
       title !== 'Bilan des lots' &&
@@ -601,9 +623,10 @@ const PLAIN_ID_RE = new RegExp(String.raw`^${ENTRY_ID}(?:\s*[—–:]|(?=\s*→)
 /** The only place that reads the identifier of a line; `text` is the line without it. */
 function readEntryLine(line: string): { id?: string; markers: string; text: string } {
   const markers = line.match(MARKERS_RE)![0]
-  const content = line.slice(markers.length)
-  const match =
-    content.match(BOLD_ID_RE) ?? (markers.includes('#') ? content.match(PLAIN_ID_RE) : null)
+  const isTitle = markers.includes('#')
+  const rest = line.slice(markers.length)
+  const content = isTitle ? withoutClosingHashes(rest) : rest
+  const match = content.match(BOLD_ID_RE) ?? (isTitle ? content.match(PLAIN_ID_RE) : null)
   return { id: match?.groups?.id, markers, text: content.slice(match?.[0].length ?? 0) }
 }
 
@@ -619,7 +642,10 @@ function withoutEntryId(line: string): string {
  */
 function sectionEntries(rawLines: string[]): SectionEntry[] {
   const entries: SectionEntry[] = []
-  /** Open headings, then open bullets; `indent` is what a line needs to belong to them. */
+  /**
+   * Open titles (levels 1 to 6), bullets (7) and paragraphs (8); `indent` is what a line needs to
+   * belong to them.
+   */
   let open: { entry: SectionEntry; path: string[]; level: number; indent: number }[] = []
   let afterBlank = true
   for (const raw of rawLines) {
@@ -629,15 +655,24 @@ function sectionEntries(rawLines: string[]): SectionEntry[] {
       continue
     }
     const { id } = readEntryLine(line)
-    const level = raw.match(/^(#{1,6})\s/)?.[1].length
     const marker = line.match(/^(?:[-*+]|\d+[.)])\s+/)?.[0]
     const indent = raw.replace(/\t/g, '    ').search(/\S/)
-    if (level) open = open.filter((parent) => parent.level < level)
+    // A title may stand inside a bullet, never inside a paragraph
+    const holders = open.filter((parent) => parent.indent <= indent)
+    const base = holders.findLast((parent) => parent.level === 7)?.indent ?? 0
+    const level = readTitle(' '.repeat(indent - base) + line)?.level
+    if (level)
+      open = holders.filter(
+        (parent) => parent.indent < base || parent.level === 7 || parent.level < level
+      )
     else if (id || marker || afterBlank) open = open.filter((parent) => parent.indent <= indent)
     afterBlank = false
 
     const parent = open.at(-1)
-    const scope = { level: level ?? 7, indent: level ? 0 : indent + (marker?.length ?? 1) }
+    const scope = {
+      level: level ?? (marker ? 7 : 8),
+      indent: level ? base : indent + (marker?.length ?? 1),
+    }
     if (parent && !id) {
       parent.entry.lines.push(line)
       if (level || marker) {
@@ -784,6 +819,12 @@ export function compareRoadmaps(
     if (lot.status === 'en attente' && (next ? next.status !== 'en attente' : split)) {
       changes.push({ message: `lot ${lot.id} sorti de « en attente »`, ids: [lot.id] })
     }
+  }
+
+  for (const line of underlinedTitles(headMarkdown)) {
+    refusals.push(
+      `titre souligné par « === » ou « --- » : ${line.trim()} (écrire « ### … », ou laisser une ligne vide avant un trait)`
+    )
   }
 
   const completed = new Set(findTransitionedToDoneLots(base, head).map((lot) => lot.id))

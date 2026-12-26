@@ -3322,6 +3322,92 @@ test.group('scripts/gates — entries and splits named by agreements', () => {
     }
   })
 
+  test('R74: titles are read as GitHub shows them', ({ assert }) => {
+    const q3 = '- **Q3** Lot ?'
+    // Each case moves Q3 from below the first title to below the second.
+    for (const [first, second, line] of [
+      ['### Q1 — Avant', ' ### Q2 — Après', q3],
+      ['### Q1 — Avant', '  ### Q2 — Après ###', `10. ${q3.slice(2)}`],
+      ['   ### Q1 — Avant', '   ### Q2 — Après', `10. ${q3.slice(2)}`],
+      ['### Avant', ' ### Après', q3],
+      ['### Q1 ###', '### Q2 ##', q3],
+      ['### Q1 — Avant', ' ###', q3],
+      ['### Q1 — Lots\n #### Avant', ' #### Après', q3],
+      ['**Q1** Avant', ' ### Q2 — Après', q3],
+      ['- **Q1** Avant', ' ### Q2 — Après', ` ${q3}`],
+      // Titles inside a bullet hold what follows them in that bullet.
+      ['- **Q1** Lots\n  ### Avant', '  ### Après', `  ${q3}`],
+      ['- **Q1** Lots\n\n     ### Avant', '     ### Après', `  10. ${q3.slice(2)}`],
+    ]) {
+      const base = questions(`${first}\n${line}\n${second}`)
+      const head = questions(`${first}\n${second}\n${line}`)
+      const refused = roadmapPr(base, head)
+      assert.isFalse(refused.isFollowUpPr, head)
+      assert.include(refused.gates[1].message, `entrée déplacée : ${line.trim()}`, head)
+      assert.include(refused.gates[1].message, 'Accord du propriétaire : Q3 — <raison>', head)
+      assert.isTrue(roadmapPr(base, head, decided('Q3')).gates[1].ok, head)
+    }
+
+    // Still accepted: order under such a title, its indentation, and a new one.
+    const base = questions(' ### Q1 — Avant ###\n- **Q3** A ?\n- **Q4** B ?')
+    for (const text of [
+      ' ### Q1 — Avant ###\n- **Q4** B ?\n- **Q3** A ?',
+      '### Q1 — Avant ###\n- **Q3** A ?\n- **Q4** B ?',
+      ' ### Q1 — Avant ###\n- **Q3** A ?\n- **Q4** B ?\n\n  ### Q2 — Après ###',
+    ]) {
+      const result = roadmapPr(base, questions(text))
+      assert.isTrue(result.isFollowUpPr, `${text}\n${result.gates[1].message}`)
+    }
+    // A title inside a bullet ends with it.
+    for (const [before, after] of [
+      ['- **Q1** Un ?\n  ### Détail\n- **Q3** A ?', '- **Q3** A ?\n- **Q1** Un ?\n  ### Détail'],
+      [
+        '### Q1 — Un\n- **Q2** B ?\n  ### Détail\n- **Q3** A ?',
+        '### Q1 — Un\n- **Q3** A ?\n- **Q2** B ?\n  ### Détail',
+      ],
+    ]) {
+      assert.isTrue(roadmapPr(questions(before), questions(after)).isFollowUpPr, after)
+    }
+    const closed = questions('### Q1 ###')
+    assert.isTrue(roadmapPr(closed, questions(''), decided('Q1')).gates[1].ok)
+    // Four spaces make a block of code, under which nothing stands.
+    const code = '- **Q3** A ?\n\n**Q1** Un ?\n\n    ### Exemple'
+    assert.isTrue(roadmapPr(questions(code), questions(`${code}\n- **Q4** B ?`)).isFollowUpPr)
+    const reordered = '**Q1** Un ?\n\n    ### Exemple\n- **Q3** A ?'
+    assert.isTrue(roadmapPr(questions(code), questions(reordered)).isFollowUpPr)
+
+    // The sections follow the same rule.
+    const findings = '- **B1** → L05 : premier constat\n'
+    for (const title of [
+      ' ## Constats reportés',
+      '## Constats reportés ##',
+      '##  Constats reportés',
+      '##\tConstats reportés  ',
+    ]) {
+      const before = AGREEMENT_ROADMAP.replace('## Constats reportés', title)
+      const removed = roadmapPr(before, before.replace(findings, '')).gates[1]
+      assert.isFalse(removed.ok, title)
+      assert.include(removed.message, 'Accord du propriétaire : B1 — <raison>', title)
+      const added = `${before}- **B3** → L05 : autre constat\n`
+      assert.isTrue(roadmapPr(before, added).isFollowUpPr, title)
+    }
+  })
+
+  test('R74: refuses an underlined title in the roadmap', ({ assert }) => {
+    const base = questions('- **Q3** Lot ?')
+    for (const title of ['Après\n---', 'Après\n===', '**Q2** Après\n  -----  ', 'Après\n-']) {
+      const result = roadmapPr(base, questions(`${title}\n- **Q3** Lot ?`), decided('Q2, Q3'))
+      assert.isFalse(result.isFollowUpPr, title)
+      assert.isFalse(result.gates[1].ok, title)
+      assert.include(result.gates[1].message, 'titre souligné', title)
+    }
+    // A rule after a blank line or a title is not an underline.
+    for (const text of ['### Q2 — Après\n---\nTexte.', '- **Q2** Après\n\n  ---']) {
+      const result = roadmapPr(base, questions(`- **Q3** Lot ?\n${text}`))
+      assert.isTrue(result.isFollowUpPr, `${text}\n${result.gates[1].message}`)
+    }
+  })
+
   test('R75: an identifier in __bold__ reads like one in **bold**', ({ assert }) => {
     for (const second of [
       '- [ ] __Q2__ Quel lot ?',
