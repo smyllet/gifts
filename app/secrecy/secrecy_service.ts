@@ -238,14 +238,17 @@ export class SecrecyService {
     const givers = await giversFor(trx, me, found.list)
     if (!givers.some((giver) => giver.id === giverPersonId)) return false
     const variants = await variantsOf(trx, [found.gift.id])
-    const variant = variants.find((row) => row.id === variantId)
-    if (!variant) return false
-    const changed = withVariant(snapshot, description(variant), current === null)
+    const descriptions = variants.map((row) => description(row))
+    const chosen = descriptions.find((variant) => variant.id === variantId)
+    if (!chosen) return false
+    // Saved as it was: what changed about it is still to be seen.
+    if (variantId === current) return true
+    const changed = withVariant(snapshot, descriptions, current, chosen)
     await trx
       .from('reservations')
       .where('id', id)
       .update({
-        variant_id: variant.id,
+        variant_id: variantId,
         snapshot: JSON.stringify(changed),
         updated_at: now(),
       })

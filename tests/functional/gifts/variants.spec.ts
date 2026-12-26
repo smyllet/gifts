@@ -258,6 +258,121 @@ test.group('The Variants of a gift', (group) => {
       released.assertStatus(200)
       assert.lengthOf(await db.from('reservations'), 0)
     })
+
+  test('saving the Variant already chosen changes neither the copy nor what is to be seen')
+    .with([
+      { named: true, choice: 0 },
+      { named: false, choice: 0 },
+      { named: true, choice: 1 },
+      { named: false, choice: 1 },
+    ])
+    .run(async ({ assert, client }, { named, choice }) => {
+      const { giver, ids } = await reserved(client, [red, dear, blue], { named, choice })
+      const { gift } = await onlyCard(client, giver)
+      const before = await onlyReservation()
+      const save = async () => {
+        const saved = await giver.send('put', gift.change!.url, { variantId: ids[choice]! })
+        saved.assertStatus(200)
+        assert.deepEqual(await onlyReservation(), before)
+      }
+      await Promise.all([save(), save()])
+      assert.deepEqual(kinds(await onlyCard(client, giver)), [])
+
+      // A real change, of the chosen Variant or of another, is still to be seen.
+      for (const id of [ids[choice]!, ids[2]!])
+        await db.from('wish_variants').where('id', id).update({ price_cents: 2500 })
+      const pending = changes(await onlyCard(client, giver))
+      assert.lengthOf(pending, 2)
+      await save()
+      assert.deepEqual(changes(await onlyCard(client, giver)), pending)
+    })
+
+  test(
+    'going back and forth between two Variants, each sent twice, only leaves what really changed'
+  )
+    .with([{ named: true }, { named: false }])
+    .run(async ({ assert, client }, options) => {
+      const { giver, ids } = await reserved(client, [red, dear, blue], options)
+      await db.from('wish_variants').where('id', ids[2]!).update({ price_cents: 2500 })
+      const { gift } = await onlyCard(client, giver)
+      for (const variantId of [ids[1]!, ids[0]!, ids[1]!]) {
+        const send = () => giver.send('put', gift.change!.url, { variantId })
+        for (const saved of await Promise.all([send(), send()])) saved.assertStatus(200)
+        const { snapshot } = await onlyReservation()
+        assert.lengthOf(snapshot.variants, 3)
+        assert.deepEqual(plain(changes(await onlyCard(client, giver))), [
+          'Version « Bleue », prix: environ 15 € → environ 25 €',
+        ])
+      }
+    })
+
+  test('without identifiers, choosing one of three Variants of the same name keeps the others apart', async ({
+    assert,
+    client,
+  }) => {
+    const third = { name: 'Rouge', priceCents: 3000 }
+    const { giver, ids } = await reserved(client, [red, dear, third], { named: false })
+    await db.from('wish_variants').where('id', ids[2]!).update({ price_cents: 3500 })
+    const { gift } = await onlyCard(client, giver)
+    const chosen = await giver.send('put', gift.change!.url, { variantId: ids[2]! })
+    chosen.assertStatus(200)
+    const { snapshot } = await onlyReservation()
+    assert.lengthOf(snapshot.variants, 3)
+    assert.deepEqual(kinds(await onlyCard(client, giver)), [])
+  })
+
+  test('without identifiers, choosing a Variant added under the name of another hides nothing', async ({
+    assert,
+    client,
+  }) => {
+    const { giver, add } = await reserved(client, [red, blue], { named: false })
+    const variantId = await add({ name: 'Bleue', priceCents: 3000 })
+    const { gift } = await onlyCard(client, giver)
+    const chosen = await giver.send('put', gift.change!.url, { variantId })
+    chosen.assertStatus(200)
+    assert.deepEqual(kinds(await onlyCard(client, giver)), [])
+  })
+
+  test('GFT-5 once another Variant replaces the one kept, losing it too is to be answered')
+    .with([{ named: true }, { named: false }])
+    .run(async ({ assert, client }, options) => {
+      const { giver, ids, remove } = await reserved(client, [red, blue], options)
+      await remove(ids[0]!)
+      const { gift } = await onlyCard(client, giver)
+      const bought = await giver.send('put', gift.change!.url, { status: 'bought' })
+      bought.assertStatus(200)
+      const kept = await acknowledge(giver, await onlyCard(client, giver), 'variant')
+      kept.assertStatus(200)
+      for (let time = 0; time < 2; time++) {
+        const chosen = await giver.send('put', gift.change!.url, { variantId: ids[1]! })
+        chosen.assertStatus(200)
+        const { snapshot } = await onlyReservation()
+        assert.lengthOf(snapshot.variants, 1)
+        assert.deepEqual(kinds(await onlyCard(client, giver)), [])
+      }
+      await remove(ids[1]!)
+      const card = await onlyCard(client, giver)
+      assert.include(kinds(card), 'variant')
+      assert.equal(lost(card).acknowledge!.text, 'Je garde l’ancienne')
+    })
+
+  test('GFT-5 the old Variant is not kept ahead of its loss, which is told all the same', async ({
+    assert,
+    client,
+  }) => {
+    const { giver, ids, remove } = await reserved(client, [red, blue])
+    const card = await onlyCard(client, giver)
+    const bought = await giver.send('put', card.gift.change!.url, { status: 'bought' })
+    bought.assertStatus(200)
+    const before = await onlyReservation()
+    const found = await SecrecyService.gift(db.connection(), personViewer(paul.id), card.id)
+    const body = { seen: found!.gift.now!.seen, keepVariant: true }
+    const refused = await giver.send('post', card.acknowledgeUrl, body)
+    refused.assertStatus(409)
+    assert.deepEqual(await onlyReservation(), before)
+    await remove(ids[0]!)
+    assert.include(kinds(await onlyCard(client, giver)), 'variant')
+  })
 })
 
 const lost = (card: Card) => card.alerts.find(({ kind }) => kind === 'variant')!

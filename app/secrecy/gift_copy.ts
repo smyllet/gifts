@@ -108,10 +108,24 @@ export function renewed(copy: Snapshot, current: Current, variantId: string | nu
   return { ...copy, ...current, variant: chosen ?? copy.variant }
 }
 
-/** The copy once another Variant is chosen: what else changed is still to be seen. */
-export function withVariant(copy: Snapshot, chosen: Description, lost: boolean): Snapshot {
+/**
+ * The copy once `chosen`, one of the `current` Variants, replaces the one of `variantId`: what else
+ * changed is still to be seen.
+ */
+export function withVariant(
+  copy: Snapshot,
+  current: Description[],
+  variantId: string | null,
+  chosen: Description
+): Snapshot {
   const others = without(copy.variants, copy.variant)
-  const [former] = paired(others, [chosen]).keys()
-  const variants = (lost ? others : copy.variants).filter((variant) => variant !== former)
+  // All are paired, as in `changesOf`: the name of `chosen` alone could designate another.
+  const pairs = paired(
+    others,
+    current.filter(({ id }) => id !== variantId)
+  )
+  const variants = (variantId === null ? others : copy.variants).filter(
+    (variant) => pairs.get(variant) !== chosen
+  )
   return { ...copy, variant: chosen, variantKept: false, variants: [...variants, chosen] }
 }
