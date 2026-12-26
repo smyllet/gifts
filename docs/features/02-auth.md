@@ -85,7 +85,7 @@ Le serveur utilise le store SQLite de la session Adonis pour les Comptes connect
 - **AUTH-13** Les limites de débit de la connexion et des liens répondent 429 avec un message lisible.
 - **AUTH-14** Toute route hors connexion, liens, partage, santé et fichiers publics renvoie à la connexion sans session, puis ramène à la page demandée. L'adresse de retour n'accepte qu'un chemin de l'application.
 - **AUTH-15** Le jeton n'apparaît ni en base ni dans les journaux.
-- **AUTH-16** (e2e) Après déconnexion, le bouton « précédent » n'affiche aucune page de l'application.
+- **AUTH-16** (e2e) Après déconnexion, le bouton « précédent » n'affiche aucune page de l'application, dans aucun onglet.
 
 La page de saisie du code et les pages et actions des liens à usage unique appliquent `Referrer-Policy: no-referrer`. Le serveur refuse le retour vers une adresse extérieure, y compris si ses séparateurs sont encodés.
 
