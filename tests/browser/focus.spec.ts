@@ -284,3 +284,69 @@ test(
       []
     )
   })
+
+test('No fixed bar hides what the keyboard reaches in my gifts at {width}x{height}')
+  .with([
+    { key: 'd600', width: 390, height: 844 },
+    { key: 'd601', width: 390, height: 700 },
+    { key: 'd602', width: 412, height: 915 },
+    { key: 'd603', width: 360, height: 640 },
+    { key: 'd604', width: 1280, height: 800 },
+  ])
+  .run(async ({ assert, browserContext }, { key, width, height }) => {
+    await using giverContext = await browserContext.browser()!.newContext(phone)
+    await member(assert, browserContext, `Clémentin-${key}`)
+    const { page, errors } = await member(assert, giverContext, `Ondeline-${key}`)
+    const { list, lantern } = shareList(key, `Clémentin-${key}`, [`Ondeline-${key}`], 1)
+    await page.goto(list)
+    for (const title of ['Lanterne', 'Bougie 1']) {
+      await page.getByRole('button', { name: `Je l’offre : ${title}`, exact: true }).click()
+      await card(page, title).getByText('Tu l’offres · Réservé').waitFor()
+    }
+    // Once they manage someone, giving asks in whose name.
+    for (const name of ['Papyrus', 'Mamiris', 'Tontonin'])
+      adopt(key, `Ondeline-${key}`, `${name}-${key}`)
+    const id = lantern.split('/').at(-1)!
+    {
+      // « Lanterne » is changed, then bought: its page has a change to look at and no fixed action.
+      using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
+      fixture
+        .prepare("UPDATE wishes SET price_cents = 990, url = 'https://exemple.test/' WHERE id = ?")
+        .run(id)
+      fixture.prepare("UPDATE reservations SET status = 'bought' WHERE wish_id = ?").run(id)
+    }
+    await page.setViewportSize({ width, height })
+    const hidden: Array<[string, string, string, number]> = []
+    const reached: number[] = []
+    const walk = async (press: 'Tab' | 'Shift+Tab') => {
+      const inside = page.locator('#main-content :focus')
+      let stops = 0
+      for (
+        await page.keyboard.press(press);
+        await inside.count();
+        await page.keyboard.press(press)
+      ) {
+        const part = await hiddenPart(inside)
+        if (part) hidden.push([new URL(page.url()).pathname, press, await inside.innerText(), part])
+        stops++
+      }
+      reached.push(stops)
+    }
+    const gifts = `${production.httpsUrl}/gifts`
+    await page.goto(gifts)
+    const gift = (await page
+      .getByRole('link', { name: 'Lanterne', exact: true })
+      .getAttribute('href'))!
+    for (const address of [gifts, `${gifts}?tab=past`, new URL(gift, gifts).href]) {
+      await page.goto(address)
+      await page.locator('#main-content').waitFor()
+      await tabTo(page.locator('#main-content :is(a, button)').first())
+      await page.keyboard.press('Shift+Tab')
+      await walk('Tab')
+      await walk('Shift+Tab')
+    }
+    assert.deepEqual(hidden, [])
+    assert.equal(reached[0], reached[1])
+    assert.isAbove(Math.min(...reached), 0)
+    assert.deepEqual(errors, [])
+  })

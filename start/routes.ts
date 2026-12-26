@@ -2,7 +2,7 @@ import app from '@adonisjs/core/services/app'
 import router from '@adonisjs/core/services/router'
 import { controllers } from '#generated/controllers'
 import { middleware } from '#start/kernel'
-import { throttleDeviceLookup, throttleLinks, throttleLogin } from '#start/limiter'
+import { throttleDeviceLookup, throttleImages, throttleLinks, throttleLogin } from '#start/limiter'
 
 router.get('/health/live', [controllers.HealthChecks, 'live']).as('health_checks.live')
 router.get('/login', [controllers.Sessions, 'create']).as('sessions.create')
@@ -55,8 +55,13 @@ router
       .as('reservations.destroy')
     router.delete('/neutral-view', [controllers.NeutralView, 'destroy']).as('neutral_view.destroy')
     router.put('/wishes/:id/favorite', [controllers.Wishes, 'favorite']).as('wishes.favorite')
-    router.post('/images', [controllers.Images, 'store']).as('images.store')
+    router.post('/images', [controllers.Images, 'store']).as('images.store').use(throttleImages)
     router.get('/images/:id/:size', [controllers.Images, 'show']).as('images.show')
+    router.get('/gifts', [controllers.Gifts, 'index']).as('gifts.index')
+    router.get('/gifts/:reservationId', [controllers.Gifts, 'show']).as('gifts.show')
+    router
+      .post('/gifts/:reservationId/acknowledge', [controllers.Gifts, 'acknowledge'])
+      .as('gifts.acknowledge')
     router.get('/me', [controllers.Me, 'show']).as('me.show')
     router.put('/me', [controllers.Me, 'update']).as('me.update')
     router.post('/me/managers', [controllers.Managers, 'store']).as('me.managers.store')

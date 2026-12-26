@@ -592,6 +592,23 @@ test('LST-9 the message of a gift changed just before the neutral view goes with
     assert.notInclude(await neighbour.locator('#main-content').innerText(), 'acheté')
   })
 
+// The cookie comes with the headers: the browser is in the neutral view, but no page says so.
+test('An answer cut after its headers still takes the gifts away from the screen', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, list } = await givenList(assert, browserContext, 'b0a6')
+  const cut = production.cutAnswer(`${new URL(list).pathname}?view=neutral`)
+  await page.getByRole('button', { name: 'Actions de la liste' }).click()
+  await page.getByRole('menuitem', { name: 'Vue neutre' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Vue neutre', exact: true }).click()
+  await cut
+  // Nothing else is done in the tab: it leaves the ordinary page by itself.
+  await page.waitForURL(`${list}?view=neutral`)
+  await banner(page).waitFor()
+  assert.equal(await page.getByText('Tu l’offres').count(), 0)
+})
+
 test('LST-9 a neutral page still on its way does not undo « Quitter »', async ({
   assert,
   browserContext,

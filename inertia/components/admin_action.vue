@@ -45,6 +45,8 @@ const props = defineProps<{
   manual?: boolean
   adminRight?: boolean
   linkKind?: 'invitation' | 'recovery'
+  /** Where a success without address leads, when this page goes with what is removed. */
+  leadsTo?: string
   /** Its message tells of a Secret: a page in the neutral view does not show it. */
   secret?: boolean
 }>()
@@ -184,14 +186,14 @@ async function submit() {
       if (stillOpen()) link.value = result.link
       else setStatus(result.message ?? props.labels.done)
       router.reload({ only: ['pending'] })
-    } else if (result.href) {
+    } else if (result.href ?? props.leadsTo) {
       if (!stillOpen() && props.method !== 'DELETE') {
         setStatus(result.message ?? props.labels.done)
         router.reload()
         return
       }
       if (stillOpen()) close()
-      router.visit(result.href, {
+      router.visit(result.href ?? props.leadsTo, {
         onSuccess: async ({ props: next }) => {
           const { active } = (next.neutral ?? {}) as Partial<NeutralView>
           if (result.message && !(props.secret && active)) router.flash('success', result.message)

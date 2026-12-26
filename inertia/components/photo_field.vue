@@ -46,7 +46,7 @@ async function choose() {
     const result = await response.json()
     if (sending !== current) return
     if (response.ok) image.value = { id: result.id, url: result.url }
-    else error.value = result.message ?? props.labels.photo_failure
+    else error.value = result.message ?? result.errors?.[0]?.message ?? props.labels.photo_failure
   } catch {
     if (sending === current) error.value = props.labels.photo_failure!
   } finally {

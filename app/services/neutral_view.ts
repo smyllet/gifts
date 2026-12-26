@@ -2,7 +2,7 @@ import { randomUUIDv7 } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import router from '@adonisjs/core/services/router'
 import db from '@adonisjs/lucid/services/db'
-import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { Person } from '#services/lists'
 
 /**
@@ -90,6 +90,22 @@ export async function alignCopies(ctx: HttpContext) {
 }
 
 /**
+ * Reads a page that may hold Secrets in one state of the database, the check of the neutral view
+ * included: whatever is written once it is open never shows. Only queries go in there, all on this
+ * `trx`: the caller renders afterwards.
+ */
+export function readPage<T>(
+  ctx: HttpContext,
+  read: (trx: TransactionClientContract) => Promise<T>
+) {
+  return db.transaction(async (trx) => {
+    // Entering writes: the SQLite write lock comes before a read can establish a stale snapshot.
+    if (isNeutral(ctx)) await trx.rawQuery('UPDATE sessions SET id = id WHERE 0')
+    return read(trx)
+  })
+}
+
+/**
  * Whether a browser in the neutral view asks for an ordinary page: it must then get `toNeutral`,
  * before any Secret is read. The Recipient reads the same page as ever.
  */
@@ -127,21 +143,36 @@ export async function neutralView(
 ) {
   if (person.id === ctx.auth.user!.personId) return null
   const active = isNeutral(ctx)
-  if (active) {
-    // The history goes with the ordinary pages, so that « Précédent » finds none of them again.
-    ctx.inertia.clearHistory()
-    const entry = await enterNeutralView(ctx, client)
-    if (entry) sendCopy(ctx, entry)
-  }
+  if (active) await holdNeutralView(ctx, client)
   const account = await client.from('accounts').where('person_id', person.id).select('id').first()
-  const text = (key: string) => ctx.i18n.t(`neutral.${key}`, { name: person.name })
+  return {
+    ...neutralTexts(ctx, path, person.name),
+    // Without an Account, the Recipient reads the screens of the others.
+    suggested: !account,
+  }
+}
+
+/** « Mes cadeaux » in a browser in the neutral view: only the way out, whatever is offered. */
+export async function neutralGifts(ctx: HttpContext, client: QueryClientContract, path: string) {
+  await holdNeutralView(ctx, client)
+  return { ...neutralTexts(ctx, path), suggested: false }
+}
+
+async function holdNeutralView(ctx: HttpContext, client: QueryClientContract) {
+  // The history goes with the ordinary pages, so that « Précédent » finds none of them again.
+  ctx.inertia.clearHistory()
+  const entry = await enterNeutralView(ctx, client)
+  if (entry) sendCopy(ctx, entry)
+}
+
+function neutralTexts(ctx: HttpContext, path: string, name = '') {
+  const active = isNeutral(ctx)
+  const text = (key: string) => ctx.i18n.t(`neutral.${key}`, { name })
   const panel = active ? 'quit' : 'enter'
   return {
     active,
     url: active ? path : neutral(path),
     leaveUrl: active ? router.urlBuilder.urlFor('neutral_view.destroy') : null,
-    // Without an Account, the Recipient reads the screens of the others.
-    suggested: !account,
     label: text('label'),
     action: text(panel),
     actionLabel: text(`${panel}_label`),

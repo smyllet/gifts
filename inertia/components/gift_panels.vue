@@ -5,13 +5,15 @@ import AdminAction from '~/components/admin_action.vue'
 import PersonAvatar from '~/components/person_avatar.vue'
 import Panel from '~/components/panel.vue'
 import { jsonRequest } from '~/composables/json_request'
-import type { FieldError, GiftAction, GiftState, GiftTexts } from '~/types'
+import type { FieldError, GiftAction, GiftState, GiftTexts, KeptGiftTexts } from '~/types'
 
 /** The actions of the giver on the Wishes and the Surprises of a page. */
 const props = defineProps<{
-  secrets: GiftTexts
+  secrets: KeptGiftTexts & Partial<GiftTexts>
   labels: Record<string, string>
   announce: (message: string) => void
+  /** Where to go once the gift of this page is given up. */
+  leadsTo?: string
 }>()
 const choice = ref<InstanceType<typeof Panel>>()
 const release = ref<InstanceType<typeof AdminAction>>()
@@ -19,8 +21,8 @@ const gift = ref<GiftState>()
 const variantId = ref<string | null>(null)
 const giverId = ref<string | null>(null)
 const refusal = ref<FieldError>()
-/** Takes the focus back when the button that opened a panel is gone: the title of its card. */
-const cardTitle = ref<string>()
+/** Takes the focus back when the button that opened a panel is gone: the title of its gift. */
+const giftTitle = ref<string>()
 const giving = computed(() => Boolean(gift.value?.give))
 const giver = computed(() => props.secrets.givers.find(({ id }) => id === giverId.value))
 const complete = computed(
@@ -35,6 +37,7 @@ const focused = computed(() => {
 })
 /** The Wish whose direct action awaits its answer, then the reloaded page. */
 const pending = shallowRef<GiftState | null>(null)
+const pendingUrl = ref<string>()
 
 async function run(action: GiftAction, chosen: GiftState, trigger: HTMLElement | null) {
   const { give, change, variants } = chosen
@@ -47,7 +50,7 @@ async function run(action: GiftAction, chosen: GiftState, trigger: HTMLElement |
   gift.value = chosen
   variantId.value = change?.variantId ?? null
   giverId.value = only
-  cardTitle.value = trigger?.closest('.wish-card')?.querySelector('.wish-link')?.id
+  giftTitle.value = titleOf(trigger)
   refusal.value = undefined
   await nextTick()
   return (action === 'release' ? release : choice).value?.open(trigger)
@@ -62,6 +65,7 @@ async function send(
 ) {
   if (pending.value) return
   pending.value = chosen
+  pendingUrl.value = url
   props.announce('')
   try {
     const response = await jsonRequest(method, url, body)
@@ -69,20 +73,26 @@ async function send(
     const result = await response.json()
     props.announce(result.message ?? props.labels.failure)
     // Refused: someone was faster, and the page is out of date.
-    const card = trigger?.closest('.wish-card')
-    router.reload({ onSuccess: () => keepFocus(card), onFinish: () => (pending.value = null) })
+    const title = titleOf(trigger)
+    router.reload({ onSuccess: () => keepFocus(title), onFinish: () => (pending.value = null) })
   } catch {
     props.announce(props.labels.failure!)
     pending.value = null
   }
 }
 
+/** The title of the card of a gift, or the one of the page of a gift in « Mes cadeaux ». */
+function titleOf(trigger: HTMLElement | null) {
+  const card = trigger?.closest('.wish-card')
+  return (card?.querySelector('.wish-link') ?? document.getElementById('gift-title'))?.id
+}
+
 /** The button used may be gone. */
-async function keepFocus(card?: Element | null) {
+async function keepFocus(title?: string) {
   await nextTick()
   if (document.activeElement !== document.body) return
-  const next = card?.isConnected && card.querySelector<HTMLElement>('.wish-link')
-  ;(next || document.getElementById('main-content'))?.focus()
+  const next = document.getElementById(title ?? '')
+  ;(next ?? document.getElementById('main-content'))?.focus()
 }
 
 /** The reloaded card may have grown and pushed the keyboard's place out of the window. */
@@ -109,20 +119,21 @@ function refused(errors: FieldError[]) {
   refusal.value = errors[0]
 }
 
-defineExpose({ run, pending })
+defineExpose({ run, send, pending, pendingUrl })
 </script>
 
 <template>
   <Panel
     v-if="gift"
     ref="choice"
-    :title="giving ? secrets.giveTitle : secrets.labels.change_variant!"
+    :title="giving ? secrets.giveTitle! : secrets.labels.change_variant!"
     :labels="labels"
     :submit-label="giving ? (giver?.text ?? secrets.labels.give!) : secrets.labels.save!"
     :waiting="!complete"
-    :focus-target="cardTitle"
+    :focus-target="giftTitle"
     :announce="announce"
     :request="request"
+    @reloaded="keepFocus(giftTitle)"
     @refused="refused"
     @conflict="router.reload()"
   >
@@ -194,7 +205,9 @@ defineExpose({ run, pending })
     :labels="labels"
     :submit-label="secrets.labels.release_submit"
     :help="gift.change.release.help"
-    :focus-target="cardTitle"
+    :focus-target="giftTitle"
     :announce="announce"
+    :leads-to="leadsTo"
+    secret
   />
 </template>

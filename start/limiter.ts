@@ -13,3 +13,8 @@ export const throttleDeviceLookup = limiter.define('device-lookup', (ctx) => {
     ? limiter.noLimit()
     : limiter.allowRequests(20).every('10 minutes')
 })
+
+// Each picture is decoded and kept for a day at least, attached or not.
+export const throttleImages = limiter.define('images', ({ auth }) =>
+  limiter.allowRequests(60).every('10 minutes').usingKey(auth.user!.id)
+)

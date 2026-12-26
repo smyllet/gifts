@@ -68,6 +68,11 @@ export interface ApiDefinition {
     store: typeof routes['images.store']
     show: typeof routes['images.show']
   }
+  gifts: {
+    index: typeof routes['gifts.index']
+    show: typeof routes['gifts.show']
+    acknowledge: typeof routes['gifts.acknowledge']
+  }
   me: {
     show: typeof routes['me.show']
     update: typeof routes['me.update']

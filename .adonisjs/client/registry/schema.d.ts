@@ -437,6 +437,45 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/images_controller').default['show']>>>
     }
   }
+  'gifts.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/gifts'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/gifts_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/gifts_controller').default['index']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/gifts_controller').default['index']>>>
+    }
+  }
+  'gifts.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/gifts/:reservationId'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { reservationId: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/gifts_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/gifts_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/gifts_controller').default['show']>>>
+    }
+  }
+  'gifts.acknowledge': {
+    methods: ["POST"]
+    pattern: '/gifts/:reservationId/acknowledge'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { reservationId: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/gifts_controller').default['acknowledge']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/gifts_controller').default['acknowledge']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/gifts_controller').default['acknowledge']>>>
+    }
+  }
   'me.show': {
     methods: ["GET","HEAD"]
     pattern: '/me'

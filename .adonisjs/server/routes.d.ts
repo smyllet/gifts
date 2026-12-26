@@ -37,6 +37,9 @@ export type ScannedRoutes = {
     'wishes.favorite': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'images.store': { paramsTuple?: []; params?: {} }
     'images.show': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'size': ParamValue} }
+    'gifts.index': { paramsTuple?: []; params?: {} }
+    'gifts.show': { paramsTuple: [ParamValue]; params: {'reservationId': ParamValue} }
+    'gifts.acknowledge': { paramsTuple: [ParamValue]; params: {'reservationId': ParamValue} }
     'me.show': { paramsTuple?: []; params?: {} }
     'me.update': { paramsTuple?: []; params?: {} }
     'me.managers.store': { paramsTuple?: []; params?: {} }
@@ -80,6 +83,8 @@ export type ScannedRoutes = {
     'wishes.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'surprises.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'images.show': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'size': ParamValue} }
+    'gifts.index': { paramsTuple?: []; params?: {} }
+    'gifts.show': { paramsTuple: [ParamValue]; params: {'reservationId': ParamValue} }
     'me.show': { paramsTuple?: []; params?: {} }
     'dev_login.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'admin/people.index': { paramsTuple?: []; params?: {} }
@@ -100,6 +105,8 @@ export type ScannedRoutes = {
     'wishes.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'surprises.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'images.show': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'size': ParamValue} }
+    'gifts.index': { paramsTuple?: []; params?: {} }
+    'gifts.show': { paramsTuple: [ParamValue]; params: {'reservationId': ParamValue} }
     'me.show': { paramsTuple?: []; params?: {} }
     'dev_login.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'admin/people.index': { paramsTuple?: []; params?: {} }
@@ -118,6 +125,7 @@ export type ScannedRoutes = {
     'wish_reservations.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'surprise_reservations.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'images.store': { paramsTuple?: []; params?: {} }
+    'gifts.acknowledge': { paramsTuple: [ParamValue]; params: {'reservationId': ParamValue} }
     'me.managers.store': { paramsTuple?: []; params?: {} }
     'me.devices.store': { paramsTuple?: []; params?: {} }
     'sessions.destroy': { paramsTuple?: []; params?: {} }

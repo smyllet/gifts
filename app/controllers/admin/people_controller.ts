@@ -134,7 +134,7 @@ export default class PeopleController {
       .select('expires_at')
       .first()
     const self = id === ctx.auth.user!.personId
-    const managers = await managersFor(id)
+    const managers = await managersFor(db.connection(), id)
     const groupChoices = await db
       .from('groups')
       .whereNotIn(

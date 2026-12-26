@@ -3,6 +3,14 @@ import type { QueryClientContract, TransactionClientContract } from '@adonisjs/l
 import { giversFor, peopleActedFor, visibleLists, type List } from '#services/lists'
 import { columns, variantsOf, visibleWishes, type Variant, type WishInput } from '#services/wishes'
 import type { Avatar } from '../../inertia/avatar_palette.js'
+import {
+  changesOf,
+  fingerprint,
+  lostVariant,
+  renewed,
+  withVariant,
+  type Current,
+} from './gift_copy.js'
 import Reservation, { type ReservationStatus, type Snapshot } from './reservation.js'
 import type { ReadSurprise, Surprise } from './surprise.js'
 import type { Viewer } from './viewer.js'
@@ -25,6 +33,23 @@ export type Giftable = {
   gift: Described
   list: List
   closed: boolean
+}
+/** A Reservation as its giver finds it in « Mes cadeaux ». */
+export type KeptGift = {
+  id: string
+  status: ReservationStatus
+  copy: Snapshot
+  variantId: string | null
+  isSurprise: boolean
+  recipient: (Avatar & { id: string; name: string }) | null
+  /** The List as it is now, or `null` once withdrawn or no longer shown to the giver. */
+  list: List | null
+  state: 'open' | 'received' | 'archived' | 'withdrawn' | 'inaccessible'
+  acknowledged: boolean
+  /** What the Wish or the Surprise says now. Only an open gift is compared to its copy. */
+  now: ReturnType<typeof compared> | null
+  /** The Wish or the Surprise to open, only while its page answers this reader. */
+  giftId: string | null
 }
 export type SurpriseInput = Pick<WishInput, 'title' | 'note' | 'url' | 'priceCents' | 'imageId'>
 export type OpenReservation = { reservation: Reservation; acted: boolean }
@@ -128,6 +153,8 @@ export class SecrecyService {
     const id = randomUUIDv7()
     const snapshot: Snapshot = {
       recipientName: recipient.name,
+      recipientColor: recipient.color,
+      recipientShape: recipient.shape,
       listName: list.name,
       occasionOn: list.occasion_on,
       title: gift.title,
@@ -138,6 +165,7 @@ export class SecrecyService {
       variant: variant ? description(variant) : null,
       variantKept: false,
       variants: variants.map(description),
+      ...(column === 'surprise_id' ? { surprise: true } : {}),
     }
     await trx
       .table('reservations')
@@ -201,7 +229,7 @@ export class SecrecyService {
   static async setVariant(
     trx: TransactionClientContract,
     viewer: Viewer,
-    { id, wishId, giverPersonId, snapshot }: Reservation,
+    { id, wishId, giverPersonId, variantId: current, snapshot }: Reservation,
     variantId: string
   ) {
     const found = wishId && (await this.giftable(trx, viewer, wishId))
@@ -210,14 +238,17 @@ export class SecrecyService {
     const givers = await giversFor(trx, me, found.list)
     if (!givers.some((giver) => giver.id === giverPersonId)) return false
     const variants = await variantsOf(trx, [found.gift.id])
-    const variant = variants.find((row) => row.id === variantId)
-    if (!variant) return false
-    const changed: Snapshot = { ...snapshot, variant: description(variant), variantKept: false }
+    const descriptions = variants.map((row) => description(row))
+    const chosen = descriptions.find((variant) => variant.id === variantId)
+    if (!chosen) return false
+    // Saved as it was: what changed about it is still to be seen.
+    if (variantId === current) return true
+    const changed = withVariant(snapshot, descriptions, current, chosen)
     await trx
       .from('reservations')
       .where('id', id)
       .update({
-        variant_id: variant.id,
+        variant_id: variantId,
         snapshot: JSON.stringify(changed),
         updated_at: now(),
       })
@@ -226,6 +257,164 @@ export class SecrecyService {
 
   static async release(trx: TransactionClientContract, { id }: Reservation) {
     await trx.from('reservations').where('id', id).delete()
+  }
+
+  /**
+   * What a Person gives, or `null` when this reader does not act for them. What is meant for the
+   * reader is left out before anything is counted, whatever became of its List. The right and the
+   * gifts are read in the same state.
+   */
+  static gifts(client: QueryClientContract, viewer: Viewer, giverId: string) {
+    return client.transaction(async (trx) => {
+      const me = this.person(viewer)
+      if (!me) return null
+      const people = await this.actedFor(trx, me)
+      if (!people.has(giverId)) return null
+      const reservations = await Reservation.query({ client: trx })
+        .where('giverPersonId', giverId)
+        .where((query) => query.whereNull('recipientPersonId').orWhereNot('recipientPersonId', me))
+        .orderBy('id')
+      return this.keptGifts(trx, me, giverId, reservations)
+    })
+  }
+
+  /** One of these gifts and who gives it, or `null`, for the Recipient as for a reader of the List. */
+  static gift(client: QueryClientContract, viewer: Viewer, id: string) {
+    return client.transaction(async (trx) => {
+      const me = this.person(viewer)
+      const found = await this.reservation(trx, viewer, id)
+      if (!me || !found?.acted) return null
+      const giverId = found.reservation.giverPersonId
+      const [gift] = await this.keptGifts(trx, me, giverId, [found.reservation])
+      return { gift: gift!, giverId }
+    })
+  }
+
+  /**
+   * The giver has seen a change, a withdrawal, or keeps a Variant that was taken away. `seen` names
+   * the state they were shown: `stale` when it is not the current one, whatever the reason.
+   */
+  static async acknowledge(
+    trx: TransactionClientContract,
+    viewer: Viewer,
+    id: string,
+    { seen, keepVariant }: { seen: unknown; keepVariant: boolean }
+  ): Promise<'missing' | 'stale' | null> {
+    const found = await this.gift(trx, viewer, id)
+    if (!found) return 'missing'
+    const { status, copy, list, recipient, now: current, state, variantId } = found.gift
+    // Nothing here touches `updated_at`: the Reservation itself has not changed.
+    const row = trx.from('reservations').where('id', id)
+    if (state === 'withdrawn') {
+      if (seen !== 'withdrawn' || keepVariant) return 'stale'
+      await row.whereNull('acknowledged_at').update({ acknowledged_at: now() })
+      return null
+    }
+    if (!current || !list || seen !== current.seen) return 'stale'
+    if (keepVariant && !(current.lostVariant && status === 'bought')) return 'stale'
+    const snapshot: Snapshot = keepVariant
+      ? { ...copy, variantKept: true }
+      : {
+          ...renewed(copy, current.state, variantId),
+          listName: list.name,
+          occasionOn: list.occasion_on,
+          ...(recipient && {
+            recipientName: recipient.name,
+            recipientColor: recipient.color,
+            recipientShape: recipient.shape,
+          }),
+        }
+    await row.update({ snapshot: JSON.stringify(snapshot) })
+    return null
+  }
+
+  /**
+   * The gifts of one giver next to the current state of their Wish or Surprise. It is only read
+   * where the giver still sees the List themselves, and this reader too.
+   */
+  private static async keptGifts(
+    trx: TransactionClientContract,
+    me: string,
+    giverId: string,
+    reservations: Reservation[]
+  ): Promise<KeptGift[]> {
+    const lists = await visibleLists(trx, me, { evenArchived: true })
+      .whereIn(
+        'lists.id',
+        reservations.flatMap(({ listId }) => listId ?? [])
+      )
+      .whereIn(
+        'lists.id',
+        visibleLists(trx, giverId, { evenArchived: true, alone: true })
+          .clearSelect()
+          .select('lists.id')
+      )
+    const listIds = lists.map(({ id }) => id)
+    // Their pages follow the ordinary rule, which leaves out most archived Lists.
+    const opened = await visibleLists(trx, me).whereIn('lists.id', listIds)
+    const wishIds = reservations.flatMap(({ wishId }) => wishId ?? [])
+    const wishes = await trx
+      .query<Described & { received_at: string | null }>()
+      .from('wishes')
+      .whereIn('id', wishIds)
+      .whereIn('list_id', listIds)
+    const surprises = await trx
+      .query<Described>()
+      .from('surprises')
+      .whereIn(
+        'id',
+        reservations.flatMap(({ surpriseId }) => surpriseId ?? [])
+      )
+      .whereIn('list_id', listIds)
+    const gifts = new Map(
+      [...surprises.map((row) => ({ ...row, received_at: null })), ...wishes].map((row) => [
+        row.id,
+        row,
+      ])
+    )
+    const variants = await variantsOf(trx, wishIds)
+    const recipients = await trx
+      .query<Avatar & { id: string; name: string }>()
+      .from('people')
+      .whereIn(
+        'id',
+        reservations.flatMap(({ recipientPersonId }) => recipientPersonId ?? [])
+      )
+      .select('id', 'name', 'color', 'shape')
+    return reservations.map((reservation) => {
+      const { id, status, snapshot: copy, variantId, wishId, surpriseId } = reservation
+      const gift = gifts.get(wishId ?? surpriseId ?? '')
+      const list = (gift && lists.find((row) => row.id === reservation.listId)) ?? null
+      const state = reservation.withdrawnAt
+        ? 'withdrawn'
+        : !gift || !list
+          ? 'inaccessible'
+          : gift.received_at
+            ? 'received'
+            : list.archived_at
+              ? 'archived'
+              : 'open'
+      return {
+        id,
+        status,
+        copy,
+        variantId,
+        isSurprise: surpriseId !== null || copy.surprise === true,
+        recipient: recipients.find((person) => person.id === reservation.recipientPersonId) ?? null,
+        list,
+        state,
+        acknowledged: reservation.acknowledgedAt !== null,
+        now:
+          state === 'open'
+            ? compared(
+                gift!,
+                variants.filter((variant) => variant.wish_id === wishId),
+                reservation
+              )
+            : null,
+        giftId: gift && opened.some(({ id: open }) => open === list?.id) ? gift.id : null,
+      }
+    })
   }
 
   /**
@@ -310,7 +499,8 @@ export class SecrecyService {
 
   /**
    * Whether a Secret shows this image to the reader: a Surprise they see, or the description they
-   * reserved, which they keep even once the gift is gone. Each query checks the right it reads by.
+   * or someone they manage reserved, which they keep even once the gift is gone. Each query checks
+   * the right it reads by.
    */
   static async showsImage(client: QueryClientContract, viewer: Viewer, imageId: string) {
     const me = this.person(viewer)
@@ -324,7 +514,7 @@ export class SecrecyService {
     const kept = await client
       .from('reservations')
       .joinRaw('join json_tree(reservations.snapshot) as part')
-      .where('reservations.giver_person_id', me)
+      .whereIn('reservations.giver_person_id', peopleActedFor(client, me).select('people.id'))
       .where((query) =>
         query
           .whereNull('reservations.recipient_person_id')
@@ -335,6 +525,22 @@ export class SecrecyService {
       .select('reservations.id')
       .first()
     return kept !== null
+  }
+
+  /** The images a Surprise or a copy keeps, for the maintenance only: no reader ever sees them. */
+  static heldImages(client: QueryClientContract) {
+    return client
+      .from('surprises')
+      .whereNotNull('image_id')
+      .select('image_id')
+      .union((query) =>
+        query
+          .from('reservations')
+          .joinRaw('join json_tree(reservations.snapshot) as part')
+          .where('part.key', 'imageId')
+          .whereNotNull('part.value')
+          .select('part.value')
+      )
   }
 
   // Called before a deletion that empties `wish_id` or `surprise_id`. They return nothing, so that
@@ -348,8 +554,15 @@ export class SecrecyService {
     return this.withdrawLists(trx, trx.from('lists').where('id', listId))
   }
 
-  static withdrawPerson(trx: TransactionClientContract, personId: string): Promise<void> {
-    return this.withdrawLists(trx, trx.from('lists').where('person_id', personId))
+  /** Before their Recipient goes, all their gifts get one mark: see `recipientGone`. */
+  static async withdrawPerson(trx: TransactionClientContract, personId: string): Promise<void> {
+    await this.withdrawLists(trx, trx.from('lists').where('person_id', personId))
+    await trx
+      .from('reservations')
+      .where('recipient_person_id', personId)
+      .update({
+        snapshot: trx.raw("json_set(snapshot, '$.recipientGone', ?)", [randomUUIDv7()]),
+      })
   }
 
   private static async withdrawLists(
@@ -370,7 +583,14 @@ export class SecrecyService {
     await trx
       .from('reservations')
       .whereIn(column, gifts.select('id'))
-      .update({ withdrawn_at: now(), updated_at: now() })
+      .update({
+        withdrawn_at: now(),
+        updated_at: now(),
+        // Its identifier goes with the Surprise: the copy has to say what it was.
+        ...(column === 'surprise_id' && {
+          snapshot: trx.raw("json_set(snapshot, '$.surprise', json('true'))"),
+        }),
+      })
   }
 
   private static async readReservations(
@@ -453,6 +673,25 @@ function now() {
   return new Date().toISOString()
 }
 
-function description({ name, price_cents: priceCents, url, image_id: imageId }: Variant) {
-  return { name, priceCents, url, imageId }
+function description({ id, name, price_cents: priceCents, url, image_id: imageId }: Variant) {
+  return { id, name, priceCents, url, imageId }
+}
+
+function compared(gift: Described, variants: Variant[], reservation: Reservation) {
+  const { snapshot, variantId, status } = reservation
+  const state: Current = {
+    title: gift.title,
+    note: gift.note,
+    url: gift.url,
+    priceCents: gift.price_cents,
+    imageId: gift.image_id,
+    variants: variants.map(description),
+  }
+  return {
+    state,
+    variants,
+    changes: changesOf(snapshot, state, variantId),
+    lostVariant: lostVariant(snapshot, variantId, status),
+    seen: fingerprint(state, variantId),
+  }
 }

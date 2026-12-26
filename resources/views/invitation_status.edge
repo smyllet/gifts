@@ -10,7 +10,7 @@
       <meta name="clear-guest-history" content="true" />
     @else
       @vite(['inertia/css/app.css'], { nonce: cspNonce })
-    @endif
+    @end
   </head>
   <body>
     <main class="guest-layout">
@@ -21,7 +21,7 @@
       <h1 class="page-title">{{ title }}</h1>
       @if(instructions)
         <p>{{ instructions }}</p>
-      @endif
+      @end
       @if(csrf)
         <form method="post" action="{{ url }}">
           <input type="hidden" name="_csrf" value="{{ csrf }}" />
@@ -29,7 +29,7 @@
         </form>
       @else
         <a class="ui-button ui-button-primary" href="{{ url }}">{{ label }}</a>
-      @endif
+      @end
     </main>
   </body>
 </html>

@@ -974,14 +974,245 @@ a[href],
   }
 }
 
+.gifts-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.75rem;
+}
+
+.gift-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.giver-bar,
+.btn-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.giver-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 48px;
+  max-width: 100%;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--color-input);
+  border-radius: 1.75rem;
+  background: var(--color-card);
+  font-size: 1rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.giver-pill .person-avatar {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+.giver-pill:hover {
+  border-color: var(--color-muted-foreground);
+  background: #eef3fb;
+}
+
+.giver-pill[aria-current] {
+  border: 2px solid var(--color-primary);
+  background: var(--color-accent);
+  color: var(--color-accent-foreground);
+}
+
+.gift-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 1.75rem;
+  background: #e1e9f6;
+}
+
+.gift-tabs a {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  border-radius: 1.75rem;
+  color: var(--color-muted-foreground);
+  font-weight: 800;
+  text-align: center;
+}
+
+.gift-tabs a:hover {
+  background: rgb(255 255 255 / 50%);
+  color: var(--color-foreground);
+}
+
+.gift-tabs a[aria-current] {
+  background: var(--color-card);
+  color: var(--color-foreground);
+  box-shadow: 0 1px 4px rgb(20 33 61 / 15%);
+}
+
+.gift-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  color: var(--color-muted-foreground);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.person-head:has(.gift-total) {
+  flex-wrap: wrap;
+}
+
+.gift-meta .countdown {
+  background: var(--color-card);
+}
+
+.gift-total {
+  padding: 4px 12px;
+  border-radius: 1.75rem;
+  background: var(--color-card);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.gift-alert {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1.5px solid var(--color-input);
+  border-radius: 1.25rem;
+  background: var(--color-background);
+  overflow-wrap: anywhere;
+}
+
+.gift-alert-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font: 800 1.0625rem / 1.25 var(--font-display);
+}
+
+.gift-alert-title > span {
+  min-width: 0;
+}
+
+.gift-alert-title svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin-top: 2px;
+}
+
+.diff-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.9375rem;
+}
+
+.diff-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.diff-row > * {
+  min-width: 0;
+}
+
+.diff-row dt,
+.diff-row ins {
+  font-weight: 800;
+}
+
+.diff-row ins {
+  text-decoration: none;
+}
+
+.diff-arrow {
+  margin-inline: 0.25em;
+}
+
+.diff-row del {
+  color: var(--color-muted-foreground);
+}
+
+.diff-row img {
+  display: inline-block;
+  width: 64px;
+  height: 64px;
+  border-radius: 0.75rem;
+  object-fit: cover;
+  vertical-align: middle;
+}
+
+.btn-pair .ui-button {
+  flex: 1 1 13rem;
+  width: auto;
+}
+
+.gift-row {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.gift-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 40px 20px;
+  color: var(--color-muted-foreground);
+  text-align: center;
+}
+
+.gift-empty > svg {
+  width: 44px;
+  height: 44px;
+}
+
+@media (width < 48rem) {
+  .person-head .gift-total {
+    margin-left: 58px;
+  }
+
+  .person-head:has(.gift-total) .person-head-text {
+    flex: 1 1 60%;
+  }
+}
+
 /* The focused action stays clear of the header, the navigation and the notification. */
-:is(.wish-card, .surprises-head) :is(a, button) {
+:is(.wish-card, .surprises-head, .gifts-page, .gift-alert, .detail-links) :is(a, button) {
   scroll-margin-block: 5rem calc(60px + 8rem);
+}
+
+/* The content takes the whole width of a phone: its focus ring goes inside. */
+@media (width < 48rem) {
+  #main-content:focus-visible {
+    outline-offset: -3px;
+  }
 }
 
 /* The last card needs room below it to do so. */
 @media (width < 48rem) {
-  .app-content > main:has(.wish-card) {
+  .app-content > main:has(.wish-card, .gift-alert) {
     padding-bottom: 8rem;
   }
 }
@@ -1405,11 +1636,13 @@ a[href],
 
 .person-head-text {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 0.125rem;
 }
 
 .person-name {
+  overflow-wrap: anywhere;
   font: 800 1.375rem / 1.15 var(--font-display);
 }
 
@@ -1825,12 +2058,19 @@ a[href],
   flex: none;
 }
 
-.status-note > :last-child {
+.status-note > svg:not(.person-avatar) {
   width: 18px;
   height: 18px;
   flex: none;
-  margin-inline-start: auto;
   color: var(--color-muted-foreground);
+}
+
+.status-note > svg:last-child {
+  margin-inline-start: auto;
+}
+
+.status-note.is-neutral {
+  background: var(--color-background);
 }
 
 .status-text {
@@ -2358,6 +2598,37 @@ a[href],
   .wish-stack {
     grid-template-columns: repeat(auto-fill, minmax(min(16.5rem, 100%), 1fr));
     gap: 16px;
+  }
+
+  .gift-filters {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .gift-tabs {
+    width: 18rem;
+    margin-left: auto;
+  }
+
+  .person-head .gift-total {
+    margin-left: auto;
+  }
+
+  .person-tile .wish-stack {
+    grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr));
+  }
+
+  .gift-row {
+    flex-direction: row;
+    gap: 16px;
+  }
+
+  .gift-row .wish-media {
+    align-self: flex-start;
+    width: 8.5rem;
+    flex: none;
+    aspect-ratio: 1;
   }
 
   .wish-media.is-blank {

@@ -24,6 +24,8 @@ export function pageShell(ctx: HttpContext) {
     homeLabel: i18n.t('auth.home'),
     myListsUrl: inView(ctx, url.urlFor('my_lists.index')),
     myListsLabel: i18n.t('lists.mine'),
+    giftsUrl: inView(ctx, url.urlFor('gifts.index')),
+    giftsLabel: i18n.t('gifts.title'),
     meUrl: inView(ctx, url.urlFor('me.show')),
     meLabel: i18n.t('auth.me'),
     navigationLabel: i18n.t('auth.navigation'),

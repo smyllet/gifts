@@ -30,8 +30,8 @@ export function managerChoices(personId: string, sharedGroupOnly = false) {
   return query
 }
 
-export function managersFor(personId: string) {
-  return db
+export function managersFor(client: QueryClientContract, personId: string) {
+  return client
     .query<Person>()
     .from('managers')
     .join('people', 'people.id', 'managers.manager_person_id')

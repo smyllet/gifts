@@ -44,7 +44,7 @@ Consignes :
 | L09 | `SecrecyService`, réserver pour soi, copie et retrait, suite anti-spoil | sensible | L08 | RSV-1, RSV-2, RSV-5, RSV-6, RSV-10, RSV-11, RSV-13, WSH-10, SEC-2, SEC-3, SEC-5, SEC-6, SEC-7 | fait |
 | L10 | Réserver au nom de quelqu'un, libération par un Admin, perte d'accès, suppressions, Vue neutre | sensible | L09 | RSV-3, RSV-4, RSV-7, RSV-8, RSV-9, RSV-12, RSV-14, MGR-10, LST-9, ADM-8, ADM-9, ADM-10, SEC-8 | fait |
 | L11 | Surprises | sensible | L10 | SUR-1, SUR-2, SUR-3, SUR-4, SUR-5, SUR-6, SUR-7, SUR-9, ADM-3, LST-13 | fait |
-| L12 | Mes cadeaux | surveillé | L11 | GFT-1, GFT-2, GFT-3, GFT-4, GFT-5, GFT-6, GFT-7, GFT-8, GFT-9, GFT-10, GFT-11, MGR-3, WSH-11 | à faire |
+| L12 | Mes cadeaux | surveillé | L11 | GFT-1, GFT-2, GFT-3, GFT-4, GFT-5, GFT-6, GFT-7, GFT-8, GFT-9, GFT-10, GFT-11, MGR-3, WSH-11 | fait |
 
 ## Jalon 3 — v1
 | Lot | Contenu | Niveau | Dépend de | Critères | Statut |
@@ -61,13 +61,12 @@ _Aucune._
 
 ## Constats reportés
 - **I3** → L17 (Notifications) : en Vue neutre, ni nombre ni indication de nouveauté, pas même une pastille. L'écrire dans `docs/features/13-notifications.md` et étendre le scénario SEC-4 à un membre qui a une Notification non lue.
-- **A98** → L12 (entretien des images) : `POST /images` n'a pas de limite de débit et une image jamais rattachée reste sur le disque. Un Compte peut donc le remplir.
-- **A106** → L12 : `finish`, dans `inertia/account_history.ts:36`, n'est couvert par aucun test.
 - **B1** → L13, par une PR de portes au début du jalon 3 : un accord creux (« non nécessaire », « à obtenir ») ou sur un autre sujet passe encore. Exiger les identifiants touchés et lister dans la sortie les changements couverts.
 - **B2** → L13, par la même PR : permettre, avec accord, de corriger le texte d'un critère d'un lot fait, de le déplacer dans une autre spec, d'abandonner un critère ou un lot, de fusionner deux lots à faire.
 - **B3** → L13, par la même PR : une scission ne doit pas sortir un critère d'un lot « en attente » sans accord.
 - **G1** → L13, par la même PR : dans un avis, une puce comme `- L02 …` ou `- v1 …` est prise à tort pour un constat mal formé ; de même une plage de lignes ou un chemin à crochets dans un constat (B6).
 - **G2** → L13, par la même PR : hors d'une ligne de constat, une gravité entre soulignés échappe encore à la porte 4.
+- **A140** → L14 : après l'archivage d'une Liste, celui qui offre lit encore son nom et sa date actuels ; aucune route n'archive encore.
 
 ## Bilan des lots
 | Lot | PR | Allers-retours | Bloquants trouvés | Remarque |

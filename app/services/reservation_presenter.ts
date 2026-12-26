@@ -8,7 +8,7 @@ import { shownPrice } from '#services/wish_presenter'
 import { variantsOf, visibleWishes, type Variant } from '#services/wishes'
 
 export type GiftSecrets = Awaited<ReturnType<typeof giftSecrets>>
-export type GiftState = ReturnType<GiftContext['state']>
+export type GiftState = ReturnType<typeof giftState>
 
 const labels = [
   'give',
@@ -58,16 +58,14 @@ export async function giftContext(
         text: id === me ? i18n.t('reservations.give') : i18n.t('reservations.give_for', { name }),
         help: i18n.t('reservations.give_help_as', { giver: name, name: recipient.name }),
       })),
-      labels: Object.fromEntries(
-        labels.map((label) => [label, i18n.t(`reservations.${label}`)])
-      ) as Record<(typeof labels)[number], string>,
+      labels: giftLabels(ctx),
     },
     state: (
       gift: { id: string; title: string },
       storeUrl: string,
       closed: boolean,
       variants: Variant[] = []
-    ) => state(ctx, gift, storeUrl, closed, reservations.get(gift.id), givers, variants),
+    ) => giftState(ctx, gift, storeUrl, closed, reservations.get(gift.id), givers, variants),
   }
 }
 
@@ -103,7 +101,13 @@ export async function giftSecrets(
   }
 }
 
-function state(
+export function giftLabels({ i18n }: HttpContext) {
+  return Object.fromEntries(
+    labels.map((label) => [label, i18n.t(`reservations.${label}`)])
+  ) as Record<(typeof labels)[number], string>
+}
+
+export function giftState(
   ctx: HttpContext,
   gift: { title: string },
   storeUrl: string,

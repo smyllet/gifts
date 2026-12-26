@@ -70,6 +70,8 @@ test('Hidden Wishes and images change no Wish, order or image route for a member
           return async () => {
             await db.from('lists').whereNot('id', visible).delete()
             await db.from('images').delete()
+            // How many pictures are left to send says what this Account sent, in both worlds.
+            await limiter.clear()
           }
         },
         async () => {

@@ -1,27 +1,25 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import router from '@adonisjs/core/services/router'
 import { errors } from '@adonisjs/lucid'
-import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { SecrecyService, type ReadSurprise } from '#secrecy/secrecy_service'
 import { personViewer, type Viewer } from '#secrecy/viewer'
 import { accountTransaction } from '#services/account_session'
 import { formRefusals, notFound } from '#services/list_change'
-import { inNeutralView, isNeutral } from '#services/neutral_view'
+import { inNeutralView, isNeutral, readPage } from '#services/neutral_view'
 import { pageShell } from '#services/page_shell'
 import { surprisePage } from '#services/surprise_presenter'
 import { createSurpriseValidator, priceCents, updateSurpriseValidator } from '#validators/wish'
 
 export default class SurprisesController {
   async show(ctx: HttpContext) {
-    const client = db.connection()
     const viewer = personViewer(ctx.auth.user!.personId)
-    // The whole page is a Secret: a neutral browser, read next to the Recipient, finds nothing.
-    const found =
-      isNeutral(ctx) || (await inNeutralView(ctx, client))
-        ? null
-        : await SecrecyService.surprise(client, viewer, ctx.params.id)
-    const page = found && (await surprisePage(ctx, client, found))
+    const page = await readPage(ctx, async (trx) => {
+      // The whole page is a Secret: a neutral browser, read next to the Recipient, finds nothing.
+      if (isNeutral(ctx) || (await inNeutralView(ctx, trx))) return null
+      const found = await SecrecyService.surprise(trx, viewer, ctx.params.id)
+      return found && surprisePage(ctx, trx, found)
+    })
     if (!page) throw new errors.E_ROW_NOT_FOUND()
     return ctx.inertia.render('surprises/show', { ...pageShell(ctx), ...page })
   }

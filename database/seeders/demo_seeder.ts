@@ -12,7 +12,13 @@ import { today } from '#services/list_presenter'
 import env from '#start/env'
 import { SecrecyService } from '#secrecy/secrecy_service'
 import { personViewer } from '#secrecy/viewer'
-import { demoReservations, demoSurprises, demoWishes } from '../demo_wishes.js'
+import {
+  demoFollowed,
+  demoReservations,
+  demoSurprises,
+  demoWishes,
+  type DemoWish,
+} from '../demo_wishes.js'
 
 const demoInvitee = {
   id: '019b3f42-8500-7010-8000-000000000003',
@@ -183,13 +189,14 @@ export default class DemoSeeder extends BaseSeeder {
     for (const [rank, wish] of demoWishes.entries()) await this.addWish(rank, wish)
     await db.transaction((trx) => this.addReservations(trx))
     await this.addSurprises()
+    await this.addFollowed()
     if (token) {
       const path = router.urlBuilder.urlFor('invitations.show', { token })
       process.stdout.write(`${new URL(path, env.get('APP_URL')).href}\n`)
     }
   }
 
-  private async addWish(rank: number, wish: (typeof demoWishes)[number]) {
+  private async addWish(rank: number, wish: DemoWish) {
     const id = demoId('10', rank)
     const list = demoLists()[wish.list]!
     if (await db.from('wishes').where('id', id).first()) return
@@ -270,6 +277,40 @@ export default class DemoSeeder extends BaseSeeder {
         await SecrecyService.reserve(trx, actor, gift, { giverId, variantId: null })
         if (surprise.bought)
           await trx.from('reservations').where('surprise_id', id).update({ status: 'bought' })
+      }
+    })
+  }
+
+  /** Once: a Wish removed since must not come back. Ranks start far from those of `demoWishes`. */
+  private async addFollowed() {
+    const rank = (index: number) => 80 + index
+    const ids = demoFollowed.map((_, index) => demoId('10', rank(index)))
+    if (await db.from('wishes').whereIn('id', ids).first()) return
+    for (const [index, wish] of demoFollowed.entries()) await this.addWish(rank(index), wish)
+    await db.transaction(async (trx) => {
+      const giverId = demoPeople[0].id
+      const actor = personViewer(giverId)
+      for (const [index, { variant, bought, now }] of demoFollowed.entries()) {
+        const id = ids[index]!
+        const variantOf = (position: number) => demoId('30', rank(index) * 10 + position)
+        const gift = await SecrecyService.giftable(trx, actor, id)
+        if (!gift) continue
+        const variantId = variant === undefined ? null : variantOf(variant)
+        await SecrecyService.reserve(trx, actor, gift, { giverId, variantId })
+        if (bought) await trx.from('reservations').where('wish_id', id).update({ status: 'bought' })
+        if (now.withoutVariant !== undefined)
+          await trx.from('wish_variants').where('id', variantOf(now.withoutVariant)).delete()
+        if (now.removed) {
+          await SecrecyService.withdrawWish(trx, id)
+          await trx.from('wishes').where('id', id).delete()
+          continue
+        }
+        const changed = {
+          ...(now.title && { title: now.title }),
+          ...(now.price && { price_cents: now.price }),
+          ...(now.received && { received_at: new Date().toISOString() }),
+        }
+        if (Object.keys(changed).length) await trx.from('wishes').where('id', id).update(changed)
       }
     })
   }

@@ -1063,7 +1063,7 @@ for (const viewport of [
       administration.getByRole('link', { name: 'Groupes' }),
     ]
     const seen = new Set<string>()
-    for (let tab = 0; tab < 9; tab++) {
+    for (let tab = 0; tab < 10; tab++) {
       await page.keyboard.press('Tab')
       for (const link of links) {
         if (await link.evaluate((element) => element.matches(':focus-visible'))) {
@@ -1073,7 +1073,7 @@ for (const viewport of [
       if (seen.size === links.length) break
     }
     assert.deepEqual([...seen], ['Personnes', 'Groupes'])
-    for (let tab = 0; tab < 9; tab++) {
+    for (let tab = 0; tab < 10; tab++) {
       await page.keyboard.press('Tab')
       if (await trigger.evaluate((element) => element.matches(':focus-visible'))) break
     }

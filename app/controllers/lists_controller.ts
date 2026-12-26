@@ -1,7 +1,6 @@
 import { randomUUIDv7 } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import router from '@adonisjs/core/services/router'
-import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { SecrecyService } from '#secrecy/secrecy_service'
 import { accountTransaction } from '#services/account_session'
@@ -9,7 +8,7 @@ import { actedFor, changeList, notFound } from '#services/list_change'
 import { listLabels, occasion, ofPerson } from '#services/list_presenter'
 import { groupsOf, sharedGroups, visibleLists, type Person } from '#services/lists'
 import { managersFor } from '#services/managers'
-import { neutralView, strays, toNeutral } from '#services/neutral_view'
+import { neutralView, readPage, strays, toNeutral } from '#services/neutral_view'
 import { pageShell } from '#services/page_shell'
 import { giftContext, giftSecrets } from '#services/reservation_presenter'
 import { surpriseSection } from '#services/surprise_presenter'
@@ -20,11 +19,16 @@ const url = router.urlBuilder
 
 export default class ListsController {
   async show(ctx: HttpContext) {
+    const page = await readPage(ctx, (trx) => this.page(ctx, trx))
+    return page && ctx.inertia.render('lists/show', { ...pageShell(ctx), ...page })
+  }
+
+  /** Nothing but a redirection for a browser in the neutral view that asks for the ordinary page. */
+  private async page(ctx: HttpContext, trx: TransactionClientContract) {
     const { i18n } = ctx
     const me = ctx.auth.user!.personId
-    const client = db.connection()
-    const list = await visibleLists(client, me).where('lists.id', ctx.params.id).firstOrFail()
-    const person = await db
+    const list = await visibleLists(trx, me).where('lists.id', ctx.params.id).firstOrFail()
+    const person = await trx
       .query<Person>()
       .from('people')
       .where('id', list.person_id)
@@ -32,15 +36,15 @@ export default class ListsController {
       .firstOrFail()
     const own = person.id === me
     const path = url.urlFor('lists.show', { id: list.id })
-    if (await strays(ctx, client, person)) return toNeutral(ctx, path)
-    const neutral = await neutralView(ctx, client, person, path)
-    const manages = Boolean(await actedFor(client, me, person.id))
+    if (await strays(ctx, trx, person)) return toNeutral(ctx, path)
+    const neutral = await neutralView(ctx, trx, person, path)
+    const manages = Boolean(await actedFor(trx, me, person.id))
     // The neutral view only browses: nothing of the List changes from there.
     const changes = manages && !neutral?.active
     const archived = list.archived_at !== null
     const editable = changes && !archived
-    const gifts = neutral?.active ? null : await giftContext(ctx, client, list, person)
-    const shared = await sharedGroups(client, manages ? [list.id] : [])
+    const gifts = neutral?.active ? null : await giftContext(ctx, trx, list, person)
+    const shared = await sharedGroups(trx, manages ? [list.id] : [])
     const groups = shared.get(list.id) ?? []
     const sharing = async () => {
       if (archived) return i18n.t('lists.archived_help')
@@ -49,11 +53,10 @@ export default class ListsController {
           groups: new Intl.ListFormat('fr').format(groups.map((group) => group.name)),
         })
       if (!own) return i18n.t('lists.draft_managed', { name: person.name })
-      const managers = await managersFor(me)
+      const managers = await managersFor(trx, me)
       return i18n.t(managers.length ? 'lists.draft_with_managers' : 'lists.draft_own')
     }
-    return ctx.inertia.render('lists/show', {
-      ...pageShell(ctx),
+    return {
       person: { name: person.name, color: person.color, shape: person.shape },
       name: list.name,
       ...occasion(ctx, list.occasion_on),
@@ -66,7 +69,7 @@ export default class ListsController {
         ? {
             url: url.urlFor('lists.update', { id: list.id }),
             occasionOn: list.occasion_on,
-            groups: await groupsOf(client, person.id),
+            groups: await groupsOf(trx, person.id),
             selectedGroups: groups.map((group) => group.id),
           }
         : null,
@@ -76,23 +79,23 @@ export default class ListsController {
             title: i18n.t('lists.delete_title', { name: list.name }),
           }
         : null,
-      wishes: await wishCards(ctx, client, list.id, editable),
+      wishes: await wishCards(ctx, trx, list.id, editable),
       wishActions: editable
         ? {
             storeUrl: url.urlFor('wishes.store', { id: list.id }),
             orderUrl: url.urlFor('list_orders.update', { id: list.id }),
-            warning: await wishWarning(ctx, client, person),
+            warning: await wishWarning(ctx, trx, person),
           }
         : null,
       neutral,
       secrets: gifts && {
-        ...(await giftSecrets(ctx, client, list, gifts)),
-        surprises: await surpriseSection(ctx, client, list, person, gifts),
+        ...(await giftSecrets(ctx, trx, list, gifts)),
+        surprises: await surpriseSection(ctx, trx, list, person, gifts),
       },
       imagesUrl: url.urlFor('images.store'),
       labels: listLabels(ctx),
       wishLabels: wishLabels(ctx),
-    })
+    }
   }
 
   async store(ctx: HttpContext) {

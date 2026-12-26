@@ -1,6 +1,9 @@
 import { BaseModel, column } from '@adonisjs/lucid/orm'
+import type { AvatarColor, AvatarShape } from '../../inertia/avatar_palette.js'
 
-type Description = {
+export type Description = {
+  /** Missing from the copies made before this identifier was kept. */
+  id?: string
   name: string
   priceCents: number | null
   url: string | null
@@ -10,6 +13,9 @@ type Description = {
 /** What the Wish or the Surprise said when it was reserved. It outlives them. */
 export type Snapshot = {
   recipientName: string
+  /** Missing, like the shape, from the copies made before « Mes cadeaux » kept them. */
+  recipientColor?: AvatarColor
+  recipientShape?: AvatarShape
   listName: string
   occasionOn: string | null
   title: string
@@ -20,6 +26,13 @@ export type Snapshot = {
   variant: Description | null
   variantKept: boolean
   variants: Description[]
+  /** Only on the copy of a Surprise: once it is withdrawn, nothing else tells it from a Wish. */
+  surprise?: true
+  /**
+   * Drawn when the Recipient is deleted, the same on all their gifts, to keep them together and
+   * apart from a namesake. It names nobody and never leaves the server.
+   */
+  recipientGone?: string
 }
 
 export type ReservationStatus = 'reserved' | 'bought'
@@ -56,4 +69,12 @@ export default class Reservation extends BaseModel {
     consume: (value: string) => JSON.parse(value),
   })
   declare snapshot: Snapshot
+
+  /** When the Wish, the Surprise or their List went away. */
+  @column()
+  declare withdrawnAt: string | null
+
+  /** When the giver chose to give a withdrawn gift anyway. */
+  @column()
+  declare acknowledgedAt: string | null
 }

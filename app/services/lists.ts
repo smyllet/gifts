@@ -32,8 +32,15 @@ export function peopleActedFor(client: QueryClientContract, me: string) {
 /**
  * The visibility rule of docs/features/05-lists.md. Every route and the home go through it.
  * Changing a List only takes acting for its Recipient: see `peopleActedFor`.
+ *
+ * `evenArchived` tells, to who offers a gift on it, an archived List from one they lost.
+ * `alone` leaves out what this Person only sees through someone they manage, as `giversFor` does.
  */
-export function visibleLists(client: QueryClientContract, me: string) {
+export function visibleLists(
+  client: QueryClientContract,
+  me: string,
+  { evenArchived = false, alone = false } = {}
+) {
   const readers = () => peopleActedFor(client, me).select('people.id')
   const sharedWithReader = client
     .from('list_groups')
@@ -41,7 +48,9 @@ export function visibleLists(client: QueryClientContract, me: string) {
     .join('group_people as reader', 'reader.group_id', 'list_groups.group_id')
     .whereColumn('list_groups.list_id', 'lists.id')
     .whereColumn('recipient.person_id', 'lists.person_id')
-    .whereIn('reader.person_id', readers())
+    .where((query) =>
+      alone ? query.where('reader.person_id', me) : query.whereIn('reader.person_id', readers())
+    )
     .select('list_groups.list_id')
   return client
     .query<List>()
@@ -49,7 +58,11 @@ export function visibleLists(client: QueryClientContract, me: string) {
     .where((query) =>
       query
         .whereIn('lists.person_id', readers())
-        .orWhere((shared) => shared.whereNull('lists.archived_at').whereExists(sharedWithReader))
+        .orWhere((shared) =>
+          shared
+            .if(!evenArchived, (open) => open.whereNull('lists.archived_at'))
+            .whereExists(sharedWithReader)
+        )
     )
     .select('lists.id', 'lists.person_id', 'lists.name', 'lists.occasion_on', 'lists.archived_at')
 }

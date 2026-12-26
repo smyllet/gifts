@@ -28,6 +28,8 @@ export type PageShell = {
   homeLabel: string
   myListsUrl: string
   myListsLabel: string
+  giftsUrl: string
+  giftsLabel: string
   meUrl: string
   meLabel: string
   navigationLabel: string
@@ -114,6 +116,8 @@ export type GiftTexts = {
   givers: Array<PersonAppearance & { id: string; text: string; help: string }>
   labels: Record<string, string>
 }
+/** Where nothing new can be given: only what is already given changes. */
+export type KeptGiftTexts = Pick<GiftTexts, 'givers' | 'labels'>
 export type GiftSecrets = GiftTexts & {
   wishes: Record<string, GiftState>
 }
@@ -158,6 +162,38 @@ export type NeutralView = {
   done: string
   /** What a gift chosen in the neutral view is answered. */
   refused: string
+}
+type ShownValue = { text: string | null; image: string | null }
+export type GiftAlert = {
+  kind: 'withdrawn' | 'variant' | 'changed'
+  title: string
+  help: string | null
+  changes: Array<{ label: string; before: ShownValue; after: ShownValue }>
+  acknowledge: { text: string; body: { seen: string; keepVariant?: true } } | null
+}
+/** A gift as its giver keeps it, whatever became of the List. */
+export type KeptGift = {
+  id: string
+  href: string
+  title: string
+  price: string | null
+  image: string | null
+  received: boolean
+  state: string
+  archived: string | null
+  access: string | null
+  origin: { href: string; text: string } | null
+  acknowledgeUrl: string
+  gift: GiftState
+  alerts: GiftAlert[]
+}
+export type GiftGroup = {
+  person: PersonAppearance
+  list: string | null
+  date: string | null
+  countdown: string | null
+  total: string | null
+  gifts: Array<KeptGift & { moment: string | null }>
 }
 export type GiftAction = 'give' | 'buy' | 'unbuy' | 'variant' | 'release'
 export type WishLink = { url: string; domain: string }

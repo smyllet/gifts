@@ -10,14 +10,8 @@ export default class MaintenanceRun extends BaseCommand {
   }
 
   async run() {
-    const { default: db } = await import('@adonisjs/lucid/services/db')
-    const now = Date.now()
-    await db.transaction(async (trx) => {
-      for (const table of ['one_time_links', 'used_challenges', 'dev_login_links', 'sessions']) {
-        await trx.from(table).where('expires_at', '<=', now).delete()
-      }
-      await trx.from('rate_limits').where('expire', '<=', now).delete()
-    })
+    const { runMaintenance } = await import('#services/maintenance')
+    await runMaintenance()
     this.logger.info('Maintenance completed')
   }
 }

@@ -4,7 +4,9 @@ import type { HttpContext } from '@adonisjs/core/http'
 import logger from '@adonisjs/core/services/logger'
 import router from '@adonisjs/core/services/router'
 import drive from '@adonisjs/drive/services/main'
+import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybuilder'
 import sharp from 'sharp'
 import { SecrecyService } from '#secrecy/secrecy_service'
 import { personViewer } from '#secrecy/viewer'
@@ -105,19 +107,73 @@ export async function storeImage(
 }
 
 /**
+ * Deletes the images nothing has referenced for 24 hours, then the files left without a row, which
+ * finishes an interrupted run. A single transaction reads the references and deletes the rows, so
+ * an attachment comes either before, and keeps the image, or after, and is refused.
+ */
+export async function deleteUnusedImages() {
+  const limit = new Date(Date.now() - 24 * 60 * 60 * 1000)
+  const deleted = await db.transaction(async (trx) => {
+    const held = (query: DatabaseQueryBuilderContract) =>
+      query
+        .whereIn('id', trx.from('wishes').whereNotNull('image_id').select('image_id'))
+        .orWhereIn('id', trx.from('wish_variants').whereNotNull('image_id').select('image_id'))
+        .orWhereIn('id', SecrecyService.heldImages(trx))
+    // The write comes first: it takes the lock before anything is read.
+    await trx.from('images').where(held).update({ unreferenced_at: null })
+    await trx
+      .from('images')
+      .whereNotNull('attached_at')
+      .whereNull('unreferenced_at')
+      .whereNot(held)
+      .update({ unreferenced_at: new Date().toISOString() })
+    // Dates written by SQLite and by the application do not have the same shape.
+    const unused = () =>
+      trx
+        .from('images')
+        .whereNot(held)
+        .whereRaw('datetime(coalesce(unreferenced_at, created_at)) <= datetime(?)', [
+          limit.toISOString(),
+        ])
+    const rows: Array<{ id: string }> = await unused().select('id')
+    await unused().delete()
+    return rows
+  })
+  for (const { id } of deleted)
+    for (const size of imageSizes) await drive.use().delete(file(id, size))
+  await deleteOrphanFiles(limit)
+}
+
+/** A recent file may be waiting for its row: `storeImage` writes it first. */
+async function deleteOrphanFiles(limit: Date) {
+  const files: string[] = []
+  let paginationToken: string | undefined
+  do {
+    const page = await drive.use().listAll('images', { recursive: true, paginationToken })
+    for (const object of page.objects) if (object.isFile) files.push(object.key)
+    paginationToken = page.paginationToken
+  } while (paginationToken)
+  // Read after the files, so that a file listed with its row is never taken for an orphan.
+  const rows = await db.from('images').select('id')
+  const known = new Set(rows.flatMap(({ id }) => imageSizes.map((size) => file(id, size))))
+  for (const key of files) {
+    if (known.has(key)) continue
+    const { lastModified } = await drive.use().getMetaData(key)
+    if (lastModified <= limit) await drive.use().delete(key)
+  }
+}
+
+/**
  * The right to see an image comes from what references it for this reader: a Wish or a Variant of a
  * List they see, their own upload that was never attached, or a Secret they may know. The neutral view
  * leaves the Secrets out.
  */
-export async function readImage(
+export async function mayReadImage(
   client: QueryClientContract,
   me: string,
   id: string,
-  size: string,
   { secrets }: { secrets: boolean }
 ) {
-  const known = imageSizes.find((value) => String(value) === size)
-  if (!known) return null
   const wishes = () => visibleWishes(client, me).whereColumn('wishes.image_id', 'images.id')
   const variants = () =>
     visibleWishes(client, me)
@@ -134,10 +190,13 @@ export async function readImage(
     )
     .select('images.id')
     .first()
-  if (!image) {
-    const shown = secrets && (await SecrecyService.showsImage(client, personViewer(me), id))
-    if (!shown) return null
-  }
+  return Boolean(image) || (secrets && SecrecyService.showsImage(client, personViewer(me), id))
+}
+
+/** The file of an image this reader may read: see `mayReadImage`. Never called in a transaction. */
+export async function readImage(id: string, size: string) {
+  const known = imageSizes.find((value) => String(value) === size)
+  if (!known) return null
   try {
     return Buffer.from(await drive.use().getBytes(file(id, known)))
   } catch (error) {

@@ -13,6 +13,7 @@ export const controllers = {
   },
   DevLogin: () => import('#controllers/dev_login_controller'),
   Devices: () => import('#controllers/devices_controller'),
+  Gifts: () => import('#controllers/gifts_controller'),
   HealthChecks: () => import('#controllers/health_checks_controller'),
   Home: () => import('#controllers/home_controller'),
   Images: () => import('#controllers/images_controller'),

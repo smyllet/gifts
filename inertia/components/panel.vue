@@ -19,7 +19,14 @@ const props = defineProps<{
   announce: (message: string) => void
   request: () => { method: 'POST' | 'PUT'; url: string; body: unknown }
 }>()
-const emit = defineEmits<{ refused: [errors: FieldError[]]; conflict: []; saved: []; close: [] }>()
+const emit = defineEmits<{
+  refused: [errors: FieldError[]]
+  conflict: []
+  saved: []
+  /** The page shows what was saved: the button that opened the panel may be gone with it. */
+  reloaded: []
+  close: []
+}>()
 
 const dialog = ref<InstanceType<typeof DialogContent>>()
 const form = ref<HTMLFormElement>()
@@ -91,7 +98,7 @@ async function submit() {
       emit('saved')
       if (stillOpen()) close()
       props.announce(result.message)
-      router.reload()
+      router.reload({ onSuccess: () => emit('reloaded') })
     } else if (stillOpen()) {
       if (result.errors) emit('refused', result.errors)
       else error.value = result.message ?? props.labels.failure

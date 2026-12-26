@@ -9,7 +9,7 @@ import { variantsOf, visibleWishes, type Variant, type Wish } from '#services/wi
 export type WishCard = Awaited<ReturnType<typeof wishCards>>[number]
 export type WishEdit = ReturnType<typeof wishEdit>
 
-function euros(cents: number) {
+export function euros(cents: number) {
   return new Intl.NumberFormat('fr-FR', {
     minimumFractionDigits: cents % 100 ? 2 : 0,
     maximumFractionDigits: 2,
