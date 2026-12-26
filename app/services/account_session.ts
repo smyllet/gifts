@@ -4,6 +4,8 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type Account from '#models/account'
 import { openingPasskey } from '#services/session_store'
+import { sendAccountMarker } from '#services/account_marker'
+import { clearCopies } from '#services/neutral_view'
 import { returnPath } from '#services/return_path'
 
 export async function openAccountSession(ctx: HttpContext, account: Account, credential?: string) {
@@ -11,6 +13,9 @@ export async function openAccountSession(ctx: HttpContext, account: Account, cre
   ctx.session.clear()
   await ctx.auth.use('web').login(account)
   await ctx.session.tag(account.id)
+  sendAccountMarker(ctx)
+  // Whatever ended the former session, this one starts in the ordinary view.
+  clearCopies(ctx)
   if (credential) Reflect.set(ctx, openingPasskey, credential)
   return destination
 }

@@ -576,7 +576,7 @@ test.group('Wishes', (group) => {
     await openAccount(papy)
     assert.equal(
       await warning(list),
-      'Papy verra ce souhait. Pour une surprise, utilise « Proposer une surprise ».'
+      'Papy verra ce souhait. Pour une surprise, utilise « Proposer une surprise ».'
     )
     assert.isNull(await warning(await makeList(lea.id)))
   })

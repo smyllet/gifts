@@ -45,9 +45,33 @@ export interface ApiDefinition {
     destroy: typeof routes['wishes.destroy']
     favorite: typeof routes['wishes.favorite']
   }
+  surprises: {
+    store: typeof routes['surprises.store']
+    show: typeof routes['surprises.show']
+    update: typeof routes['surprises.update']
+    destroy: typeof routes['surprises.destroy']
+  }
+  wishReservations: {
+    store: typeof routes['wish_reservations.store']
+  }
+  surpriseReservations: {
+    store: typeof routes['surprise_reservations.store']
+  }
+  reservations: {
+    update: typeof routes['reservations.update']
+    destroy: typeof routes['reservations.destroy']
+  }
+  neutralView: {
+    destroy: typeof routes['neutral_view.destroy']
+  }
   images: {
     store: typeof routes['images.store']
     show: typeof routes['images.show']
+  }
+  gifts: {
+    index: typeof routes['gifts.index']
+    show: typeof routes['gifts.show']
+    acknowledge: typeof routes['gifts.acknowledge']
   }
   me: {
     show: typeof routes['me.show']

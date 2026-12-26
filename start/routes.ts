@@ -2,7 +2,7 @@ import app from '@adonisjs/core/services/app'
 import router from '@adonisjs/core/services/router'
 import { controllers } from '#generated/controllers'
 import { middleware } from '#start/kernel'
-import { throttleDeviceLookup, throttleLinks, throttleLogin } from '#start/limiter'
+import { throttleDeviceLookup, throttleImages, throttleLinks, throttleLogin } from '#start/limiter'
 
 router.get('/health/live', [controllers.HealthChecks, 'live']).as('health_checks.live')
 router.get('/login', [controllers.Sessions, 'create']).as('sessions.create')
@@ -36,12 +36,32 @@ router
     router.delete('/lists/:id', [controllers.Lists, 'destroy']).as('lists.destroy')
     router.put('/lists/:id/order', [controllers.ListOrders, 'update']).as('list_orders.update')
     router.post('/lists/:id/wishes', [controllers.Wishes, 'store']).as('wishes.store')
+    router.post('/lists/:id/surprises', [controllers.Surprises, 'store']).as('surprises.store')
     router.get('/wishes/:id', [controllers.Wishes, 'show']).as('wishes.show')
     router.put('/wishes/:id', [controllers.Wishes, 'update']).as('wishes.update')
     router.delete('/wishes/:id', [controllers.Wishes, 'destroy']).as('wishes.destroy')
+    router
+      .post('/wishes/:id/reservation', [controllers.WishReservations, 'store'])
+      .as('wish_reservations.store')
+    router.get('/surprises/:id', [controllers.Surprises, 'show']).as('surprises.show')
+    router.put('/surprises/:id', [controllers.Surprises, 'update']).as('surprises.update')
+    router.delete('/surprises/:id', [controllers.Surprises, 'destroy']).as('surprises.destroy')
+    router
+      .post('/surprises/:id/reservation', [controllers.SurpriseReservations, 'store'])
+      .as('surprise_reservations.store')
+    router.put('/reservations/:id', [controllers.Reservations, 'update']).as('reservations.update')
+    router
+      .delete('/reservations/:id', [controllers.Reservations, 'destroy'])
+      .as('reservations.destroy')
+    router.delete('/neutral-view', [controllers.NeutralView, 'destroy']).as('neutral_view.destroy')
     router.put('/wishes/:id/favorite', [controllers.Wishes, 'favorite']).as('wishes.favorite')
-    router.post('/images', [controllers.Images, 'store']).as('images.store')
+    router.post('/images', [controllers.Images, 'store']).as('images.store').use(throttleImages)
     router.get('/images/:id/:size', [controllers.Images, 'show']).as('images.show')
+    router.get('/gifts', [controllers.Gifts, 'index']).as('gifts.index')
+    router.get('/gifts/:reservationId', [controllers.Gifts, 'show']).as('gifts.show')
+    router
+      .post('/gifts/:reservationId/acknowledge', [controllers.Gifts, 'acknowledge'])
+      .as('gifts.acknowledge')
     router.get('/me', [controllers.Me, 'show']).as('me.show')
     router.put('/me', [controllers.Me, 'update']).as('me.update')
     router.post('/me/managers', [controllers.Managers, 'store']).as('me.managers.store')

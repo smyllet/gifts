@@ -14,7 +14,7 @@ Seul l'utilisateur déploie. Un agent prépare l'image et la documentation, mais
 - Multi-étapes, base `node:26-alpine` épinglée par digest, `linux/amd64`. Le code n'est pas modifiable par l'utilisateur du conteneur (`node`, non root) ; seul `/app/storage` l'est.
 - Si `better-sqlite3` n'a pas de binaire prêt pour cette plateforme, il est compilé dans une étape de construction. Aucun outil de compilation dans l'image finale.
 - L’image contient les migrations, sans seeder de démo. Les montages de test et la route `dev:login` sont absents.
-- Démarrage : migrations, `maintenance:run`, puis serveur. Un arrêt (`SIGTERM`) laisse finir les requêtes en cours et ferme la base.
+- Démarrage : migrations, `maintenance:run`, puis serveur, qui relance l'entretien toutes les 24 heures tant qu'il tourne. Un arrêt (`SIGTERM`) laisse finir les requêtes en cours et ferme la base.
 - `HEALTHCHECK` sur `/health/live`.
 - Un seul conteneur à la fois sur un même volume : arrêter l'ancien avant de démarrer le nouveau.
 

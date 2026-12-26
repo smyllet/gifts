@@ -1,8 +1,15 @@
 import { Exception } from '@adonisjs/core/exceptions'
 import type { HttpContext } from '@adonisjs/core/http'
-import db from '@adonisjs/lucid/services/db'
 import { accountTransaction } from '#services/account_session'
-import { convertImage, imageUrl, readImage, readUpload, storeImage } from '#services/images'
+import {
+  convertImage,
+  imageUrl,
+  mayReadImage,
+  readImage,
+  readUpload,
+  storeImage,
+} from '#services/images'
+import { inNeutralView, readPage } from '#services/neutral_view'
 
 export default class ImagesController {
   async store(ctx: HttpContext) {
@@ -23,8 +30,14 @@ export default class ImagesController {
     })
   }
 
-  async show({ auth, params, response }: HttpContext) {
-    const content = await readImage(db.connection(), auth.user!.personId, params.id, params.size)
+  async show(ctx: HttpContext) {
+    const { auth, params, response } = ctx
+    const shown = await readPage(ctx, async (trx) =>
+      mayReadImage(trx, auth.user!.personId, params.id, {
+        secrets: !(await inNeutralView(ctx, trx)),
+      })
+    )
+    const content = shown && (await readImage(params.id, params.size))
     // Hidden, missing, malformed or unknown: one answer.
     if (!content) throw new Exception('Image not found', { status: 404, code: 'E_IMAGE_NOT_FOUND' })
     return response.type('image/webp').send(content)

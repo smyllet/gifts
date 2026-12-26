@@ -116,6 +116,12 @@ const routes = {
     tokens: [[0,"lists"],[1,"id"],[0,"wishes"]],
     types: placeholder as Registry['wishes.store']['types'],
   },
+  'surprises.store': {
+    methods: ["POST"],
+    pattern: '/lists/:id/surprises',
+    tokens: [[0,"lists"],[1,"id"],[0,"surprises"]],
+    types: placeholder as Registry['surprises.store']['types'],
+  },
   'wishes.show': {
     methods: ["GET","HEAD"],
     pattern: '/wishes/:id',
@@ -134,6 +140,54 @@ const routes = {
     tokens: [[0,"wishes"],[1,"id"]],
     types: placeholder as Registry['wishes.destroy']['types'],
   },
+  'wish_reservations.store': {
+    methods: ["POST"],
+    pattern: '/wishes/:id/reservation',
+    tokens: [[0,"wishes"],[1,"id"],[0,"reservation"]],
+    types: placeholder as Registry['wish_reservations.store']['types'],
+  },
+  'surprises.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/surprises/:id',
+    tokens: [[0,"surprises"],[1,"id"]],
+    types: placeholder as Registry['surprises.show']['types'],
+  },
+  'surprises.update': {
+    methods: ["PUT"],
+    pattern: '/surprises/:id',
+    tokens: [[0,"surprises"],[1,"id"]],
+    types: placeholder as Registry['surprises.update']['types'],
+  },
+  'surprises.destroy': {
+    methods: ["DELETE"],
+    pattern: '/surprises/:id',
+    tokens: [[0,"surprises"],[1,"id"]],
+    types: placeholder as Registry['surprises.destroy']['types'],
+  },
+  'surprise_reservations.store': {
+    methods: ["POST"],
+    pattern: '/surprises/:id/reservation',
+    tokens: [[0,"surprises"],[1,"id"],[0,"reservation"]],
+    types: placeholder as Registry['surprise_reservations.store']['types'],
+  },
+  'reservations.update': {
+    methods: ["PUT"],
+    pattern: '/reservations/:id',
+    tokens: [[0,"reservations"],[1,"id"]],
+    types: placeholder as Registry['reservations.update']['types'],
+  },
+  'reservations.destroy': {
+    methods: ["DELETE"],
+    pattern: '/reservations/:id',
+    tokens: [[0,"reservations"],[1,"id"]],
+    types: placeholder as Registry['reservations.destroy']['types'],
+  },
+  'neutral_view.destroy': {
+    methods: ["DELETE"],
+    pattern: '/neutral-view',
+    tokens: [[0,"neutral-view"]],
+    types: placeholder as Registry['neutral_view.destroy']['types'],
+  },
   'wishes.favorite': {
     methods: ["PUT"],
     pattern: '/wishes/:id/favorite',
@@ -151,6 +205,24 @@ const routes = {
     pattern: '/images/:id/:size',
     tokens: [[0,"images"],[1,"id"],[1,"size"]],
     types: placeholder as Registry['images.show']['types'],
+  },
+  'gifts.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/gifts',
+    tokens: [[0,"gifts"]],
+    types: placeholder as Registry['gifts.index']['types'],
+  },
+  'gifts.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/gifts/:reservationId',
+    tokens: [[0,"gifts"],[1,"reservationId"]],
+    types: placeholder as Registry['gifts.show']['types'],
+  },
+  'gifts.acknowledge': {
+    methods: ["POST"],
+    pattern: '/gifts/:reservationId/acknowledge',
+    tokens: [[0,"gifts"],[1,"reservationId"],[0,"acknowledge"]],
+    types: placeholder as Registry['gifts.acknowledge']['types'],
   },
   'me.show': {
     methods: ["GET","HEAD"],

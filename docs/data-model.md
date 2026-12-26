@@ -154,8 +154,8 @@ Ces deux tables ne sont lues que par `app/secrecy/`.
 - `CHECK` : au plus un de `wish_id` et `surprise_id` ; les deux sont vides seulement si `withdrawn_at` est rempli.
 - `CHECK` : `giver_person_id` différent de `recipient_person_id`.
 - Les contraintes uniques garantissent une seule Réservation par Souhait ou Surprise. SQLite accepte plusieurs valeurs vides dans un index unique.
-- `withdrawn_at` est écrit dans la même transaction, **avant** la suppression du Souhait, sinon le `CHECK` échouerait quand la référence passe à vide. Même règle pour la suppression d'une Liste ou d'une Personne.
-- `snapshot` : `{ recipientName, listName, occasionOn, title, note, url, priceCents, imageId, variant: { name, priceCents, url, imageId } | null, variantKept, variants: [{ name, priceCents, url, imageId }] }`.
+- `withdrawn_at` est écrit dans la même transaction, **avant** la suppression du Souhait ou de la Surprise, sinon le `CHECK` échouerait quand la référence passe à vide. Même règle pour la suppression d'une Liste ou d'une Personne. `SecrecyService` offre pour cela `withdrawWish`, `withdrawList` et `withdrawPerson`, à appeler avant chaque suppression ; ils traitent aussi les Surprises de la Liste et ne rendent rien. `removeSurprise` fait les deux dans l'ordre.
+- `snapshot` : `{ recipientName, recipientColor, recipientShape, listName, occasionOn, title, note, url, priceCents, imageId, variant: { id, name, priceCents, url, imageId } | null, variantKept, variants: [{ id, name, priceCents, url, imageId }] }`. La copie d'une Surprise porte en plus `surprise: true` : une fois retirée, rien d'autre ne dit ce qu'elle était ; le retrait l'écrit aussi. `recipientGone`, tiré au hasard à la suppression du Destinataire, est le même sur tous ses cadeaux et les garde ensemble ; il n'est jamais envoyé à une page. L'`id` d'une Variante manque dans les copies faites avant L12 ; elles se comparent alors par le contenu, puis par le nom. `recipientColor` et `recipientShape` y manquent aussi : sans accès à la Liste, l'avatar est alors neutre. Ces deux champs et le nom ne sont jamais comparés.
 
 ## Notifications
 ### `notifications`
@@ -175,3 +175,5 @@ Ces deux tables ne sont lues que par `app/secrecy/`.
 
 ## Tables des paquets
 `sessions` (`@adonisjs/session`) et `rate_limits` (`@adonisjs/limiter`), selon leurs migrations.
+
+L'application ajoute une colonne à `sessions` : `neutral_entry` (texte, null), l'identifiant de l'entrée en [Vue neutre](features/05-lists.md#vue-neutre) en cours, null en vue ordinaire. Elle disparaît avec la session.

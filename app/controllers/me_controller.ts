@@ -64,7 +64,7 @@ export default class MeController {
       'code',
       'expires',
     ] as const
-    const managers = await managersFor(account.personId)
+    const managers = await managersFor(db.connection(), account.personId)
     const managedPeople = await managedBy(account.personId)
     const choices = await managerChoices(account.personId, true)
     return inertia.render('me/show', {

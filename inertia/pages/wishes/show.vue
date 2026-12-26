@@ -2,22 +2,36 @@
 import { Link } from '@adonisjs/inertia/vue'
 import { Head } from '@inertiajs/vue3'
 import { ArrowLeft, Gift, Heart, Pencil } from 'lucide-vue-next'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import GiftAction from '~/components/gift_action.vue'
+import GiftPanels from '~/components/gift_panels.vue'
+import GiftStatus from '~/components/gift_status.vue'
+import NeutralPanel from '~/components/neutral_panel.vue'
 import PersonAvatar from '~/components/person_avatar.vue'
+import SecrecyBanner from '~/components/secrecy_banner.vue'
 import { Button } from '~/components/ui/button'
 import Status from '~/components/ui/status.vue'
 import WishMenu from '~/components/wish_menu.vue'
 import WishPanels from '~/components/wish_panels.vue'
 import WishVisit from '~/components/wish_visit.vue'
 import { appShell } from '~/composables/app_shell'
+import { useGiftStatus } from '~/composables/gift_status'
 import AppLayout from '~/layouts/app_layout.vue'
-import type { PageShell, PersonAppearance, WishEdit, WishLink } from '~/types'
+import type {
+  GiftSecrets,
+  NeutralView,
+  PageShell,
+  PersonAppearance,
+  WishEdit,
+  WishLink,
+} from '~/types'
 
 const props = defineProps<
   PageShell & {
     person: PersonAppearance
     manages: boolean
     list: { href: string; name: string }
+    id: string
     title: string
     note: string | null
     favorite: boolean
@@ -32,6 +46,8 @@ const props = defineProps<
       image: string | null
     }>
     edit: WishEdit | null
+    secrets: GiftSecrets | null
+    neutral: NeutralView | null
     warning: string | null
     imagesUrl: string
     labels: Record<string, string>
@@ -39,14 +55,24 @@ const props = defineProps<
   }
 >()
 const status = ref('')
+const announceGift = useGiftStatus(status, props)
 const panels = ref<InstanceType<typeof WishPanels>>()
+const gifts = ref<InstanceType<typeof GiftPanels>>()
+const neutralPanel = ref<InstanceType<typeof NeutralPanel>>()
+const gift = computed(() => props.secrets?.wishes[props.id])
+const busy = computed(() => Boolean(gift.value && gifts.value?.pending === gift.value))
+const hasAction = computed(() =>
+  Boolean(
+    busy.value || gift.value?.give || (gift.value?.change?.buy && !gift.value.reservation?.bought)
+  )
+)
 </script>
 
 <template>
   <Head :title="`${title} - ${brand}`" />
   <AppLayout
     class="wide-page list-page"
-    :class="`avatar-${person.color}`"
+    :class="[`avatar-${person.color}`, { 'has-action': hasAction }]"
     :title="title"
     title-in-content
     v-bind="appShell(props, manages ? 'lists' : 'home')"
@@ -58,16 +84,24 @@ const panels = ref<InstanceType<typeof WishPanels>>()
         </Link>
       </Button>
       <WishMenu
-        v-if="edit"
         :edit="edit"
         :wish-labels="wishLabels"
+        :gift="gift"
+        :gift-labels="secrets?.labels"
         framed
-        @edit="panels?.edit(edit, $event)"
-        @favorite="panels?.favorite(edit)"
-        @remove="panels?.remove(edit, $event)"
+        @edit="panels?.edit(edit!, $event)"
+        @favorite="panels?.favorite(edit!)"
+        @remove="panels?.remove(edit!, $event)"
+        @gift="(action, trigger) => gifts?.run(action, gift!, trigger)"
       />
     </template>
-    <Status v-model="status" />
+    <Status v-model="status" class="toast" />
+    <SecrecyBanner
+      v-if="neutral?.active"
+      class="detail-neutral"
+      :neutral="neutral"
+      @open="neutralPanel?.open($event)"
+    />
     <div class="detail">
       <div v-if="image" class="detail-media">
         <img :src="image.url" :width="image.width" :height="image.height" alt="" />
@@ -86,6 +120,7 @@ const panels = ref<InstanceType<typeof WishPanels>>()
           </h1>
           <p v-if="price" class="detail-price">{{ price }}</p>
         </div>
+        <GiftStatus v-if="gift?.reservation" :reservation="gift.reservation" />
         <p v-if="note" class="detail-note">{{ note }}</p>
         <section v-if="variants.length" class="list-group" aria-labelledby="choice">
           <h2 id="choice" class="group-title">{{ wishLabels.choice }}</h2>
@@ -122,8 +157,31 @@ const panels = ref<InstanceType<typeof WishPanels>>()
             <Pencil aria-hidden="true" />{{ wishLabels.edit }}
           </Button>
         </div>
+        <div v-if="gift && hasAction" class="detail-action">
+          <GiftAction
+            :gift="gift"
+            :busy="busy"
+            :busy-label="labels.busy!"
+            primary
+            @act="(action, trigger) => gifts?.run(action, gift!, trigger)"
+          />
+        </div>
       </div>
     </div>
+    <GiftPanels
+      v-if="secrets"
+      ref="gifts"
+      :secrets="secrets"
+      :labels="labels"
+      :announce="announceGift"
+    />
+    <NeutralPanel
+      v-if="neutral"
+      ref="neutralPanel"
+      :neutral="neutral"
+      :labels="labels"
+      :announce="(message) => (status = message)"
+    />
     <WishPanels
       v-if="edit"
       ref="panels"

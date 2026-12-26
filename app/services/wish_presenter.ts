@@ -3,12 +3,13 @@ import router from '@adonisjs/core/services/router'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { imageUrl } from '#services/images'
 import type { Person } from '#services/lists'
+import { inView } from '#services/neutral_view'
 import { variantsOf, visibleWishes, type Variant, type Wish } from '#services/wishes'
 
 export type WishCard = Awaited<ReturnType<typeof wishCards>>[number]
 export type WishEdit = ReturnType<typeof wishEdit>
 
-function euros(cents: number) {
+export function euros(cents: number) {
   return new Intl.NumberFormat('fr-FR', {
     minimumFractionDigits: cents % 100 ? 2 : 0,
     maximumFractionDigits: 2,
@@ -32,14 +33,18 @@ export function shownLink(url: string | null) {
   return url === null ? null : { url, domain: new URL(url).hostname.replace(/^www\./, '') }
 }
 
-/** What the form of a Wish starts from. */
-export function wishEdit({ i18n }: HttpContext, wish: Wish, variants: Variant[]) {
-  const url = router.urlBuilder
-  const values = (row: Wish | Variant) => ({
+/** What the fields shared by a Wish, a Variant and a Surprise start from. */
+export function fieldValues(row: Pick<Wish, 'price_cents' | 'url' | 'image_id'>) {
+  return {
     price: row.price_cents === null ? '' : euros(row.price_cents).replaceAll(/\s/g, ''),
     url: row.url ?? '',
     image: row.image_id ? { id: row.image_id, url: imageUrl(row.image_id, 400) } : null,
-  })
+  }
+}
+
+/** What the form of a Wish starts from. */
+export function wishEdit({ i18n }: HttpContext, wish: Wish, variants: Variant[]) {
+  const url = router.urlBuilder
   return {
     url: url.urlFor('wishes.update', { id: wish.id }),
     favoriteUrl: url.urlFor('wishes.favorite', { id: wish.id }),
@@ -49,12 +54,12 @@ export function wishEdit({ i18n }: HttpContext, wish: Wish, variants: Variant[])
       title: wish.title,
       note: wish.note ?? '',
       isFavorite: Boolean(wish.is_favorite),
-      ...values(wish),
+      ...fieldValues(wish),
       variants: variants.map((variant) => ({
         id: variant.id,
         name: variant.name,
         isPreferred: Boolean(variant.is_preferred),
-        ...values(variant),
+        ...fieldValues(variant),
       })),
     },
   }
@@ -77,7 +82,7 @@ export async function wishCards(
     const own = variants.filter(({ wish_id: id }) => id === wish.id)
     return {
       id: wish.id,
-      href: router.urlBuilder.urlFor('wishes.show', { id: wish.id }),
+      href: inView(ctx, router.urlBuilder.urlFor('wishes.show', { id: wish.id })),
       title: wish.title,
       price: priceRange(ctx, wish, own),
       favorite: Boolean(wish.is_favorite),

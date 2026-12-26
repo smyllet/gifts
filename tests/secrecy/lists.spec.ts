@@ -5,7 +5,7 @@ import limiter from '@adonisjs/limiter/services/main'
 import db from '@adonisjs/lucid/services/db'
 import { makeGroup, makeList, makePerson } from '#tests/helpers/lists'
 import { adminPerson, memberPerson, managerApi, managerSession } from '#tests/helpers/managers'
-import { observeTwoWorlds } from './two_worlds.js'
+import { observer, observeTwoWorlds } from './two_worlds.js'
 
 test('Hidden Lists change neither the home nor any List route for a member')
   .with([adminPerson, memberPerson])
@@ -46,24 +46,7 @@ test('Hidden Lists change neither the home nor any List route for a member')
           }
         },
         async () => {
-          const observations: Array<{
-            status: number
-            headers: Record<string, string>
-            body: string
-          }> = []
-          const inspect = (
-            response: Awaited<ReturnType<typeof send>>,
-            status: number,
-            createdId = ''
-          ) => {
-            response.assertStatus(status)
-            response.assertHeader('cache-control', 'private, no-store')
-            assert.notInclude(response.text(), 'CANARY-')
-            const body = createdId
-              ? response.text().replaceAll(createdId, 'created-list')
-              : response.text()
-            observations.push({ status, headers: response.headers(), body })
-          }
+          const { observations, inspect } = observer(assert)
           const change = { name: 'Changée', occasionOn: null, groupIds: [shared] }
           for (const page of ['/', '/my-lists', `/lists/${visible}`, `/lists/${own}`])
             inspect(await client.get(page).cookies(cookies).accept('html'), 200)

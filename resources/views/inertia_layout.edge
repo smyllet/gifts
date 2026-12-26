@@ -4,6 +4,89 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
 
+    {{--
+      A page made for an Account only shows while its marker is the one of the browser's session. This
+      guard is whole and set before any content: it needs no other file, since any of them can be lost.
+      `inertia/account_history.ts` asks it before a page is shown, then tells it which one is.
+    --}}
+    <script nonce="{{ cspNonce }}">
+      {
+        /** The marker of the page on screen: `null` for a page without an Account. */
+        let shown = {{{ js.stringify(page.props.accountMarker) }}}
+
+        const isCurrent = (marker) =>
+          marker === null ||
+          (marker && document.cookie.split('; ').includes(`gifts-account-marker=${marker}`))
+
+        const leave = (marker) => {
+          document.documentElement.hidden = true
+          try {
+            // The names Inertia gives to the key of this tab's history.
+            for (const name of ['historyKey', 'historyIv']) sessionStorage.removeItem(name)
+          } catch {}
+          // The answer of the former session can still arrive after a reload or two. A page refused
+          // again and again would be refused for ever: it stays hidden.
+          const refused = marker ?? ''
+          const tries = history.state?.refused === refused ? history.state.tries : 0
+          if (tries === 3) return
+          history.replaceState({ refused, tries: tries + 1 }, '')
+          location.reload()
+        }
+
+        /** `false` for an ordinary page of a List, whose Secrets the neutral view takes away. */
+        let neutral = {{{ js.stringify(page.props.neutral?.active ?? null) }}}
+
+        // The server makes no ordinary page for a browser in the neutral view. One made before can
+        // still arrive, wait in the history or be on screen in another tab: it goes the same way.
+        const strays = (active) =>
+          active === false && /(^|; )gifts-neutral-view[-=]/.test(document.cookie)
+        // The cookie is only a copy, which can be late: the server knows, so the page is asked again
+        // by its own address. It answers with the neutral page, or clears the copy before this one.
+        const askAgain = (address) => {
+          document.documentElement.hidden = true
+          const url = new URL(address, location.origin)
+          url.hash = ''
+          location.replace(url)
+        }
+
+        const check = (event) => {
+          const current = isCurrent(shown)
+          if (current && !strays(neutral)) return
+          event?.stopImmediatePropagation()
+          if (current) askAgain(location.href)
+          else leave(shown)
+        }
+
+        window.accountGuard = {
+          check,
+          /**
+           * A partial answer is merged into the page on screen: both must come from the same session.
+           * `address` is the one of the page to come: the tab can still be on the former one.
+           */
+          admits(marker, active, address) {
+            if (!isCurrent(marker) || (marker && shown && marker !== shown)) leave(marker)
+            else if (strays(active)) askAgain(address)
+            else return true
+            return false
+          },
+          /** `active` is only known to the pages of a List: the others show no Secret. */
+          show(marker, active) {
+            shown = marker
+            neutral = active
+            check()
+          },
+        }
+
+        // Before Inertia, whose own `popstate` listener renders the page it finds. The window alone:
+        // capturing would also catch the focus of every link.
+        for (const type of ['popstate', 'pageshow', 'focus']) addEventListener(type, check)
+        document.addEventListener('visibilitychange', check)
+
+        if (isCurrent(shown) && history.state?.refused !== undefined) history.replaceState(null, '')
+        check()
+      }
+    </script>
+
     @vite(['inertia/app.ts'], { nonce: cspNonce })
     @inertiaHead()
   </head>

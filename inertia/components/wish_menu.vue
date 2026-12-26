@@ -1,33 +1,47 @@
 <script setup lang="ts">
 import { Heart, Pencil, Trash2 } from 'lucide-vue-next'
-import ActionMenu from '~/components/action_menu.vue'
+import GiftMenu from '~/components/gift_menu.vue'
 import DropdownMenuItem from '~/components/ui/dropdown-menu/dropdown_menu_item.vue'
-import type { WishEdit } from '~/types'
+import type { GiftAction, GiftState, WishEdit } from '~/types'
 
-defineProps<{ edit: WishEdit; wishLabels: Record<string, string>; framed?: boolean }>()
+/** The actions on a Wish: those of its giver, then those of the Managers of the Recipient. */
+defineProps<{
+  edit: WishEdit | null
+  wishLabels: Record<string, string>
+  gift?: GiftState
+  giftLabels?: Record<string, string>
+  framed?: boolean
+}>()
 const emit = defineEmits<{
   edit: [trigger: HTMLElement | null]
   favorite: []
   remove: [trigger: HTMLElement | null]
+  gift: [action: GiftAction, trigger: HTMLElement | null]
 }>()
-
-function trigger(id: string) {
-  return document.getElementById(id)
-}
 </script>
 
 <template>
-  <ActionMenu v-slot="{ triggerId }" :label="edit.actionsLabel" :framed="framed">
-    <DropdownMenuItem @select="emit('edit', trigger(triggerId))">
-      <Pencil aria-hidden="true" />{{ wishLabels.edit }}
-    </DropdownMenuItem>
-    <DropdownMenuItem @select="emit('favorite')">
-      <Heart aria-hidden="true" />{{
-        edit.values.isFavorite ? wishLabels.favorite_remove : wishLabels.favorite_add
-      }}
-    </DropdownMenuItem>
-    <DropdownMenuItem destructive @select="emit('remove', trigger(triggerId))">
-      <Trash2 aria-hidden="true" />{{ wishLabels.remove }}
-    </DropdownMenuItem>
-  </ActionMenu>
+  <GiftMenu
+    v-slot="{ trigger }"
+    :label="edit?.actionsLabel ?? gift?.actionsLabel ?? ''"
+    :more="Boolean(edit)"
+    :gift="gift"
+    :gift-labels="giftLabels"
+    :framed="framed"
+    @gift="(action, opener) => emit('gift', action, opener)"
+  >
+    <template v-if="edit">
+      <DropdownMenuItem @select="emit('edit', trigger())">
+        <Pencil aria-hidden="true" />{{ wishLabels.edit }}
+      </DropdownMenuItem>
+      <DropdownMenuItem @select="emit('favorite')">
+        <Heart aria-hidden="true" />{{
+          edit.values.isFavorite ? wishLabels.favorite_remove : wishLabels.favorite_add
+        }}
+      </DropdownMenuItem>
+      <DropdownMenuItem destructive @select="emit('remove', trigger())">
+        <Trash2 aria-hidden="true" />{{ wishLabels.remove }}
+      </DropdownMenuItem>
+    </template>
+  </GiftMenu>
 </template>

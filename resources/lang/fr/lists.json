@@ -28,7 +28,7 @@
   "done": "Liste enregistrée.",
   "delete": "Supprimer la liste",
   "delete_short": "Supprimer",
-  "delete_title": "Supprimer « {name} » ?",
+  "delete_title": "Supprimer « {name} » ?",
   "delete_help": "La liste et ses souhaits seront supprimés. Si quelqu’un avait réservé un souhait, il sera prévenu.",
   "deleted": "Liste supprimée.",
   "empty_mine": "Tu n’as pas encore de liste. Crée la première pour dire ce qui te ferait plaisir.",

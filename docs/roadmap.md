@@ -41,10 +41,10 @@ Consignes :
 |---|---|---|---|---|---|
 | L07 | Listes, visibilité, accueil | surveillé | L06b | LST-1, LST-2, LST-3, LST-4, LST-5, LST-6, LST-7, LST-8, LST-11, LST-12, LST-14, ADM-11, ADM-12, MGR-2, MGR-5 | fait |
 | L08 | Souhaits, variantes, ordre, images | ordinaire | L07 | WSH-1, WSH-2, WSH-3, WSH-4, WSH-5, WSH-6, WSH-7, WSH-8, WSH-9, WSH-12, WSH-13 | fait |
-| L09 | `SecrecyService`, réserver pour soi, copie et retrait, suite anti-spoil | sensible | L08 | RSV-1, RSV-2, RSV-5, RSV-6, RSV-10, RSV-11, RSV-13, WSH-10, SEC-2, SEC-3, SEC-5, SEC-6, SEC-7 | à faire |
-| L10 | Réserver au nom de quelqu'un, libération par un Admin, perte d'accès, suppressions, Vue neutre | sensible | L09 | RSV-3, RSV-4, RSV-7, RSV-8, RSV-9, RSV-12, RSV-14, MGR-10, LST-9, ADM-8, ADM-9, ADM-10, SEC-8 | à faire |
-| L11 | Surprises | sensible | L10 | SUR-1, SUR-2, SUR-3, SUR-4, SUR-5, SUR-6, SUR-7, SUR-9, ADM-3, LST-13 | à faire |
-| L12 | Mes cadeaux | surveillé | L11 | GFT-1, GFT-2, GFT-3, GFT-4, GFT-5, GFT-6, GFT-7, GFT-8, GFT-9, GFT-10, GFT-11, MGR-3, WSH-11 | à faire |
+| L09 | `SecrecyService`, réserver pour soi, copie et retrait, suite anti-spoil | sensible | L08 | RSV-1, RSV-2, RSV-5, RSV-6, RSV-10, RSV-11, RSV-13, WSH-10, SEC-2, SEC-3, SEC-5, SEC-6, SEC-7 | fait |
+| L10 | Réserver au nom de quelqu'un, libération par un Admin, perte d'accès, suppressions, Vue neutre | sensible | L09 | RSV-3, RSV-4, RSV-7, RSV-8, RSV-9, RSV-12, RSV-14, MGR-10, LST-9, ADM-8, ADM-9, ADM-10, SEC-8 | fait |
+| L11 | Surprises | sensible | L10 | SUR-1, SUR-2, SUR-3, SUR-4, SUR-5, SUR-6, SUR-7, SUR-9, ADM-3, LST-13 | fait |
+| L12 | Mes cadeaux | surveillé | L11 | GFT-1, GFT-2, GFT-3, GFT-4, GFT-5, GFT-6, GFT-7, GFT-8, GFT-9, GFT-10, GFT-11, MGR-3, WSH-11 | fait |
 
 ## Jalon 3 — v1
 | Lot | Contenu | Niveau | Dépend de | Critères | Statut |
@@ -61,19 +61,12 @@ _Aucune._
 
 ## Constats reportés
 - **I3** → L17 (Notifications) : en Vue neutre, ni nombre ni indication de nouveauté, pas même une pastille. L'écrire dans `docs/features/13-notifications.md` et étendre le scénario SEC-4 à un membre qui a une Notification non lue.
-- **A70** → L09 (suite anti-spoil) : prouver qu'un scénario appelle bien la route qu'il couvre.
-- **A72** → L09 (suite anti-spoil) : déclarer le statut attendu de chaque observation, pour que deux erreurs ou deux redirections identiques ne passent pas pour une preuve.
-- **A83** → L09 (suite anti-spoil) : le scénario de SEC-9 compare deux mondes presque identiques. Leur donner une vraie différence de données secrètes dès que les premières tables secrètes existent.
-- **A94** → L09 (secret) : après une déconnexion, les données initiales de la page restent dans son HTML jusqu'au rechargement, visibles avec les outils du navigateur. À traiter avant que des Secrets y figurent.
-- **V63** → L09 (écran Liste) : dans « Changer l'ordre », la poignée pour glisser fait 42 px de large au lieu des 48 px demandés par `docs/ui.md`.
-- **V64** → L09 (formulaire de Souhait) : pendant l'envoi de la photo d'une Variante, le message d'attente s'affiche en haut du panneau, souvent hors de l'écran. L'afficher près du bouton utilisé.
-- **V65** → L09 (textes) : employer des espaces insécables dans les guillemets français, pour qu'un « » » ne commence pas une ligne.
-- **A98** → L12 (entretien des images) : `POST /images` n'a pas de limite de débit et une image jamais rattachée reste sur le disque. Un Compte peut donc le remplir.
 - **B1** → L13, par une PR de portes au début du jalon 3 : un accord creux (« non nécessaire », « à obtenir ») ou sur un autre sujet passe encore. Exiger les identifiants touchés et lister dans la sortie les changements couverts.
 - **B2** → L13, par la même PR : permettre, avec accord, de corriger le texte d'un critère d'un lot fait, de le déplacer dans une autre spec, d'abandonner un critère ou un lot, de fusionner deux lots à faire.
 - **B3** → L13, par la même PR : une scission ne doit pas sortir un critère d'un lot « en attente » sans accord.
 - **G1** → L13, par la même PR : dans un avis, une puce comme `- L02 …` ou `- v1 …` est prise à tort pour un constat mal formé ; de même une plage de lignes ou un chemin à crochets dans un constat (B6).
 - **G2** → L13, par la même PR : hors d'une ligne de constat, une gravité entre soulignés échappe encore à la porte 4.
+- **A140** → L14 : après l'archivage d'une Liste, celui qui offre lit encore son nom et sa date actuels ; aucune route n'archive encore.
 
 ## Bilan des lots
 | Lot | PR | Allers-retours | Bloquants trouvés | Remarque |
@@ -88,3 +81,7 @@ _Aucune._
 | L06b | #21 | 1 | 1 | Le test d'ADM-15 restait vert quand `admin:invite` gardait l'avatar par défaut. Le contrôle visuel a fait corriger le survol, les virgules et les libellés ; la couleur de la forme choisie est reportée. L'auteur s'est arrêté faute de crédits après avoir poussé la PR, et la correction est passée à un autre fournisseur sans perte. Deux avis ont dû être remis en forme pour la porte 4. |
 | L07 | #23 | 0 | 0 | Aucun constat au premier passage, ni en relecture, ni en attaque, ni au contrôle visuel. L'auteur avait cassé chaque règle une à une pour vérifier ses tests et mesuré les écrans contre la maquette avant d'ouvrir la PR. |
 | L08 | #25 | 0 | 0 | Aucun constat en relecture. Le contrôle visuel a relevé trois défauts mineurs, reportés à L09 pour éviter un aller-retour. L'auteur avait cassé 53 règles une à une, ce qui lui a fait ajouter un test pour deux d'entre elles. |
+| L09 | #28 | 3 | 11 | Fusionné avec la porte 4 en échec, par exception accordée par le propriétaire pour cette seule PR : un autre fournisseur a relu le lot jusqu'à la deuxième correction, mais sa dernière vérification a été arrêtée par un garde-fou avant tout travail. Les dernières corrections ont été attaquées puis relues par deux agents neufs du fournisseur de l'auteur, sans rien trouver de grave. Trois des bloquants viennent de la règle de lint (#27, un aller-retour), les autres surtout des pages de l'ancien Compte qui réapparaissaient dans un onglet après un changement de Compte. La règle avait d'abord été corrigée cas par cas ; une garde unique, placée avant tout autre script, a réglé l'ensemble. L'auteur avait écrit le code avant ses tests. |
+| L10 | #30 | 4 | 3 | La Vue neutre a demandé l'essentiel des corrections : une adresse saisie à la main contournait la garde de l'onglet, puis le cookie qui la remplaçait expirait avant la session (même constat, rouvert). La garder côté serveur, avec la session, a réglé l'ensemble. Le troisième bloquant était un test trompeur, le code étant juste ; le quatrième aller-retour n'a changé que lui. Une relecture faite avant l'attaque et le contrôle visuel a évité de les refaire sur un mécanisme abandonné. Les tests de RSV-14, MGR-10 et SEC-8 ont été écrits après le code. Deux interruptions d'agent pour limite d'usage, reprises sans perte. |
+| L11 | #32 | 4 | 2 | Deux bloquants, trouvés par la relecture d'un autre fournisseur après des attaques sans constat grave. En Vue neutre, une action répondait 409 si la Surprise existait et 404 sinon, ce qui disait lesquelles existent ; le même 409 vaut désormais pour tout identifiant, choix confirmé par le propriétaire. Et le droit était contrôlé avant la lecture du Secret, pas en même temps ; ce défaut datait de L09. Les deux premiers allers-retours portaient surtout sur l'écran, la reprise de L10 et ses constats reportés. Le lot a été écrit avant la fusion de L10, qu'il a fallu reprendre deux fois. Une interruption d'agent pour limite d'usage et un arrêt de la machine, repris sans perte. |
+| L12 | #34 | 4 | 7 | Tous les bloquants viennent de la relecture d'un autre fournisseur ; l'attaque et le contrôle visuel n'avaient relevé que des défauts mineurs. Deux touchaient le secret : la Vue neutre était contrôlée avant de lire les cadeaux ou une image, et non en même temps. Une lecture commune l'a réglé pour toutes les pages d'une Liste, d'un Souhait, d'une Surprise et de « Mes cadeaux ». Les autres : une comparaison des Variantes incomplète ou fausse, « Je garde l'ancienne » permis avant l'achat, et deux Destinataires supprimés de même nom confondus. Le lot a été écrit avant la fusion de L11 ; le deuxième aller-retour servait surtout à reprendre ses règles. Une interruption d'agent pour limite d'usage et un arrêt de la machine, repris sans perte. |

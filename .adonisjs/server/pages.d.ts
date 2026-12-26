@@ -17,10 +17,13 @@ declare module '@adonisjs/inertia/types' {
     'auth/invitation': ExtractProps<(typeof import('../../inertia/pages/auth/invitation.vue'))['default']>
     'auth/login': ExtractProps<(typeof import('../../inertia/pages/auth/login.vue'))['default']>
     'error': ExtractProps<(typeof import('../../inertia/pages/error.vue'))['default']>
+    'gifts/index': ExtractProps<(typeof import('../../inertia/pages/gifts/index.vue'))['default']>
+    'gifts/show': ExtractProps<(typeof import('../../inertia/pages/gifts/show.vue'))['default']>
     'home': ExtractProps<(typeof import('../../inertia/pages/home.vue'))['default']>
     'lists/mine': ExtractProps<(typeof import('../../inertia/pages/lists/mine.vue'))['default']>
     'lists/show': ExtractProps<(typeof import('../../inertia/pages/lists/show.vue'))['default']>
     'me/show': ExtractProps<(typeof import('../../inertia/pages/me/show.vue'))['default']>
+    'surprises/show': ExtractProps<(typeof import('../../inertia/pages/surprises/show.vue'))['default']>
     'wishes/show': ExtractProps<(typeof import('../../inertia/pages/wishes/show.vue'))['default']>
   }
 }

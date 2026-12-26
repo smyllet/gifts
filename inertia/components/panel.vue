@@ -13,14 +13,24 @@ const props = defineProps<{
   title: string
   labels: Record<string, string>
   submitLabel: string
-  waiting?: string | false
+  waiting?: boolean
+  /** Identifier of what takes the focus once the button that opened the panel is gone. */
+  focusTarget?: string
   announce: (message: string) => void
   request: () => { method: 'POST' | 'PUT'; url: string; body: unknown }
 }>()
-const emit = defineEmits<{ refused: [errors: FieldError[]]; close: [] }>()
+const emit = defineEmits<{
+  refused: [errors: FieldError[]]
+  conflict: []
+  saved: []
+  /** The page shows what was saved: the button that opened the panel may be gone with it. */
+  reloaded: []
+  close: []
+}>()
 
 const dialog = ref<InstanceType<typeof DialogContent>>()
 const form = ref<HTMLFormElement>()
+const alert = ref<HTMLElement>()
 const busy = ref(false)
 const error = ref('')
 let opener: HTMLElement | null = null
@@ -52,7 +62,10 @@ function onClose() {
   const focused = document.activeElement
   if (focused && focused !== document.body && !dialog.value?.element?.contains(focused)) return
   if (opener?.isConnected) opener.focus()
-  else document.getElementById('main-content')?.focus()
+  else {
+    const target = document.getElementById(props.focusTarget ?? '')
+    ;(target ?? document.getElementById('main-content'))?.focus()
+  }
 }
 
 function onPageHide() {
@@ -82,12 +95,14 @@ async function submit() {
     const result = await response.json()
     if (!dialog.value?.element?.isConnected) return
     if (response.ok) {
+      emit('saved')
       if (stillOpen()) close()
       props.announce(result.message)
-      router.reload()
+      router.reload({ onSuccess: () => emit('reloaded') })
     } else if (stillOpen()) {
       if (result.errors) emit('refused', result.errors)
       else error.value = result.message ?? props.labels.failure
+      if (response.status === 409) emit('conflict')
     }
   } catch {
     if (stillOpen()) error.value = props.labels.failure!
@@ -96,8 +111,9 @@ async function submit() {
       busy.value = false
       await nextTick()
       const refused = form.value?.querySelector<HTMLElement>('[aria-invalid="true"]')
-      if (stillOpen())
-        (refused ?? form.value?.querySelector<HTMLElement>('[type="submit"]'))?.focus()
+      const submitButton = form.value?.querySelector<HTMLElement>('[type="submit"]')
+      // At the top of a panel that may be scrolled to its end: the focus brings the message back.
+      if (stillOpen()) (refused ?? (error.value ? alert.value : submitButton))?.focus()
     }
   }
 }
@@ -114,13 +130,13 @@ defineExpose({ open })
   >
     <form ref="form" class="device-fields" @submit.prevent="submit">
       <DialogTitle tabindex="-1">{{ title }}</DialogTitle>
-      <p class="device-status" role="status">{{ busy ? labels.busy : waiting || '' }}</p>
-      <p class="device-status" role="alert">{{ error }}</p>
+      <p class="device-status" role="status">{{ busy ? labels.busy : '' }}</p>
+      <p ref="alert" class="device-status" role="alert" tabindex="-1">{{ error }}</p>
       <DialogDescription v-if="$slots.help" as="div"><slot name="help" /></DialogDescription>
       <slot :busy="busy" />
       <div class="device-actions panel-footer">
         <Button variant="secondary" type="button" @click="close">{{ labels.cancel }}</Button>
-        <Button type="submit" :aria-busy="busy" :aria-disabled="busy || Boolean(waiting)">
+        <Button type="submit" :aria-busy="busy" :aria-disabled="busy || waiting">
           {{ busy ? labels.busy : submitLabel }}
         </Button>
       </div>

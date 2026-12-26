@@ -1,4 +1,4 @@
-type DemoWish = {
+export type DemoWish = {
   list: number
   title: string
   price?: number
@@ -49,4 +49,144 @@ export const demoWishes: DemoWish[] = [
   { list: 5, title: 'Lampe de lecture', price: 2500, image: 'lampes' },
   { list: 6, title: 'Écharpe bien chaude', price: 3000, image: 'echarpe', favorite: true },
   { list: 6, title: 'Service à thé', image: 'theiere-ancienne' },
+  { list: 7, title: 'Assiettes pour le jardin', price: 1800, image: 'assiettes' },
+  { list: 7, title: 'Un tablier à grandes poches', price: 2200 },
+  {
+    list: 8,
+    title: 'Lampe d’établi',
+    image: 'lampes',
+    variants: [
+      { name: 'À pince', price: 1900, preferred: true },
+      { name: 'Sur pied', price: 3400 },
+    ],
+  },
+  { list: 8, title: 'Un carnet de croquis', price: 1200 },
+  // Free, where the first Account chooses between itself and the Person it manages.
+  {
+    list: 5,
+    title: 'Un plaid en laine',
+    variants: [{ name: 'Vert mousse', price: 4500, preferred: true }, { name: 'Écru' }],
+  },
+]
+
+/**
+ * Who offers what. `wish` is a rank above; `giver`, a rank among the demo People. `managed`: they
+ * reserve in the name of the Person they manage.
+ */
+export const demoReservations: Array<{
+  wish: number
+  giver: number
+  managed?: boolean
+  variant?: number
+  bought?: boolean
+}> = [
+  { wish: 1, giver: 1 },
+  { wish: 2, giver: 2, bought: true },
+  { wish: 5, giver: 0, variant: 0 },
+  { wish: 6, giver: 0, bought: true },
+  { wish: 10, giver: 1 },
+  { wish: 11, giver: 0 },
+  { wish: 12, giver: 3, bought: true },
+  { wish: 13, giver: 0, managed: true },
+  { wish: 15, giver: 0, variant: 0 },
+]
+
+/**
+ * What the first Account gives and what became of it since: one state of « Mes cadeaux » each. The
+ * Wish is reserved as first described, then `now` applies. Without access: the List that left a
+ * shared Group, above.
+ */
+export const demoFollowed: Array<
+  DemoWish & {
+    variant?: number
+    bought?: boolean
+    now: {
+      title?: string
+      price?: number
+      withoutVariant?: number
+      received?: true
+      removed?: true
+    }
+  }
+> = [
+  {
+    list: 3,
+    title: 'Un carnet d’aquarelle',
+    price: 1800,
+    now: { title: 'Un grand carnet d’aquarelle', price: 2600 },
+  },
+  {
+    list: 3,
+    title: 'Un foulard en coton',
+    image: 'echarpe',
+    variants: [
+      { name: 'Ocre', price: 2200, image: 'echarpe' },
+      { name: 'Bleu nuit', price: 2400 },
+      { name: 'Vert sauge', price: 2400 },
+    ],
+    variant: 0,
+    now: { withoutVariant: 0 },
+  },
+  {
+    list: 3,
+    title: 'Un moulin à poivre',
+    note: 'En bois clair, pas trop grand.',
+    price: 2900,
+    now: { removed: true },
+  },
+  {
+    list: 4,
+    title: 'Un recueil de nouvelles',
+    price: 1450,
+    bought: true,
+    now: { received: true },
+  },
+]
+
+/**
+ * Who proposes what. `list` and `author` are ranks as above. `reserved`: the rank of the Person who
+ * offers it, with `bought` once they have it.
+ */
+export const demoSurprises: Array<{
+  list: number
+  author: number
+  managed?: boolean
+  title: string
+  price?: number
+  note?: string
+  url?: string
+  image?: string
+  reserved?: number
+  bought?: boolean
+}> = [
+  {
+    list: 0,
+    author: 1,
+    title: 'Un week-end à la mer',
+    note: 'Une idée à partager à plusieurs, au printemps.',
+    price: 24000,
+    reserved: 2,
+  },
+  { list: 0, author: 2, title: 'Un cours de céramique', price: 6000 },
+  {
+    list: 3,
+    author: 0,
+    title: 'Un jeu coopératif',
+    note: 'Pour les dimanches de pluie.',
+    url: 'https://exemple.test/jeu',
+    price: 3200,
+    image: 'jeu',
+  },
+  {
+    list: 5,
+    author: 1,
+    title: 'Un appareil photo pour les voyages',
+    price: 11000,
+    image: 'appareil',
+    reserved: 0,
+    bought: true,
+  },
+  { list: 5, author: 0, managed: true, title: 'Une boîte de thés à découvrir', price: 1900 },
+  { list: 6, author: 2, title: 'Une paire de gants', image: 'echarpe', reserved: 2 },
+  { list: 6, author: 0, title: 'Un livre d’images à lire à deux', price: 1500 },
 ]

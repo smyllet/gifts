@@ -242,6 +242,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'surprises.store': {
+    methods: ["POST"]
+    pattern: '/lists/:id/surprises'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/wish').createSurpriseValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/wish').createSurpriseValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/surprises_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/surprises_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/surprises_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'wishes.show': {
     methods: ["GET","HEAD"]
     pattern: '/wishes/:id'
@@ -281,6 +294,110 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['destroy']>>>
     }
   }
+  'wish_reservations.store': {
+    methods: ["POST"]
+    pattern: '/wishes/:id/reservation'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/wish_reservations_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/wish_reservations_controller').default['store']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/wish_reservations_controller').default['store']>>>
+    }
+  }
+  'surprises.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/surprises/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/surprises_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/surprises_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/surprises_controller').default['show']>>>
+    }
+  }
+  'surprises.update': {
+    methods: ["PUT"]
+    pattern: '/surprises/:id'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/wish').updateSurpriseValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/wish').updateSurpriseValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/surprises_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/surprises_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/surprises_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'surprises.destroy': {
+    methods: ["DELETE"]
+    pattern: '/surprises/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/surprises_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/surprises_controller').default['destroy']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/surprises_controller').default['destroy']>>>
+    }
+  }
+  'surprise_reservations.store': {
+    methods: ["POST"]
+    pattern: '/surprises/:id/reservation'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/surprise_reservations_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/surprise_reservations_controller').default['store']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/surprise_reservations_controller').default['store']>>>
+    }
+  }
+  'reservations.update': {
+    methods: ["PUT"]
+    pattern: '/reservations/:id'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/reservation').updateReservationValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/reservation').updateReservationValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/reservations_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/reservations_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/reservations_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'reservations.destroy': {
+    methods: ["DELETE"]
+    pattern: '/reservations/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/reservations_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/reservations_controller').default['destroy']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/reservations_controller').default['destroy']>>>
+    }
+  }
+  'neutral_view.destroy': {
+    methods: ["DELETE"]
+    pattern: '/neutral-view'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/neutral_view_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/neutral_view_controller').default['destroy']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/neutral_view_controller').default['destroy']>>>
+    }
+  }
   'wishes.favorite': {
     methods: ["PUT"]
     pattern: '/wishes/:id/favorite'
@@ -318,6 +435,45 @@ export interface Registry {
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/images_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/images_controller').default['show']>>>
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/images_controller').default['show']>>>
+    }
+  }
+  'gifts.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/gifts'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/gifts_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/gifts_controller').default['index']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/gifts_controller').default['index']>>>
+    }
+  }
+  'gifts.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/gifts/:reservationId'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { reservationId: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/gifts_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/gifts_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/gifts_controller').default['show']>>>
+    }
+  }
+  'gifts.acknowledge': {
+    methods: ["POST"]
+    pattern: '/gifts/:reservationId/acknowledge'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { reservationId: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/gifts_controller').default['acknowledge']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/gifts_controller').default['acknowledge']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/gifts_controller').default['acknowledge']>>>
     }
   }
   'me.show': {

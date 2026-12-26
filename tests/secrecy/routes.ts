@@ -160,6 +160,51 @@ export const routeCoverage: Record<string, Coverage> = {
   'images.show': {
     scenario: 'Hidden Wishes and images change no Wish, order or image route for a member',
   },
+  'wish_reservations.store': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
+  'reservations.update': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
+  'reservations.destroy': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
+  'surprises.store': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
+  'surprises.update': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
+  'surprises.destroy': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
+  'surprise_reservations.store': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
+  'surprises.show': {
+    scenario: 'SEC-2 every page of {who} is the same whether gifts are reserved or not',
+  },
+  'gifts.index': {
+    scenario: 'GFT-6 the gifts of a Person tell {who} nothing of what this Person gives them',
+  },
+  'gifts.show': {
+    scenario: 'GFT-6 the gifts of a Person tell {who} nothing of what this Person gives them',
+  },
+  'gifts.acknowledge': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
+  'neutral_view.destroy': {
+    scenario:
+      'A browser in the neutral view gets no Secret at any address, nor in any answer: {who}',
+  },
   'health_checks.live': { exemption: 'The stateless probe returns a constant response.' },
 }
 
@@ -185,26 +230,26 @@ export function routeCoverageErrors(
   ].sort()
 }
 
-export type ScenarioRun = { title: string; dataset?: { index: number; size: number } }
+/** A finished test, with the name of every route the server matched while it ran. */
+export type ScenarioRun = {
+  title: string
+  dataset?: { index: number; size: number }
+  routes: readonly string[]
+}
 
-export function scenarioCoverageErrors(
-  successful: Array<string | ScenarioRun>,
-  coverage = routeCoverage
-) {
-  const successfulRuns = successful.map((run) => (typeof run === 'string' ? { title: run } : run))
-
+export function scenarioCoverageErrors(successful: ScenarioRun[], coverage = routeCoverage) {
   return Object.entries(coverage)
-    .filter(([, entry]) => {
-      if (!('scenario' in entry)) return false
-      const runs = successfulRuns.filter(({ title }) => title === entry.scenario)
+    .flatMap(([name, entry]) => {
+      if (!('scenario' in entry)) return []
+      const runs = successful.filter(({ title }) => title === entry.scenario)
       const dataset = runs[0]?.dataset
-      if (!dataset) return runs.length !== 1
-      return (
-        runs.length !== dataset.size ||
-        runs.some((run) => run.dataset?.size !== dataset.size) ||
-        new Set(runs.map((run) => run.dataset?.index)).size !== dataset.size
-      )
+      const complete = dataset
+        ? runs.length === dataset.size &&
+          runs.every((run) => run.dataset?.size === dataset.size) &&
+          new Set(runs.map((run) => run.dataset?.index)).size === dataset.size
+        : runs.length === 1
+      if (!complete) return [`Unverified scenario: ${name}`]
+      return runs.some(({ routes }) => routes.includes(name)) ? [] : [`Uncalled route: ${name}`]
     })
-    .map(([name]) => `Unverified scenario: ${name}`)
     .sort()
 }

@@ -1,0 +1,17 @@
+{
+  "messages": {
+    "giverId": {
+      "string": "Choisis une des Personnes proposées.",
+      "uuid": "Choisis une des Personnes proposées."
+    },
+    "variantId": {
+      "string": "Choisis une des versions proposées.",
+      "uuid": "Choisis une des versions proposées."
+    },
+    "status": {
+      "requiredIfMissing": "Indique si le cadeau est réservé ou acheté.",
+      "required": "Indique si le cadeau est réservé ou acheté.",
+      "enum": "Indique si le cadeau est réservé ou acheté."
+    }
+  }
+}

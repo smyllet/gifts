@@ -7,6 +7,7 @@ import type { Assert } from '@japa/assert'
 import type { BrowserContext, Page } from 'playwright'
 import { production } from '../bootstrap.js'
 import { enroll, preparePasskey } from './enroll.js'
+import { signIn, signOut } from './gifts.js'
 
 async function goToAccount(page: Page) {
   await page.getByRole('link', { name: 'Moi', exact: true }).click()
@@ -383,6 +384,21 @@ test('An expired CSRF cookie produces a visible message and allows a second logo
   await page.waitForURL('**/login')
 })
 
+test('Scripts read the marker of an Account session, which travels over HTTPS only', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await enroll(assert, browserContext, 'Lunéale')
+  const cookies = await browserContext.cookies()
+  const [marker, session] = ['gifts-account-marker', 'gifts-session'].map((wanted) =>
+    cookies.find(({ name }) => name === wanted)!
+  )
+  assert.containSubset(marker, { path: '/', secure: true, httpOnly: false, sameSite: 'Lax' })
+  assert.containSubset(session, { path: '/', secure: true, httpOnly: true, sameSite: 'Lax' })
+  assert.closeTo(marker.expires, session.expires, 10)
+  assert.include(await page.evaluate(() => document.cookie), marker.value)
+})
+
 test('A cancelled Invitation confirmation focuses a plain-language retry message', async ({
   assert,
   browserContext,
@@ -708,6 +724,53 @@ test('Moi dialogs restore lost focus after removal and preserve focus moved duri
     assert.equal(await modal.count(), 0)
   })
 
+test('AUTH-16 Moi never mixes the devices of the next Account with the page of the previous one', async ({
+  assert,
+  browserContext,
+}) => {
+  const [ownerName, formerName] = ['Ombeline-d400', 'Sidonie-d400']
+  const owner = await enrollForDeviceTest(assert, browserContext, ownerName)
+  await signOut(owner)
+  const tab = await enrollForDeviceTest(assert, browserContext, formerName)
+  addSecondDevice(formerName)
+  await tab.goto(`${production.httpsUrl}/me`)
+  tab.setDefaultTimeout(8000)
+  // The device is removed, and the page asks for the new list, when the Account changes elsewhere.
+  const asked = Promise.withResolvers<void>()
+  const changed = Promise.withResolvers<void>()
+  const answered = Promise.withResolvers<{ props: Record<string, unknown> }>()
+  await tab.route(
+    '**/me',
+    async (route) => {
+      asked.resolve()
+      await changed.promise
+      // It leaves with the cookies of now, not those of the moment it was held.
+      const headers = await route.request().allHeaders()
+      delete headers.cookie
+      const response = await route.fetch({ headers })
+      answered.resolve(await response.json())
+      await route.fulfill({ response })
+    },
+    { times: 1 }
+  )
+  await chooseTabletAction(tab, 'Retirer Tablette de démo')
+  await tab.getByRole('dialog').getByRole('button', { name: 'Retirer' }).click()
+  await asked.promise
+  await signOut(owner)
+  await signIn(owner, ownerName)
+  changed.resolve()
+  // The new session answers with its own devices, and nothing that names its Person.
+  const { props } = await answered.promise
+  assert.property(props, 'devices')
+  assert.notProperty(props, 'person')
+  const cookies = await browserContext.cookies()
+  const marker = cookies.find(({ name }) => name === 'gifts-account-marker')
+  assert.equal(props.accountMarker, marker?.value)
+
+  await tab.locator('.identity-name').getByText(ownerName).waitFor()
+  assert.notInclude(await tab.content(), formerName)
+})
+
 test('Moi dialogs announce an error in the original alert region', async ({
   assert,
   browserContext,
@@ -1000,7 +1063,7 @@ for (const viewport of [
       administration.getByRole('link', { name: 'Groupes' }),
     ]
     const seen = new Set<string>()
-    for (let tab = 0; tab < 9; tab++) {
+    for (let tab = 0; tab < 10; tab++) {
       await page.keyboard.press('Tab')
       for (const link of links) {
         if (await link.evaluate((element) => element.matches(':focus-visible'))) {
@@ -1010,7 +1073,7 @@ for (const viewport of [
       if (seen.size === links.length) break
     }
     assert.deepEqual([...seen], ['Personnes', 'Groupes'])
-    for (let tab = 0; tab < 9; tab++) {
+    for (let tab = 0; tab < 10; tab++) {
       await page.keyboard.press('Tab')
       if (await trigger.evaluate((element) => element.matches(':focus-visible'))) break
     }
@@ -2132,7 +2195,10 @@ test('LST-11 a List shared with Famille reaches the home of its members and of n
   await paul.getByRole('heading', { name: 'Léaline', exact: true }).waitFor()
   await paul.getByRole('link', { name: 'Noël enchanté' }).click()
   await paul.getByRole('heading', { name: 'Noël enchanté', level: 1 }).waitFor()
-  assert.equal(await paul.getByRole('button', { name: 'Actions de la liste' }).count(), 0)
+  // A member changes nothing on this List: they only choose how to look at it.
+  await paul.getByRole('button', { name: 'Actions de la liste' }).click()
+  await paul.getByRole('menu').waitFor()
+  assert.deepEqual(await paul.getByRole('menuitem').allTextContents(), ['Vue neutre'])
 
   await zoe.goto(production.httpsUrl)
   await zoe.getByRole('heading', { name: 'Léaline', exact: true }).waitFor()

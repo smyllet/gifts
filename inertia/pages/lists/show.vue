@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { Link } from '@adonisjs/inertia/vue'
 import { Head } from '@inertiajs/vue3'
-import { ArrowLeft, ArrowUpDown, Pencil, Plus, Trash2 } from 'lucide-vue-next'
+import { ArrowLeft, ArrowUpDown, Eye, Pencil, Plus, Trash2 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import ActionMenu from '~/components/action_menu.vue'
 import AdminAction from '~/components/admin_action.vue'
+import GiftAction from '~/components/gift_action.vue'
+import GiftPanels from '~/components/gift_panels.vue'
+import NeutralPanel from '~/components/neutral_panel.vue'
 import PersonAvatar from '~/components/person_avatar.vue'
+import SecrecyBanner from '~/components/secrecy_banner.vue'
+import SurpriseSection from '~/components/surprise_section.vue'
 import { Button } from '~/components/ui/button'
 import Card from '~/components/ui/card.vue'
 import DropdownMenuItem from '~/components/ui/dropdown-menu/dropdown_menu_item.vue'
@@ -16,8 +21,15 @@ import WishOrder from '~/components/wish_order.vue'
 import WishPanels from '~/components/wish_panels.vue'
 import { appShell } from '~/composables/app_shell'
 import { useFlashStatus } from '~/composables/flash_status'
+import { useGiftStatus } from '~/composables/gift_status'
 import AppLayout from '~/layouts/app_layout.vue'
-import type { PageShell, PersonAppearance, WishCard as Wish } from '~/types'
+import type {
+  ListSecrets,
+  NeutralView,
+  PageShell,
+  PersonAppearance,
+  WishCard as Wish,
+} from '~/types'
 
 const props = defineProps<
   PageShell & {
@@ -37,6 +49,8 @@ const props = defineProps<
     } | null
     removal: { url: string; title: string } | null
     wishes: Wish[]
+    secrets: ListSecrets | null
+    neutral: NeutralView | null
     wishActions: { storeUrl: string; orderUrl: string; warning: string | null } | null
     imagesUrl: string
     labels: Record<string, string>
@@ -44,9 +58,12 @@ const props = defineProps<
   }
 >()
 const status = useFlashStatus()
+const announceGift = useGiftStatus(status, props)
 const edition = ref<InstanceType<typeof AdminAction>>()
 const deletion = ref<InstanceType<typeof AdminAction>>()
 const panels = ref<InstanceType<typeof WishPanels>>()
+const gifts = ref<InstanceType<typeof GiftPanels>>()
+const neutralPanel = ref<InstanceType<typeof NeutralPanel>>()
 const order = ref<InstanceType<typeof WishOrder>>()
 const back = computed(() =>
   props.manages
@@ -73,7 +90,12 @@ function menuTrigger(id: string) {
       </Button>
     </template>
     <template #actions>
-      <ActionMenu v-if="removal || edit" v-slot="{ triggerId }" :label="labels.actions!" framed>
+      <ActionMenu
+        v-if="removal || (neutral && !neutral.active)"
+        v-slot="{ triggerId }"
+        :label="labels.actions!"
+        framed
+      >
         <DropdownMenuItem v-if="edit" @select="edition?.open(menuTrigger(triggerId))">
           <Pencil aria-hidden="true" />{{ labels.edit }}
         </DropdownMenuItem>
@@ -83,7 +105,14 @@ function menuTrigger(id: string) {
         >
           <ArrowUpDown aria-hidden="true" />{{ wishLabels.order }}
         </DropdownMenuItem>
-        <DropdownMenuItem destructive @select="deletion?.open(menuTrigger(triggerId))">
+        <DropdownMenuItem v-if="neutral" @select="neutralPanel?.open(menuTrigger(triggerId))">
+          <Eye aria-hidden="true" />{{ neutral.label }}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          v-if="removal"
+          destructive
+          @select="deletion?.open(menuTrigger(triggerId))"
+        >
           <Trash2 aria-hidden="true" />{{ labels.delete }}
         </DropdownMenuItem>
       </ActionMenu>
@@ -110,22 +139,44 @@ function menuTrigger(id: string) {
         >
           <Plus aria-hidden="true" />{{ wishLabels.add }}
         </Button>
+        <SecrecyBanner
+          v-if="neutral"
+          :neutral="neutral"
+          :notice="secrets?.notice"
+          @open="neutralPanel?.open($event)"
+        />
       </div>
     </template>
     <div class="page-sections">
-      <Status v-model="status" />
+      <Status v-model="status" class="toast" />
       <section class="list-group" aria-labelledby="wishes">
         <h2 id="wishes" :class="own ? 'sr-only' : 'group-title'">{{ labels.wishes }}</h2>
         <ul v-if="wishes.length" class="wish-stack">
-          <WishCard v-for="wish in wishes" :key="wish.id" :wish="wish" :wish-labels="wishLabels">
+          <WishCard
+            v-for="wish in wishes"
+            :key="wish.id"
+            :wish="wish"
+            :gift="secrets?.wishes[wish.id]"
+            :wish-labels="wishLabels"
+          >
             <WishMenu
-              v-if="wish.edit"
               :edit="wish.edit"
               :wish-labels="wishLabels"
-              @edit="panels?.edit(wish.edit, $event)"
-              @favorite="panels?.favorite(wish.edit)"
-              @remove="panels?.remove(wish.edit, $event)"
+              :gift="secrets?.wishes[wish.id]"
+              :gift-labels="secrets?.labels"
+              @edit="panels?.edit(wish.edit!, $event)"
+              @favorite="panels?.favorite(wish.edit!)"
+              @remove="panels?.remove(wish.edit!, $event)"
+              @gift="(action, trigger) => gifts?.run(action, secrets!.wishes[wish.id]!, trigger)"
             />
+            <template v-if="secrets?.wishes[wish.id]" #action>
+              <GiftAction
+                :gift="secrets.wishes[wish.id]!"
+                :busy="gifts?.pending === secrets.wishes[wish.id]"
+                :busy-label="labels.busy!"
+                @act="(action, trigger) => gifts?.run(action, secrets!.wishes[wish.id]!, trigger)"
+              />
+            </template>
           </WishCard>
         </ul>
         <Card v-else class="empty-card">
@@ -133,7 +184,31 @@ function menuTrigger(id: string) {
           <template v-if="wishActions">{{ labels.no_wishes_help }}</template>
         </Card>
       </section>
+      <SurpriseSection
+        v-if="secrets?.surprises"
+        :surprises="secrets.surprises"
+        :gifts="gifts"
+        :gift-labels="secrets.labels"
+        :labels="labels"
+        :wish-labels="wishLabels"
+        :images-url="imagesUrl"
+        :announce="announceGift"
+      />
     </div>
+    <GiftPanels
+      v-if="secrets"
+      ref="gifts"
+      :secrets="secrets"
+      :labels="labels"
+      :announce="announceGift"
+    />
+    <NeutralPanel
+      v-if="neutral"
+      ref="neutralPanel"
+      :neutral="neutral"
+      :labels="labels"
+      :announce="(message) => (status = message)"
+    />
     <template v-if="wishActions">
       <WishPanels
         ref="panels"

@@ -28,6 +28,8 @@ export type PageShell = {
   homeLabel: string
   myListsUrl: string
   myListsLabel: string
+  giftsUrl: string
+  giftsLabel: string
   meUrl: string
   meLabel: string
   navigationLabel: string
@@ -65,9 +67,7 @@ export type ManagerChoice = PersonAppearance & { id: string }
 
 export type WishImage = { id: string; url: string }
 export type WishFields = { price: string; url: string; image: WishImage | null }
-export type WishValues = WishFields & {
-  title: string
-  note: string
+export type WishValues = SurpriseValues & {
   isFavorite: boolean
   variants: Array<WishFields & { id?: string; name: string; isPreferred: boolean }>
 }
@@ -83,9 +83,118 @@ export type WishCard = {
   href: string
   title: string
   price: string | null
-  favorite: boolean
+  favorite?: boolean
   image: string | null
   edit: WishEdit | null
 }
+/** What a page knows of a Wish's Reservation. The Recipient never receives it. */
+export type GiftState = {
+  title: string
+  actionsLabel: string
+  reservation: {
+    bought: boolean
+    mine: boolean
+    label: string
+    variant: string | null
+    giver: PersonAppearance
+  } | null
+  give: { url: string; text: string; label: string } | null
+  change: {
+    url: string
+    buy: { text: string; label: string } | null
+    variants: boolean
+    variantId: string | null
+    release: { text: string; title: string; help: string }
+  } | null
+  variants: Array<{ id: string; name: string; preferred: boolean; price: string | null }>
+}
+/** What a page needs to speak of Reservations, whatever is given. */
+export type GiftTexts = {
+  notice: string
+  giveTitle: string
+  giveHelp: string
+  givers: Array<PersonAppearance & { id: string; text: string; help: string }>
+  labels: Record<string, string>
+}
+/** Where nothing new can be given: only what is already given changes. */
+export type KeptGiftTexts = Pick<GiftTexts, 'givers' | 'labels'>
+export type GiftSecrets = GiftTexts & {
+  wishes: Record<string, GiftState>
+}
+export type ListSecrets = GiftSecrets & { surprises: SurpriseSection | null }
+export type SurpriseValues = WishFields & { title: string; note: string }
+export type SurpriseEdit = { url: string; values: SurpriseValues }
+export type SurpriseRemoval = { url: string; title: string }
+export type Proposer = { person: PersonAppearance | null; text: string }
+export type SurpriseItem = {
+  id: string
+  href: string
+  title: string
+  price: string | null
+  image: string | null
+  gift: GiftState
+  edit: SurpriseEdit | null
+  removal: SurpriseRemoval | null
+  proposer: Proposer
+}
+export type SurpriseSection = {
+  title: string
+  help: string
+  formHelp: string
+  labels: Record<string, string>
+  propose: {
+    url: string
+    authors: Array<PersonAppearance & { id: string; proposes: string | null; giving: string }>
+  } | null
+  items: SurpriseItem[]
+}
+/** The neutral view of a List shows no Secret. The Recipient, who reads none, is not offered it. */
+export type NeutralView = {
+  active: boolean
+  url: string
+  leaveUrl: string | null
+  suggested: boolean
+  label: string
+  action: string
+  actionLabel: string
+  title: string
+  help: string
+  done: string
+  /** What a gift chosen in the neutral view is answered. */
+  refused: string
+}
+type ShownValue = { text: string | null; image: string | null }
+export type GiftAlert = {
+  kind: 'withdrawn' | 'variant' | 'changed'
+  title: string
+  help: string | null
+  changes: Array<{ label: string; before: ShownValue; after: ShownValue }>
+  acknowledge: { text: string; body: { seen: string; keepVariant?: true } } | null
+}
+/** A gift as its giver keeps it, whatever became of the List. */
+export type KeptGift = {
+  id: string
+  href: string
+  title: string
+  price: string | null
+  image: string | null
+  received: boolean
+  state: string
+  archived: string | null
+  access: string | null
+  origin: { href: string; text: string } | null
+  acknowledgeUrl: string
+  gift: GiftState
+  alerts: GiftAlert[]
+}
+export type GiftGroup = {
+  person: PersonAppearance
+  list: string | null
+  date: string | null
+  countdown: string | null
+  total: string | null
+  gifts: Array<KeptGift & { moment: string | null }>
+}
+export type GiftAction = 'give' | 'buy' | 'unbuy' | 'variant' | 'release'
 export type WishLink = { url: string; domain: string }
 export type FieldError = { field: string; message: string }

@@ -6,6 +6,8 @@ import { appendFile, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { PassThrough } from 'node:stream'
+import { buffer } from 'node:stream/consumers'
 import { setTimeout } from 'node:timers/promises'
 import { promisify } from 'node:util'
 
@@ -26,6 +28,26 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
   const directory = await mkdtemp(join(tmpdir(), 'gifts-browser-production-'))
   let proxy: ReturnType<typeof createHttpsServer> | undefined
   let server: ReturnType<typeof spawn> | undefined
+  let held: { path: string; prepared: (body: string) => void; released: Promise<void> } | undefined
+  let severed: { path: string; cut: () => void } | undefined
+  let answers: string[] | undefined
+  /** Copies every answer sent from now on, with its address and its headers. */
+  function recordAnswers() {
+    return (answers = [] as string[])
+  }
+  /** Keeps the next answer of `path` on the network, whole, until the test releases it. */
+  function holdAnswer(path: string) {
+    const prepared = Promise.withResolvers<string>()
+    const released = Promise.withResolvers<void>()
+    held = { path, prepared: prepared.resolve, released: released.promise }
+    return { prepared: prepared.promise, release: released.resolve }
+  }
+  /** Sends the headers of the next answer of `path`, then breaks the connection. */
+  function cutAnswer(path: string) {
+    const cut = Promise.withResolvers<void>()
+    severed = { path, cut: cut.resolve }
+    return cut.promise
+  }
   async function cleanup() {
     if (server?.pid && server.exitCode === null && server.signalCode === null) {
       const exited = once(server, 'exit')
@@ -115,7 +137,41 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
               .join(', '),
           },
         },
-        (response) => {
+        async (response) => {
+          if (answers) {
+            const record = answers
+            void buffer(response.pipe(new PassThrough())).then((body) =>
+              record.push(
+                [
+                  incoming.method,
+                  incoming.url,
+                  response.statusCode,
+                  JSON.stringify(response.headers),
+                  body,
+                ].join(' ')
+              )
+            )
+          }
+          if (held?.path === incoming.url) {
+            const { prepared, released } = held!
+            held = undefined
+            const body = await buffer(response)
+            prepared(body.toString())
+            await released
+            outgoing.writeHead(response.statusCode!, response.headers).end(body)
+            return
+          }
+          if (severed?.path === incoming.url) {
+            const { cut } = severed!
+            severed = undefined
+            const body = await buffer(response)
+            outgoing.writeHead(response.statusCode!, response.headers)
+            outgoing.write(body.subarray(0, 100), () => {
+              outgoing.destroy()
+              cut()
+            })
+            return
+          }
           outgoing.writeHead(response.statusCode!, response.headers)
           response.pipe(outgoing)
         }
@@ -173,6 +229,9 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
           cleanup,
           logs: () => output,
           command,
+          holdAnswer,
+          cutAnswer,
+          recordAnswers,
         }
       await setTimeout(100)
     }
