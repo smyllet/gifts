@@ -61,6 +61,7 @@ _Aucune._
 
 ## Constats reportés
 - **I3** → L17 (Notifications) : en Vue neutre, ni nombre ni indication de nouveauté, pas même une pastille. L'écrire dans `docs/features/13-notifications.md` et étendre le scénario SEC-4 à un membre qui a une Notification non lue.
+- **B4** → L13, par une PR de portes au début du jalon 3 : un accord dont la raison remet à plus tard sous d'autres mots (« accord en attente », « accord à venir », « plus tard ») passe encore, alors que le protocole promet de le refuser.
 - **A140** → L14 : après l'archivage d'une Liste, celui qui offre lit encore son nom et sa date actuels ; aucune route n'archive encore.
 
 ## Bilan des lots
