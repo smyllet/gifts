@@ -61,11 +61,6 @@ _Aucune._
 
 ## Constats reportés
 - **I3** → L17 (Notifications) : en Vue neutre, ni nombre ni indication de nouveauté, pas même une pastille. L'écrire dans `docs/features/13-notifications.md` et étendre le scénario SEC-4 à un membre qui a une Notification non lue.
-- **B1** → L13, par une PR de portes au début du jalon 3 : un accord creux (« non nécessaire », « à obtenir ») ou sur un autre sujet passe encore. Exiger les identifiants touchés et lister dans la sortie les changements couverts.
-- **B2** → L13, par la même PR : permettre, avec accord, de corriger le texte d'un critère d'un lot fait, de le déplacer dans une autre spec, d'abandonner un critère ou un lot, de fusionner deux lots à faire.
-- **B3** → L13, par la même PR : une scission ne doit pas sortir un critère d'un lot « en attente » sans accord.
-- **G1** → L13, par la même PR : dans un avis, une puce comme `- L02 …` ou `- v1 …` est prise à tort pour un constat mal formé ; de même une plage de lignes ou un chemin à crochets dans un constat (B6).
-- **G2** → L13, par la même PR : hors d'une ligne de constat, une gravité entre soulignés échappe encore à la porte 4.
 - **A140** → L14 : après l'archivage d'une Liste, celui qui offre lit encore son nom et sa date actuels ; aucune route n'archive encore.
 
 ## Bilan des lots

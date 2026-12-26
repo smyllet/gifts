@@ -292,3 +292,7 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - « Mes cadeaux » et la page d'un cadeau lisent le droit, les copies et l'état actuel dans une même transaction, comme les lectures de L11. Un Manager retiré entre deux requêtes aurait sinon reçu un cadeau réservé après son départ.
 - Une fois le cadeau retiré, les actions communes avec L09 (acheter, changer de Variante, libérer) suivent la règle de L11 : 404 sauf pour celui qui offre et ses Managers. « Mes cadeaux » n'attend aucun 403.
 - En Vue neutre, « J'ai vu », comme changer de Variante ou d'état et libérer, répond le même 409 pour tout identifiant et tout contenu, sans lire de Réservation : un 404 pour certains aurait distingué les cadeaux des autres adresses. C'est la règle de L11 pour toute action sur une Surprise ou une Réservation : SUR-2, RSV-7 et RSV-8 se lisent hors Vue neutre. Ouvrir l'écran neutre de « Mes cadeaux » met la session en Vue neutre, comme celui d'une Liste.
+
+## 2026-12-26 — AUTH-16 couvre tous les onglets
+
+- Le critère le dit désormais pour le bouton « précédent » de chaque onglet, et non du seul onglet qui se déconnecte : la règle de la spec et le code le garantissaient déjà.
