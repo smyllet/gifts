@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { parseDocument } from 'yaml'
 import type { RoadmapLot } from '../check_criteria.ts'
 import { analyzeTestSource, testSuiteOf } from './test_sources.ts'
+import type { ProtectedChange } from './agreements.ts'
 import { protocolLines } from './reviews.ts'
 import { findRemovedCriteriaInRoadmap } from './roadmap.ts'
 import { CONTROL_SCRIPT_NAMES, type PullRequestFile, type WeakeningFinding } from './types.ts'
@@ -487,6 +488,49 @@ function extractCriterionLines(markdown: string): Map<string, string> {
   return map
 }
 
+/** Compares the spec text of the criteria of completed lots, which only the owner can change. */
+export function compareCompletedCriteria(files: PullRequestFile[], completed: Set<string>) {
+  const changes: ProtectedChange[] = []
+  const refusals: string[] = []
+  const specs = files.map((file) => {
+    const read = (path: string, source = '') =>
+      isCriteriaDocFile(path) ? extractCriterionLines(source) : new Map<string, string>()
+    return {
+      filename: file.filename,
+      base: read(file.previousFilename ?? file.filename, file.baseContent),
+      head: read(file.filename, file.status === 'removed' ? '' : file.headContent),
+    }
+  })
+  for (const spec of specs) {
+    for (const [id, before] of spec.base) {
+      if (!completed.has(id) || spec.head.get(id) === before) continue
+      const target = spec.head.has(id)
+        ? spec
+        : specs.find((other) => other.head.has(id) && !other.base.has(id))
+      const after = target?.head.get(id)
+      if (!target || after === undefined) {
+        refusals.push(`critère ${id} d’un lot fait retiré de ${spec.filename} sans être déplacé`)
+        continue
+      }
+      if (target !== spec) {
+        changes.push({
+          message: `critère ${id} déplacé de ${spec.filename} à ${target.filename}`,
+          ids: [id],
+          action: 'déplacer',
+        })
+      }
+      if (after !== before) {
+        changes.push({
+          message: `critère ${id} réécrit dans ${target.filename} (« ${before} » -> « ${after} »)`,
+          ids: [id],
+          action: 'réécrire',
+        })
+      }
+    }
+  }
+  return { changes, refusals }
+}
+
 export function detectWeakenings(
   files: PullRequestFile[],
   baseLots: RoadmapLot[],
@@ -551,28 +595,30 @@ export function detectWeakenings(
   }
 
   for (const file of files) {
-    const isTest = file.filename.startsWith('tests/') && isCodeFile(file.filename)
-    const isSpec = isSpecFile(file.filename)
-    const isCritDoc = isCriteriaDocFile(file.filename)
-    const isCode = isCodeFile(file.filename)
+    // A renamed file is judged under both of its paths
+    const previous = file.previousFilename ?? file.filename
+    const isEither = (check: (path: string) => boolean) => check(file.filename) || check(previous)
+    const isTest = (path: string) => path.startsWith('tests/') && isCodeFile(path)
+    const isCritDoc = isEither(isCriteriaDocFile)
+    const isCode = isEither(isCodeFile)
+    const formerPath = file.previousFilename ? ` (ancien : ${file.previousFilename})` : ''
 
     // R15: During L02, modifying an existing control requires an Assouplissement
     if (l01DoneOnBase && !l02DoneOnBase) {
       findings.push(...detectL02ControlModifications(file))
     }
 
-    if (file.previousFilename) {
-      const prevSuite = testSuiteOf(file.previousFilename)
-      const currSuite = testSuiteOf(file.filename)
-      if (isSpecFile(file.previousFilename) && currSuite !== prevSuite) {
-        findings.push({
-          message: `fichier de test renommé hors de sa suite : ${file.previousFilename} -> ${file.filename}`,
-          file: file.filename,
-        })
-      }
+    const leavesSuite = isSpecFile(previous)
+      ? !isSpecFile(file.filename) || testSuiteOf(file.filename) !== testSuiteOf(previous)
+      : isTest(previous) && !isTest(file.filename)
+    if (leavesSuite) {
+      findings.push({
+        message: `fichier de test renommé hors de sa suite : ${previous} -> ${file.filename}`,
+        file: file.filename,
+      })
     }
 
-    if (isTest && file.status === 'removed') {
+    if (isTest(file.filename) && file.status === 'removed') {
       findings.push({
         message: `fichier de test supprimé : ${file.filename}`,
         file: file.filename,
@@ -580,22 +626,22 @@ export function detectWeakenings(
       continue
     }
 
-    if (isLintOrTsConfigFile(file.filename)) {
+    if (isEither(isLintOrTsConfigFile)) {
       const isInitialL01Config =
         file.status === 'added' &&
         !l01DoneOnBase &&
         (!file.filename.includes('/') || file.filename === 'inertia/tsconfig.json')
       if (!isInitialL01Config) {
         findings.push({
-          message: `configuration lint/TypeScript modifiée : ${file.filename}`,
+          message: `configuration lint/TypeScript modifiée : ${file.filename}${formerPath}`,
           file: file.filename,
         })
       }
     }
 
     // Fail closed if required source content is unavailable
-    const needsHead = file.status !== 'removed' && (isSpec || isCritDoc || isCode)
-    const needsBase = file.status !== 'added' && (isSpec || isCritDoc || isCode)
+    const needsHead = file.status !== 'removed' && (isCritDoc || isCode)
+    const needsBase = file.status !== 'added' && (isCritDoc || isCode)
     if (
       (needsHead && file.headContent === undefined) ||
       (needsBase && file.baseContent === undefined)
@@ -612,12 +658,14 @@ export function detectWeakenings(
 
     // Criteria docs comparison (A7)
     if (isCritDoc) {
-      const baseCriteria = extractCriterionLines(baseText)
-      const headCriteria = extractCriterionLines(headText)
+      const read = (path: string, text: string) =>
+        extractCriterionLines(isCriteriaDocFile(path) ? text : '')
+      const baseCriteria = read(previous, baseText)
+      const headCriteria = read(file.filename, headText)
       for (const [id, baseLine] of baseCriteria) {
         if (headCriteria.get(id) !== baseLine) {
           findings.push({
-            message: `critère ${id} retiré ou réécrit dans ${file.filename}`,
+            message: `critère ${id} retiré ou réécrit dans ${file.filename}${formerPath}`,
             file: file.filename,
             criterion: id,
           })
@@ -626,11 +674,11 @@ export function detectWeakenings(
     }
 
     // AST-based lint/TS directive detection in real comments (R12, R8, A8, A25)
-    if (isCode && file.status !== 'removed') {
+    if (isCodeFile(file.filename) && file.status !== 'removed') {
       const baseDirectives =
-        file.status === 'added'
+        file.status === 'added' || !isCodeFile(previous)
           ? []
-          : extractDirectiveComments(baseText, file.previousFilename ?? file.filename)
+          : extractDirectiveComments(baseText, previous)
       const headDirectives = extractDirectiveComments(headText, file.filename)
       const addedDirectives = addedMultisetItems(baseDirectives, headDirectives)
       for (const directive of addedDirectives) {

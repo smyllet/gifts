@@ -11,6 +11,7 @@ import {
   type CheckRun,
   type PullRequestComment,
   type PullRequestData,
+  type PullRequestFile,
 } from '../../../scripts/gates.ts'
 
 const HEAD_SHA = '1111111111111111111111111111111111111111'
@@ -2155,8 +2156,10 @@ test.group('Round three gate regressions', () => {
       cases.map((head) => run(head).ok),
       cases.map(() => false)
     )
-    assert.isTrue(run(cases[0], 'Accord du propriétaire : reprise validée').ok)
-    assert.isFalse(run(cases[0], 'Accord du propriétaire : reprise validée', 'contributor').ok)
+    assert.isTrue(run(cases[0], 'Accord du propriétaire : L03 — reprise validée').ok)
+    assert.isFalse(
+      run(cases[0], 'Accord du propriétaire : L03 — reprise validée', 'contributor').ok
+    )
     assert.isTrue(run(base + '\n## Bilan des lots\n| L01 | #1 |').isFollowUpPr)
     assert.isTrue(
       run(cases[2].replace('INS-6, INS-7, SEC-1 | à faire', 'INS-6, INS-7, SEC-1 | fait')).gates[1]
@@ -2167,7 +2170,7 @@ test.group('Round three gate regressions', () => {
 
 test.group('scripts/gates — pre-L02 regressions', () => {
   test('A42: requires a visible, substantive owner agreement and shows it', ({ assert }) => {
-    const base = BASE_ROADMAP_L01_DONE + '\n## Questions en attente\n- Question still open\n'
+    const base = BASE_ROADMAP_L01_DONE + '\n## Questions en attente\n- **Q1** Question still open\n'
     const run = (body: string) =>
       evaluateGates(
         validL01Pr({
@@ -2177,7 +2180,7 @@ test.group('scripts/gates — pre-L02 regressions', () => {
           body,
         })
       ).gates[1]
-    const agreement = 'Accord du propriétaire : Le retour confirme la reprise.'
+    const agreement = 'Accord du propriétaire : Q1 — Le retour confirme la reprise.'
     const invalid = [
       ...[
         '',
@@ -2188,7 +2191,10 @@ test.group('scripts/gates — pre-L02 regressions', () => {
         '<raison à compléter>',
         'N/A',
         'TODO',
-      ].map((reason) => 'Accord du propriétaire : ' + reason),
+      ].flatMap((reason) => [
+        'Accord du propriétaire : ' + reason,
+        'Accord du propriétaire : Q1 — ' + reason,
+      ]),
       '<!--\n' + agreement + '\n-->',
       '\x60\x60\x60text\n' + agreement + '\n\x60\x60\x60',
       '<pre><code>\n' + agreement + '\n</code></pre>',
@@ -2212,7 +2218,7 @@ test.group('scripts/gates — pre-L02 regressions', () => {
       ) + '| L19 | Administration | surveillé | L05 | ADM-1 | à faire |\n'
     const evaluate = (
       headRoadmapMarkdown: string,
-      body = 'Accord du propriétaire : Retours du premier jalon validés.'
+      body = 'Accord du propriétaire : L05, L19, ADM-1, ADM-2 — Retours du premier jalon validés.'
     ) =>
       evaluateGates(
         validL01Pr({
@@ -2382,5 +2388,1488 @@ test.group('scripts/gates — pre-L02 regressions', () => {
       assert.isTrue(result.ok, result.message)
       assert.include(result.message, 'Tests existants modifiés')
     }
+  })
+})
+
+/** Fictitious roadmap: L01 is done, L02 is on hold, the others are still to do. */
+const AGREEMENT_ROADMAP = `
+## Jalon 1
+| Lot | Contenu | Niveau | Dépend de | Critères | Statut |
+|---|---|---|---|---|---|
+| L01 | Projet | surveillé | — | INS-5, INS-8 | fait |
+| L02 | Attente | sensible | L01 | AUTH-1, AUTH-2 | en attente |
+| L03 | Listes | ordinaire | L01 | LST-1, LST-2 | à faire |
+| L04 | Souhaits | surveillé | L03 | WSH-1 | à faire |
+| L05 | Fin | ordinaire | L04 | END-1 | à faire |
+
+## Constats reportés
+- **B1** → L05 : premier constat
+- **B2** → L05 : second constat
+`
+
+function agreementPr(
+  replacements: [string, string][],
+  agreements: string[] = [],
+  overrides: Partial<PullRequestData> = {}
+) {
+  let head = AGREEMENT_ROADMAP
+  for (const [from, to] of replacements) {
+    if (!head.includes(from)) throw new Error(`fixture not found: ${from}`)
+    head = head.replace(from, to)
+  }
+  return evaluateGates(
+    validL01Pr({
+      baseRoadmapMarkdown: AGREEMENT_ROADMAP,
+      headRoadmapMarkdown: head,
+      body: agreements.map((text) => `Accord du propriétaire : ${text}`).join('\n'),
+      files: [
+        {
+          filename: 'docs/roadmap.md',
+          status: 'modified',
+          baseContent: AGREEMENT_ROADMAP,
+          headContent: head,
+        },
+      ],
+      ...overrides,
+    })
+  )
+}
+
+test.group('scripts/gates — owner agreements name what they cover', () => {
+  test('B1: refuses hollow, unnamed, or unreadable agreements', ({ assert }) => {
+    const resume: [string, string][] = [['AUTH-2 | en attente', 'AUTH-2 | à faire']]
+    const accepted = [
+      'L02 — reprise validée',
+      'L02 - reprise après essai',
+      'L02 – à partir du second jalon',
+      'B1, L02 et ADM-1 — reprise après essai',
+    ]
+    assert.deepEqual(
+      accepted.filter((text) => !agreementPr(resume, [text]).gates[1].ok),
+      []
+    )
+    const refused = [
+      'L02',
+      'L02 —',
+      'L02 — ok',
+      'L02 — L02',
+      'L02 — non nécessaire',
+      'L02 — à obtenir',
+      'L02 — a obtenir du propriétaire',
+      'L02 — À demander plus tard',
+      'L02 — accord à obtenir',
+      'L02 — accord non obtenu',
+      'L02 — non, refusé hier soir',
+      'L02 — pas encore donné',
+      'L02 — le propriétaire n’a pas encore répondu',
+      'L02 — ce n’est pas nécessaire ici',
+      'L02 — en attente du retour',
+      'L02 — <raison du propriétaire>',
+      'non nécessaire',
+      'à obtenir',
+      'reprise de L02 validée après essai',
+      'sauf L02 — reprise après essai',
+      'L03 — reprise de L02 après essai',
+      'L02a — reprise après essai',
+      'abandonner L02 — reprise après essai',
+    ]
+    assert.deepEqual(
+      refused.filter((text) => agreementPr(resume, [text]).gates[1].ok),
+      []
+    )
+    const { message } = agreementPr(resume, ['L02 — à obtenir']).gates[1]
+    assert.include(message, 'ligne d’accord refusée')
+    assert.include(message, 'Accord du propriétaire : L02 — <raison>')
+    assert.include(
+      agreementPr(resume, ['L02 — reprise validée'], { authorLogin: 'contributor' }).gates[1]
+        .message,
+      'PR du propriétaire'
+    )
+  })
+
+  test('B1: lists each covered change with its line and refuses the ones left unnamed', ({
+    assert,
+  }) => {
+    const changes: [string, string][] = [
+      ['AUTH-2 | en attente', 'AUTH-2 | à faire'],
+      ['- **B1** → L05 : premier constat\n', ''],
+    ]
+    const partial = agreementPr(changes, ['L02 — reprise après essai']).gates[1]
+    assert.isFalse(partial.ok)
+    assert.include(partial.message, 'Accord du propriétaire : B1 — <raison>')
+    const full = agreementPr(changes, [
+      'L02 — reprise après essai',
+      'B1 — défaut constaté sans effet',
+      'L04 — sujet sans rapport ici',
+    ]).gates[1]
+    assert.isTrue(full.ok, full.message)
+    assert.match(full.message, /L02[^;]*en attente[^;]*Accord du propriétaire : L02 — reprise/)
+    assert.match(full.message, /premier constat[^;]*Accord du propriétaire : B1 — défaut/)
+    assert.include(
+      full.message,
+      'accord sans changement correspondant : Accord du propriétaire : L04'
+    )
+    // The two identifiers of a single change must share one line.
+    const move: [string, string][] = [
+      ['LST-1, LST-2', 'LST-1'],
+      ['WSH-1 |', 'WSH-1, LST-2 |'],
+    ]
+    assert.isTrue(agreementPr(move, ['LST-2, L03, L04 — rangé avec les Souhaits']).gates[1].ok)
+    assert.isFalse(
+      agreementPr(move, ['LST-2 — rangé avec les Souhaits', 'L03, L04 — rangé avec les Souhaits'])
+        .gates[1].ok
+    )
+  })
+
+  test('B1: every kind of roadmap change requires its own identifiers', ({ assert }) => {
+    const cases: [string, [string, string][], string][] = [
+      ['level', [['| Souhaits | surveillé', '| Souhaits | ordinaire']], 'L04'],
+      ['dependencies', [['surveillé | L03', 'surveillé | L01']], 'L04'],
+      ['content', [['| Souhaits |', '| Autre |']], 'L04'],
+      ['criteria order', [['LST-1, LST-2', 'LST-2, LST-1']], 'L03'],
+      ['new criterion', [['WSH-1 |', 'WSH-1, WSH-2 |']], 'WSH-2, L04'],
+      ['held lot', [['AUTH-2 | en attente', 'AUTH-2 | à faire']], 'L02'],
+      ['deferred finding', [['second constat', 'constat réécrit']], 'B2'],
+      [
+        'new lot',
+        [['END-1 | à faire |', 'END-1 | à faire |\n| L06 | Suite | ordinaire | L05 | | à faire |']],
+        'L06',
+      ],
+      ['milestone', [['| L05 | Fin', '\n## Jalon 2\n| L05 | Fin']], 'L05'],
+      [
+        'lot order',
+        [
+          ['| L05 | Fin | ordinaire | L04 | END-1 | à faire |\n', ''],
+          ['| L03 | Listes', '| L05 | Fin | ordinaire | L04 | END-1 | à faire |\n| L03 | Listes'],
+        ],
+        'L05',
+      ],
+    ]
+    for (const [label, changes, ids] of cases) {
+      const without = agreementPr(changes).gates[1]
+      assert.isFalse(without.ok, label)
+      const named = agreementPr(changes, [`${ids} — décision après essai`]).gates[1]
+      assert.isTrue(named.ok, `${label}: ${named.message}`)
+      assert.isFalse(agreementPr(changes, ['L01 — décision après essai']).gates[1].ok, label)
+      for (const id of ids.split(', ')) {
+        const others = ['L01', ...ids.split(', ').filter((other) => other !== id)].join(', ')
+        assert.isFalse(
+          agreementPr(changes, [`${others} — décision après essai`]).gates[1].ok,
+          `${label} without ${id}`
+        )
+      }
+    }
+  })
+
+  test('B1: a question without an identifier must be numbered before its removal', ({ assert }) => {
+    const base = AGREEMENT_ROADMAP + '\n## Questions en attente\n- Which colour?\n  Two choices.\n'
+    const run = (from: string, headRoadmapMarkdown: string, body = '') =>
+      evaluateGates(
+        validL01Pr({
+          baseRoadmapMarkdown: from,
+          headRoadmapMarkdown,
+          body,
+          files: [{ filename: 'docs/roadmap.md', status: 'modified' }],
+        })
+      )
+    const numbered = base.replace('- Which', '- **Q1** Which')
+    const removed = run(base, AGREEMENT_ROADMAP, 'Accord du propriétaire : Q1 — bleu choisi hier')
+    assert.isFalse(removed.gates[1].ok)
+    assert.include(removed.gates[1].message, '- **Q1** …')
+    assert.isTrue(run(base, numbered).isFollowUpPr)
+    assert.isFalse(run(base, numbered.replace('Which colour?', 'Which size?')).ok)
+    const second = numbered + '- Second question?\n'
+    assert.isTrue(run(second, second.replace('- Second', '- **Q2** Second')).isFollowUpPr)
+    assert.isFalse(run(second, second.replace('- Second', '- **Q1** Second')).ok)
+    assert.isFalse(run(numbered, numbered.replace('**Q1**', '**Q2**')).ok)
+    assert.isFalse(run(numbered, numbered.replace('  Two choices.\n', '')).ok)
+    assert.isTrue(
+      run(numbered, AGREEMENT_ROADMAP, 'Accord du propriétaire : Q1 — bleu choisi hier').gates[1].ok
+    )
+  })
+
+  test('B2: drops a criterion or a lot only when an agreement asks for it by name', ({
+    assert,
+  }) => {
+    const criterion: [string, string][] = [['LST-1, LST-2', 'LST-1']]
+    assert.isTrue(agreementPr(criterion, ['abandonner LST-2 — hors de la v1']).gates[1].ok)
+    assert.isTrue(agreementPr(criterion, ['Abandonner LST-2 — hors de la v1']).gates[1].ok)
+    for (const text of ['LST-2, L03 — hors de la v1', 'abandonner L03 — hors de la v1']) {
+      assert.isFalse(agreementPr(criterion, [text]).gates[1].ok, text)
+    }
+    assert.isFalse(agreementPr(criterion).gates[1].ok)
+    // Gate 5 keeps asking the reviewer to accept the removal.
+    assert.isFalse(agreementPr(criterion, ['abandonner LST-2 — hors de la v1']).gates[4].ok)
+
+    const doneCriterion: [string, string][] = [['INS-5, INS-8', 'INS-5']]
+    const dropped = ['abandonner INS-8 — retiré du produit']
+    assert.isTrue(agreementPr(doneCriterion, dropped).gates[1].ok)
+    // Its text leaves the spec in the same PR, under the same agreement.
+    const spec = {
+      filename: 'docs/features/one.md',
+      status: 'modified',
+      baseContent: '- **INS-5** Kept.\n- **INS-8** Dropped.',
+      headContent: '- **INS-5** Kept.',
+    }
+    assert.isTrue(agreementPr(doneCriterion, dropped, { files: [spec] }).gates[1].ok)
+    assert.isFalse(agreementPr([], dropped, { files: [spec] }).gates[1].ok)
+
+    const lot: [string, string][] = [['| L05 | Fin | ordinaire | L04 | END-1 | à faire |\n', '']]
+    const abandoned = agreementPr(lot, ['abandonner L05, END-1 — hors de la v1']).gates[1]
+    assert.isTrue(abandoned.ok, abandoned.message)
+    assert.lengthOf(abandoned.message.match(/couvert par/g) ?? [], 1)
+    for (const text of [
+      'abandonner L05 — hors de la v1',
+      'abandonner END-1 — hors de la v1',
+      'L05, END-1 — hors de la v1',
+      'fusionner L05, END-1 — hors de la v1',
+    ]) {
+      assert.isFalse(agreementPr(lot, [text]).gates[1].ok, text)
+    }
+
+    // An abandoned lot must not leave a dangling dependency, and a done lot stays.
+    const dependency: [string, string][] = [
+      ['| L04 | Souhaits | surveillé | L03 | WSH-1 | à faire |\n', ''],
+    ]
+    assert.isFalse(agreementPr(dependency, ['abandonner L04, WSH-1 — hors v1 ici']).gates[1].ok)
+    const done: [string, string][] = [
+      ['| L01 | Projet | surveillé | — | INS-5, INS-8 | fait |\n', ''],
+      ['sensible | L01', 'sensible | —'],
+      ['ordinaire | L01', 'ordinaire | —'],
+    ]
+    assert.isFalse(
+      agreementPr(done, [
+        'abandonner L01, INS-5, INS-8 — hors de la v1',
+        'L02, L03 — sans dépendance désormais',
+      ]).gates[1].ok
+    )
+  })
+
+  test('B2: a whole approved removal passes every gate once the reviewer accepts it', ({
+    assert,
+  }) => {
+    const accepted = 'critère abandonné dans `docs/roadmap.md`'
+    const result = agreementPr([['LST-1, LST-2', 'LST-1']], [], {
+      body: `Accord du propriétaire : abandonner LST-2 — hors de la v1\nAssouplissement : ${accepted}`,
+      comments: [makeReviewComment({ accepted }), makeReviewComment({ id: 2, kind: 'attaque' })],
+    })
+    assert.isTrue(result.ok, result.gates.map((g) => g.message).join('\n'))
+  })
+
+  test('B2: merges two lots to do and refuses any other merge', ({ assert }) => {
+    const row = (id: string, cells: string) => `| ${id} | ${cells} |\n`
+    const l04 = row('L04', 'Souhaits | surveillé | L03 | WSH-1 | à faire')
+    const l05 = row('L05', 'Fin | ordinaire | L04 | END-1 | à faire')
+    const merge: [string, string][] = [
+      [l05, ''],
+      ['WSH-1 |', 'WSH-1, END-1 |'],
+    ]
+    const line = 'fusionner L04, L05 — même écran à faire'
+    const merged = agreementPr(merge, [line]).gates[1]
+    assert.isTrue(merged.ok, merged.message)
+    assert.include(merged.message, 'END-1')
+    for (const text of [
+      'L04, L05, END-1 — même écran à faire',
+      'abandonner L04, L05, END-1 — même écran à faire',
+      'fusionner L05 — même écran à faire',
+      'fusionner L03, L05 — même écran à faire',
+    ]) {
+      assert.isFalse(agreementPr(merge, [text]).gates[1].ok, text)
+    }
+    assert.isFalse(agreementPr(merge).gates[1].ok)
+
+    // A criterion lost on the way is named on its own.
+    const lossy: [string, string][] = [
+      [row('L03', 'Listes | ordinaire | L01 | LST-1, LST-2 | à faire'), ''],
+      ['surveillé | L03 | WSH-1', 'surveillé | L01 | WSH-1, LST-1'],
+    ]
+    const mergeLists = ['fusionner L03, L04 — même écran à faire', 'L04 — dépend du socle']
+    assert.isFalse(agreementPr(lossy, mergeLists).gates[1].ok)
+    assert.isTrue(
+      agreementPr(lossy, [...mergeLists, 'abandonner LST-2 — hors de la v1']).gates[1].ok
+    )
+
+    // The kept lot loses neither the level nor the dependencies of the other one.
+    const weaker: [string, string][] = [
+      [l04, ''],
+      ['ordinaire | L04 | END-1', 'ordinaire | L03 | END-1, WSH-1'],
+    ]
+    const weakerLines = [line, 'L05 — dépend des Listes']
+    assert.isFalse(agreementPr(weaker, weakerLines).gates[1].ok)
+    assert.isTrue(
+      agreementPr(weaker, [...weakerLines, 'L04, L05 — niveau ordinaire suffisant']).gates[1].ok
+    )
+    const unlinked: [string, string][] = [
+      [l04, ''],
+      ['ordinaire | L04 | END-1', 'surveillé | L01 | END-1, WSH-1'],
+    ]
+    const unlinkedLines = [line, 'L05 — dépend du socle']
+    assert.isFalse(agreementPr(unlinked, unlinkedLines).gates[1].ok)
+    assert.isTrue(
+      agreementPr(unlinked, [...unlinkedLines, 'L04, L05 — Listes déjà inutiles ici']).gates[1].ok
+    )
+
+    // Only lots still to do can be merged.
+    const held = row('L02', 'Attente | sensible | L01 | AUTH-1, AUTH-2 | en attente')
+    const fromHeld: [string, string][] = [
+      [held, ''],
+      ['ordinaire | L01 | LST-1', 'sensible | L01 | AUTH-1, AUTH-2, LST-1'],
+    ]
+    const intoHeld: [string, string][] = [
+      [l05, ''],
+      ['AUTH-1, AUTH-2', 'AUTH-1, AUTH-2, END-1'],
+    ]
+    const intoDone: [string, string][] = [
+      [l05, ''],
+      ['INS-5, INS-8', 'INS-5, INS-8, END-1'],
+    ]
+    const l03 = row('L03', 'Listes | ordinaire | L01 | LST-1, LST-2 | à faire')
+    const dispersed: [string, string][] = [
+      [l03, ''],
+      ['surveillé | L03 | WSH-1', 'surveillé | L01 | WSH-1, LST-1'],
+      ['L04 | END-1', 'L04 | END-1, LST-2'],
+    ]
+    const intoNew: [string, string][] = [
+      [l05, row('L06', 'Fin | ordinaire | L04 | END-1 | à faire')],
+    ]
+    const intoCompleted: [string, string][] = [
+      [l05, ''],
+      ['LST-1, LST-2 | à faire', 'LST-1, LST-2, END-1 | fait'],
+    ]
+    const everything =
+      'L01, L02, L03, L04, L05, L06, AUTH-1, AUTH-2, LST-1, LST-2, END-1 — même sujet ici'
+    const lines = [everything, `fusionner ${everything}`, `abandonner ${everything}`]
+    for (const changes of [fromHeld, intoHeld, intoDone, dispersed, intoNew, intoCompleted]) {
+      const result = agreementPr(changes, lines).gates[1]
+      assert.isFalse(result.ok)
+      assert.include(result.message, 'une fusion réunit deux lots')
+    }
+  })
+
+  test('B2: no agreement lets one PR complete two lots', ({ assert }) => {
+    const result = agreementPr(
+      [
+        ['AUTH-2 | en attente', 'AUTH-2 | fait'],
+        ['LST-2 | à faire', 'LST-2 | fait'],
+      ],
+      ['L02, L03 — reprise après essai']
+    ).gates[1]
+    assert.isFalse(result.ok)
+    assert.include(result.message, 'un seul lot')
+  })
+
+  test('B2: a criterion never leaves a done lot, even with an agreement', ({ assert }) => {
+    const everything = 'L01, L03, INS-8 — décision après essai'
+    const result = agreementPr(
+      [
+        ['INS-5, INS-8', 'INS-5'],
+        ['LST-1, LST-2', 'LST-1, LST-2, INS-8'],
+      ],
+      [everything, `déplacer ${everything}`, `abandonner ${everything}`]
+    )
+    assert.isFalse(result.gates[1].ok)
+  })
+
+  test('B2: rewrites or moves the criterion of a done lot only with a named agreement', ({
+    assert,
+  }) => {
+    const spec = (filename: string, baseContent: string, headContent: string) => ({
+      filename,
+      status: 'modified',
+      baseContent,
+      headContent,
+    })
+    const accepted = 'critère revu dans `docs/features/one.md`'
+    const run = (files: PullRequestData['files'], ...agreements: string[]) =>
+      agreementPr([], [], {
+        files,
+        body: [
+          ...agreements.map((text) => `Accord du propriétaire : ${text}`),
+          `Assouplissement : ${accepted}`,
+        ].join('\n'),
+        comments: [makeReviewComment({ accepted }), makeReviewComment({ id: 2, kind: 'attaque' })],
+      })
+    const one = '- **INS-5** Old text.\n- **LST-1** Open text.'
+    const rewritten = [spec('docs/features/one.md', one, one.replace('Old', 'New'))]
+    const rewrite = run(rewritten, 'réécrire INS-5 — texte ambigu corrigé')
+    assert.isTrue(rewrite.ok, rewrite.gates.map((g) => g.message).join('\n'))
+    assert.include(rewrite.gates[1].message, 'New text.')
+    assert.isTrue(run(rewritten, 'reecrire INS-5 — texte ambigu corrigé').ok)
+    for (const text of [
+      'INS-5 — texte ambigu corrigé',
+      'déplacer INS-5 — texte ambigu corrigé',
+      'réécrire INS-8, L01 — texte ambigu corrigé',
+    ]) {
+      assert.isFalse(run(rewritten, text).gates[1].ok, text)
+    }
+    assert.isFalse(run(rewritten).gates[1].ok)
+    // The criterion of a lot still to do keeps its current regime.
+    assert.isTrue(run([spec('docs/features/one.md', one, one.replace('Open', 'Clear'))]).ok)
+
+    const without = '- **LST-1** Open text.'
+    const moved = [
+      spec('docs/features/one.md', one, without),
+      spec('docs/features/two.md', '', '- **INS-5** Old text.'),
+    ]
+    const move = run(moved, 'déplacer INS-5 — mieux rangé ailleurs')
+    assert.isTrue(move.ok, move.gates.map((g) => g.message).join('\n'))
+    assert.include(move.gates[1].message, 'docs/features/two.md')
+    assert.isFalse(run(moved).gates[1].ok)
+    assert.isFalse(run(moved, 'réécrire INS-5 — mieux rangé ailleurs').gates[1].ok)
+
+    const movedAndRewritten = [moved[0], spec('docs/features/two.md', '', '- **INS-5** Weak.')]
+    assert.isFalse(run(movedAndRewritten, 'déplacer INS-5 — mieux rangé ailleurs').gates[1].ok)
+    assert.isTrue(
+      run(
+        movedAndRewritten,
+        'déplacer INS-5 — mieux rangé ailleurs',
+        'réécrire INS-5 — texte ambigu corrigé'
+      ).gates[1].ok
+    )
+
+    // Gone from every spec, or moved where criteria are not read: nothing can cover it.
+    const every = ['INS-5', 'réécrire INS-5', 'déplacer INS-5', 'abandonner INS-5'].map(
+      (ids) => `${ids} — décision après essai`
+    )
+    assert.isFalse(run([moved[0]], ...every).gates[1].ok)
+    const duplicate = spec(
+      'docs/features/two.md',
+      '- **INS-5** Old text.',
+      '- **INS-5** Old text.\n'
+    )
+    assert.isFalse(run([moved[0], duplicate], ...every).gates[1].ok)
+    assert.isFalse(
+      run([moved[0], spec('docs/notes.md', '', '- **INS-5** Old text.')], ...every).gates[1].ok
+    )
+    assert.isFalse(
+      run(
+        [
+          {
+            ...spec('docs/notes.md', one, one),
+            status: 'renamed',
+            previousFilename: 'docs/features/one.md',
+          },
+        ],
+        ...every
+      ).gates[1].ok
+    )
+  })
+
+  test('B3: a split keeps the criteria of a held lot on hold', ({ assert }) => {
+    const held = '| L02 | Attente | sensible | L01 | AUTH-1, AUTH-2 | en attente |\n'
+    const split = (status: string): [string, string][] => [
+      [
+        held,
+        '| L02 | Attente | sensible | L01 | AUTH-1 | en attente |\n' +
+          `| L02b | Reprise | sensible | L01 | AUTH-2 | ${status} |\n`,
+      ],
+    ]
+    const honest = agreementPr(split('en attente'))
+    assert.isTrue(honest.isSplitPr)
+    assert.isTrue(honest.gates[1].ok, honest.gates[1].message)
+
+    const escape = agreementPr(split('à faire'))
+    assert.isFalse(escape.isSplitPr)
+    assert.isFalse(escape.gates[1].ok)
+    assert.include(escape.gates[1].message, '« en attente »')
+    assert.isFalse(agreementPr(split('à faire'), ['L02 — reprise partielle décidée']).gates[1].ok)
+    assert.isTrue(
+      agreementPr(split('à faire'), ['L02, L02b, AUTH-2 — reprise partielle décidée']).gates[1].ok
+    )
+    // Renaming the held lot while splitting it, or resuming it during a split, names that lot.
+    const renamed: [string, string][] = [
+      [
+        held,
+        '| L02a | Attente | sensible | L01 | AUTH-1 | en attente |\n' +
+          '| L02b | Reprise | sensible | L01 | AUTH-2 | en attente |\n',
+      ],
+    ]
+    const resumed: [string, string][] = [
+      ['AUTH-2 | en attente', 'AUTH-2 | à faire'],
+      [
+        '| L03 | Listes | ordinaire | L01 | LST-1, LST-2 | à faire |\n',
+        '| L03 | Listes | ordinaire | L01 | LST-1 | à faire |\n' +
+          '| L03b | Listes 2 | ordinaire | L03 | LST-2 | à faire |\n',
+      ],
+      ['surveillé | L03', 'surveillé | L03b'],
+    ]
+    for (const changes of [renamed, resumed]) {
+      const result = agreementPr(changes)
+      assert.isTrue(result.isSplitPr)
+      assert.isFalse(result.gates[1].ok)
+      assert.isTrue(agreementPr(changes, ['L02 — reprise après essai']).gates[1].ok)
+    }
+    // Moving it into an existing lot while another lot is split does not hide the escape.
+    assert.isFalse(
+      agreementPr([
+        ['AUTH-1, AUTH-2', 'AUTH-1'],
+        [
+          '| ordinaire | L01 | LST-1, LST-2 | à faire |\n',
+          '| sensible | L01 | LST-1, AUTH-2 | à faire |\n' +
+            '| L03b | Listes 2 | ordinaire | L03 | LST-2 | à faire |\n',
+        ],
+        ['surveillé | L03', 'surveillé | L03b'],
+      ]).gates[1].ok
+    )
+  })
+})
+
+test.group('scripts/gates — entries and splits named by agreements', () => {
+  const roadmapPr = (
+    baseRoadmapMarkdown: string,
+    headRoadmapMarkdown: string,
+    ...agreements: string[]
+  ) =>
+    evaluateGates(
+      validL01Pr({
+        baseRoadmapMarkdown,
+        headRoadmapMarkdown,
+        body: agreements.map((text) => `Accord du propriétaire : ${text}`).join('\n'),
+        files: [{ filename: 'docs/roadmap.md', status: 'modified' }],
+      })
+    )
+  const questions = (text: string) => `${AGREEMENT_ROADMAP}\n## Questions en attente\n${text}\n`
+  const decided = (ids: string) => `${ids} — tranché après essai`
+
+  test('A120: an agreement removes a whole entry, with its sub-bullets or its heading', ({
+    assert,
+  }) => {
+    const entries = [
+      '- **Q1** Payer ?\n  - Option A\n    - Détail\n  - Option B\n\n  Conseil : A.',
+      '- **Q1** Payer ?\n\t- Option A\nSuite du texte',
+      '1. **Q1** Payer ?\n   - Option A',
+      '### Q1 — Payer ?\nContexte.\n\n- Option A\n- Option B\n\n#### Conseil\nOption A.',
+      '### **Q1** Payer ?\n\n1. Option A\n2. Option B',
+    ]
+    for (const entry of entries) {
+      const base = questions(`${entry}\n\n### Q2 — Autre ?\n- Option C`)
+      const head = questions('### Q2 — Autre ?\n- Option C')
+      const removed = roadmapPr(base, head, decided('Q1')).gates[1]
+      assert.isTrue(removed.ok, `${entry}\n${removed.message}`)
+      assert.isFalse(roadmapPr(base, head).gates[1].ok, entry)
+      assert.isFalse(roadmapPr(base, head, decided('Q2')).gates[1].ok, entry)
+      // Removing one line of the entry is still a change of that entry.
+      const option = base.replace(/\n.*Option A(?=\n)/, '')
+      assert.isFalse(roadmapPr(base, option).gates[1].ok, entry)
+      assert.isTrue(roadmapPr(base, option, decided('Q1')).gates[1].ok, entry)
+    }
+  })
+
+  test('A120: an unnumbered heading or list can be numbered, then removed', ({ assert }) => {
+    const heading = questions('### Payer ?\n- Option A\n- Option B')
+    for (const label of ['Q1 — ', 'Q1 : ', '**Q1** ']) {
+      const numbered = heading.replace('### ', `### ${label}`)
+      assert.isTrue(roadmapPr(heading, numbered).isFollowUpPr, label)
+      assert.isTrue(roadmapPr(numbered, questions(''), decided('Q1')).gates[1].ok, label)
+    }
+    assert.isFalse(roadmapPr(heading, heading.replace('### Payer', '### Q1 — Offrir')).ok)
+    const refused = roadmapPr(heading, questions(''), decided('Q1')).gates[1]
+    assert.isFalse(refused.ok)
+    assert.include(refused.message, '### Q1 — …')
+
+    // Numbering neither drops a line nor takes the identifier of another entry.
+    const list = questions('- Un ?\n  - Option A\n- **Q1** Deux ?')
+    for (const head of ['- **Q2** Un ?\n- **Q1** Deux ?', '- **Q1** Un ?\n  - Option A']) {
+      assert.isFalse(roadmapPr(list, questions(head), decided('Q1, Q2')).gates[1].ok, head)
+    }
+
+    // A lot is not the identifier of a question: an agreement on the lot must not cover it.
+    for (const text of ['### L03 — Payer ?', '- **L03** Payer ?']) {
+      assert.isFalse(roadmapPr(questions(text), questions(''), decided('L03')).gates[1].ok, text)
+    }
+  })
+
+  test('A120: the lot in charge of a finding removes it with its sub-bullets', ({ assert }) => {
+    const base = AGREEMENT_ROADMAP.replace(
+      '- **B1** → L05 : premier constat\n',
+      '- **B1** → L03 : premier constat\n  - Détail un\n  - Détail deux\n'
+    )
+    const done = base.replace('LST-2 | à faire', 'LST-2 | fait')
+    const removed = done.replace(/- \*\*B1\*\*.*\n.*\n.*\n/, '')
+    const result = roadmapPr(base, removed).gates[1]
+    assert.isTrue(result.ok, result.message)
+    assert.isFalse(roadmapPr(base, removed.replace('LST-2 | fait', 'LST-2 | à faire')).ok)
+    assert.isFalse(roadmapPr(base, done.replace('  - Détail un\n', '')).gates[1].ok)
+    const inHeading = (text: string) => text.replace('- **B1** →', '### B1 →')
+    assert.isTrue(roadmapPr(inHeading(base), removed).gates[1].ok)
+    assert.isFalse(roadmapPr(base, done.replace(/- \*\*B2\*\*.*\n/, '')).gates[1].ok)
+  })
+
+  test('A120: a line cannot slip from one entry to another', ({ assert }) => {
+    const base = questions('- **Q1** Un ?\n  - Option A\n- **Q2** Deux ?')
+    const moved = questions('- **Q1** Un ?\n- **Q2** Deux ?\n  - Option A')
+    assert.isFalse(roadmapPr(base, moved).ok)
+    assert.isFalse(
+      roadmapPr(base, base.replace('  - Option A', '- **Q3** Trois ?\n  - Option A')).ok
+    )
+    const unnamed = questions('- Un ?\n- Deux ?')
+    for (const adopted of [
+      '- **Q1** Un ?\n  - Deux ?',
+      '### Q1 — Nouvelle ?\n- Un ?\n- Deux ?',
+      '- Un ?\n  - Deux ?',
+    ]) {
+      assert.isFalse(roadmapPr(unnamed, questions(adopted)).ok, adopted)
+    }
+  })
+
+  test('A122: refuses two questions or findings with the same identifier', ({ assert }) => {
+    const base = questions('- un ?\n- deux ?')
+    const twins = [
+      base.replace('- un', '- **Q1** un').replace('- deux', '- **Q1** deux'),
+      base.replace('- un', '- **B1** un'),
+      AGREEMENT_ROADMAP + '- **B1** → L05 : autre constat\n',
+      AGREEMENT_ROADMAP + '* **B1** → L05 : autre constat\n',
+      AGREEMENT_ROADMAP + '  - **B1** autre constat\n',
+      AGREEMENT_ROADMAP + '\n### B1 — Autre constat\n',
+    ]
+    for (const head of twins) {
+      const result = roadmapPr(head.includes('un ?') ? base : AGREEMENT_ROADMAP, head)
+      assert.isFalse(result.isFollowUpPr, head)
+      assert.isFalse(result.gates[1].ok, head)
+      assert.match(result.gates[1].message, /identifiant [QB]1 en double/)
+    }
+    assert.isTrue(
+      roadmapPr(AGREEMENT_ROADMAP, AGREEMENT_ROADMAP + '- **B3** → L05 : autre constat\n')
+        .isFollowUpPr
+    )
+
+    // One agreement never covers twins that are already there; renumbering one is the way out.
+    const twin = '- **B1** → L05 : autre constat\n'
+    const both = AGREEMENT_ROADMAP + twin
+    const none = AGREEMENT_ROADMAP.replace('- **B1** → L05 : premier constat\n', '')
+    assert.isFalse(roadmapPr(both, none, decided('B1')).gates[1].ok)
+    assert.isFalse(roadmapPr(both, AGREEMENT_ROADMAP, decided('B1')).gates[1].ok)
+    assert.isTrue(roadmapPr(both, both.replace(twin, twin.replace('B1', 'B3'))).isFollowUpPr)
+  })
+
+  test('A124: an entry is covered only by its own identifier, whatever its bullet', ({
+    assert,
+  }) => {
+    for (const second of [
+      '* **Q2** Deux ?',
+      '+ **Q2** Deux ?',
+      '1. **Q2** Deux ?',
+      '**Q2** Deux ?',
+      '  * **Q2** Deux ?',
+      '  - **Q2 — Deux ?**',
+      '### Q2 — Deux ?',
+    ]) {
+      const base = questions(`- **Q1** Un ?\n${second}`)
+      const head = questions('- **Q1** Un ?')
+      assert.isFalse(roadmapPr(base, head, decided('Q1')).gates[1].ok, second)
+      const named = roadmapPr(base, head, decided('Q2')).gates[1]
+      assert.isTrue(named.ok, `${second}\n${named.message}`)
+      assert.isFalse(roadmapPr(base, questions(''), decided('Q1')).gates[1].ok, second)
+    }
+    // Without an identifier of its own, a sibling is never covered by its neighbour.
+    for (const second of ['* Deux ?', '+ Deux ?', ' - Deux ?', '\nDeux ?', '### Deux ?']) {
+      const base = questions(`- **Q1** Un ?\n${second}`)
+      assert.isFalse(roadmapPr(base, questions('- **Q1** Un ?'), decided('Q1')).gates[1].ok, second)
+    }
+    const headings = questions('### Q1 — Un ?\n### Deux ?')
+    assert.isFalse(roadmapPr(headings, questions('### Q1 — Un ?'), decided('Q1')).gates[1].ok)
+    const star = questions('* Un ?')
+    assert.isTrue(roadmapPr(star, star.replace('* Un', '* **Q1** Un')).isFollowUpPr)
+  })
+
+  test('R70: anything added to an existing entry is a change of that entry', ({ assert }) => {
+    const b1 = '- **B1** → L05 : premier constat\n'
+    const later = 'Ce contrôle est reporté après L09'
+    for (const added of [`  - ${later}\n`, `  ${later}\n`, `${later}\n`, `\n  ${later}\n`]) {
+      const head = AGREEMENT_ROADMAP.replace(b1, b1 + added)
+      const result = roadmapPr(AGREEMENT_ROADMAP, head)
+      assert.isFalse(result.isFollowUpPr, added)
+      assert.isFalse(result.gates[1].ok, added)
+      assert.include(result.gates[1].message, 'ligne ajoutée : ')
+      assert.include(result.gates[1].message, 'Accord du propriétaire : B1 — <raison>')
+      assert.isFalse(roadmapPr(AGREEMENT_ROADMAP, head, decided('B2')).gates[1].ok, added)
+      assert.isTrue(roadmapPr(AGREEMENT_ROADMAP, head, decided('B1')).gates[1].ok, added)
+    }
+
+    const base = questions('### Q1 — Payer ?\n- Option A\n- Option B')
+    for (const text of [
+      '### Q1 — Payer ?\n- Option A\n- Option B\n\nOption C',
+      '### Q1 — Payer ?\n- Option B\n- Option A',
+      '### Q1 — Payer ?\n- Option A\n- Option B\n- Option B',
+    ]) {
+      assert.isFalse(roadmapPr(base, questions(text)).isFollowUpPr, text)
+      assert.isFalse(roadmapPr(base, questions(text)).gates[1].ok, text)
+      assert.isTrue(roadmapPr(base, questions(text), decided('Q1')).gates[1].ok, text)
+    }
+
+    // Without an identifier, nothing can name the change: neither alone nor while numbering it.
+    const unnamed = questions('- Un ?\n  - Option A')
+    for (const text of [
+      '- Un ?\n  - Option A\n  - Option B',
+      '- **Q1** Un ?\n  - Option A\n  - Option B',
+    ]) {
+      assert.isFalse(roadmapPr(unnamed, questions(text), decided('Q1')).gates[1].ok, text)
+    }
+    const refused = roadmapPr(unnamed, questions('- Un ?\n  - Option A\n  - Option B')).gates[1]
+    assert.include(refused.message, 'ligne ajoutée : - Option B')
+    assert.notInclude(refused.message, 'ligne retirée')
+    const shortened = roadmapPr(base, questions('### Q1 — Payer ?\n- Option A')).gates[1]
+    assert.include(shortened.message, 'ligne retirée ou modifiée : - Option B')
+    // Two entries that start alike are told apart by their other lines.
+    const alike = ['- Un ?\n  - Option A', '- Un ?\n  - Option B']
+    const swapped = roadmapPr(questions(alike.join('\n')), questions(alike.reverse().join('\n')))
+    assert.isTrue(swapped.isFollowUpPr)
+  })
+
+  test('R70: a new entry needs its own identifier, and nothing else', ({ assert }) => {
+    for (const added of [
+      '- **B3** → L05 : autre constat\n  - Détail\n',
+      '  - **B3** → L05 : autre constat\n',
+      '\n### B3 — Autre constat\nTexte.\n',
+    ]) {
+      const result = roadmapPr(AGREEMENT_ROADMAP, AGREEMENT_ROADMAP + added)
+      assert.isTrue(result.isFollowUpPr, added)
+    }
+    // Loose text would read as part of the entry above it.
+    for (const added of ['\nCes constats sont reportés après L09\n', '- Constat annulé\n']) {
+      const result = roadmapPr(AGREEMENT_ROADMAP, AGREEMENT_ROADMAP + added)
+      assert.isFalse(result.isFollowUpPr, added)
+      assert.isFalse(result.gates[1].ok, added)
+      assert.include(result.gates[1].message, 'nouvelle entrée sans identifiant')
+    }
+  })
+
+  test('R70: usual follow-up PRs still pass, and a done lot only closes its findings', ({
+    assert,
+  }) => {
+    const base = `${AGREEMENT_ROADMAP}
+## Bilan des lots
+| Lot | PR | Bloquants | À corriger | Bilan |
+|---|---|---|---|---|
+| L01 | #1 | 0 | 0 | Rien. |
+`
+    const usual = base
+      .replace('second constat\n', 'second constat\n- **B3** → L05 : autre constat\n')
+      .replace('WSH-1 | à faire', 'WSH-1 | en attente')
+      .concat('| L03 | #3 | 1 | 2 | Un défaut corrigé. |\n')
+    assert.isTrue(roadmapPr(base, usual).isFollowUpPr)
+
+    const finding = base.replace('**B1** → L05', '**B1** → L03')
+    const done = finding.replace('LST-2 | à faire', 'LST-2 | fait')
+    const moved = done.replace('**B1** → L03 : premier', '**B1** → L05 : premier')
+    assert.isTrue(roadmapPr(finding, moved).gates[1].ok)
+    for (const text of [done, moved]) {
+      const extended = text.replace('premier constat\n', 'premier constat\n  - Sans objet\n')
+      assert.isFalse(roadmapPr(finding, extended).gates[1].ok)
+      assert.isTrue(roadmapPr(finding, extended, decided('B1')).gates[1].ok)
+    }
+  })
+
+  test('R72: an entry behind a checkbox or a quote is named by its own identifier', ({
+    assert,
+  }) => {
+    for (const second of [
+      '- [ ] **Q2** Deux ?',
+      '- [x] **Q2** Deux ?',
+      '  - [X] **Q2 — Deux ?**',
+      '1. [ ] **Q2** Deux ?',
+      '  > **Q2** Deux ?',
+      '  >**Q2** Deux ?',
+      '  - ### Q2 — Deux ?',
+    ]) {
+      const base = questions(`- **Q1** Un ?\n${second}`)
+      const head = questions('- **Q1** Un ?')
+      const refused = roadmapPr(base, head, decided('Q1')).gates[1]
+      assert.isFalse(refused.ok, second)
+      assert.include(refused.message, 'Accord du propriétaire : Q2 — <raison>', second)
+      assert.isTrue(roadmapPr(base, head, decided('Q2')).gates[1].ok, second)
+      assert.isFalse(roadmapPr(base, questions(''), decided('Q1')).gates[1].ok, second)
+    }
+    const task = questions('- [ ] Un ?')
+    assert.isTrue(roadmapPr(task, questions('- [ ] **Q1** Un ?')).isFollowUpPr)
+    assert.isFalse(roadmapPr(task, questions('- [x] **Q1** Un ?')).isFollowUpPr)
+    // The lot in charge is read behind the same markers.
+    const base = AGREEMENT_ROADMAP.replace('- **B1** → L05', '- [ ] **B1** → L03')
+    const removed = base
+      .replace('LST-2 | à faire', 'LST-2 | fait')
+      .replace('- [ ] **B1** → L03 : premier constat\n', '')
+    assert.isTrue(roadmapPr(base, removed).gates[1].ok)
+    // A bare identifier inside a bullet stays plain text.
+    const plain = questions('- **Q1** Un ?\n  - Q2 — en dépend')
+    assert.isTrue(roadmapPr(plain, questions(''), decided('Q1')).gates[1].ok)
+  })
+
+  test('R74: an entry moved under another title or entry is named by an agreement', ({
+    assert,
+  }) => {
+    const titles = '### Q1 — Avant le jalon\n- **Q3** Quel lot ?\n\n### Q2 — Après le jalon'
+    const cases: [string, string, string][] = [
+      // Under another title, with or without an identifier, or under another entry.
+      [titles, '### Q1 — Avant le jalon\n\n### Q2 — Après le jalon\n- **Q3** Quel lot ?', 'Q3'],
+      ['### Avant\n- **Q3** Lot ?\n### Après', '### Avant\n### Après\n- **Q3** Lot ?', 'Q3'],
+      [
+        '- **Q1** Un ?\n  - **Q3** Lot ?\n- **Q2** Deux ?',
+        '- **Q1** Un ?\n- **Q2** Deux ?\n  - **Q3** Lot ?',
+        'Q3',
+      ],
+      // To the root and back, even when only the indentation says so.
+      ['- **Q1** Un ?\n  - **Q3** Lot ?', '- **Q1** Un ?\n- **Q3** Lot ?', 'Q3'],
+      ['- **Q1** Un ?\n- **Q3** Lot ?', '- **Q1** Un ?\n  - **Q3** Lot ?', 'Q3'],
+      // Under another subtitle or bullet of the same entry, however deep.
+      [
+        '### Q1 — Lots\n#### Avant\n- **Q3** Lot ?\n#### Après',
+        '### Q1 — Lots\n#### Avant\n#### Après\n- **Q3** Lot ?',
+        'Q3',
+      ],
+      [
+        '- **Q1** Lots\n  - Avant\n    - **Q3** Lot ?\n  - Après',
+        '- **Q1** Lots\n  - Avant\n  - Après\n    - **Q3** Lot ?',
+        'Q3',
+      ],
+      [
+        '### Q1 — Lots\n#### Avant\n##### Web\n- **Q3** Lot ?\n#### Après\n##### Web',
+        '### Q1 — Lots\n#### Avant\n##### Web\n#### Après\n##### Web\n- **Q3** Lot ?',
+        'Q3',
+      ],
+      // A title inserted above an entry adopts it.
+      ['- **Q3** Lot ?', '### Q1 — Après le jalon\n- **Q3** Lot ?', 'Q3'],
+      // The title goes, or changes its identifier: what it held moves too.
+      [titles, '### Q2 — Après le jalon\n- **Q3** Quel lot ?', 'Q1, Q3'],
+      ['### Q1 — Avant\n- **Q3** Lot ?', '- **Q3** Lot ?', 'Q1, Q3'],
+      [titles, titles.replace('Q1', 'Q4'), 'Q1, Q3'],
+      // A subtitle without identifier is known by its text only.
+      [
+        '### Q1 — Lots\n#### Avant\n- **Q3** Lot ?',
+        '### Q1 — Lots\n#### Après\n- **Q3** Lot ?',
+        'Q1, Q3',
+      ],
+      // The title keeps its identifier: its new text is a change of the title alone.
+      [titles, titles.replace('Avant', 'Pendant'), 'Q1'],
+    ]
+    for (const [before, after, ids] of cases) {
+      const [base, head] = [questions(before), questions(after)]
+      const refused = roadmapPr(base, head)
+      assert.isFalse(refused.isFollowUpPr, after)
+      assert.isFalse(refused.gates[1].ok, after)
+      assert.include(refused.gates[1].message, `Accord du propriétaire : ${ids} — <raison>`, after)
+      const named = roadmapPr(base, head, decided(ids)).gates[1]
+      assert.isTrue(named.ok, `${after}\n${named.message}`)
+      const last = ids.split(', ').at(-1)!
+      const others = ['Q1', 'Q2', 'Q3', 'Q4'].filter((id) => id !== last).join(', ')
+      assert.isFalse(roadmapPr(base, head, decided(others)).gates[1].ok, after)
+    }
+    const moved = roadmapPr(questions(cases[0][0]), questions(cases[0][1])).gates[1].message
+    assert.include(moved, 'entrée déplacée : - **Q3** Quel lot ?')
+
+    // A title without identifier cannot be renamed: it is numbered first.
+    const plain = '### Avant\n- **Q3** Lot ?'
+    const renamed = roadmapPr(
+      questions(plain),
+      questions(plain.replace('Avant', 'Après')),
+      decided('Q3')
+    )
+    assert.isFalse(renamed.gates[1].ok)
+
+    // The lot in charge may close its finding or rewrite it, not move it.
+    const base = AGREEMENT_ROADMAP.replace('- **B1** → L05', '- **B1** → L03')
+    const done = base.replace('LST-2 | à faire', 'LST-2 | fait')
+    const line = '- **B1** → L03 : premier constat\n'
+    const under = `${done.replace(line, '')}  ${line}`
+    assert.isFalse(roadmapPr(base, under).gates[1].ok)
+    assert.isTrue(roadmapPr(base, under, decided('B1')).gates[1].ok)
+
+    // What a closed finding held takes its place, and goes nowhere else.
+    const holder = (text: string) =>
+      base.replace(/- \*\*B1[^]*/, `### B3 — Un\n#### Web\n${text}\n### B4 — Deux\n`)
+    const held = holder('##### B1 → L03 : constat\n###### Détail\n- **B2** → L05 : autre')
+    const close = (text: string) => holder(text).replace('LST-2 | à faire', 'LST-2 | fait')
+    const kept = roadmapPr(held, close('- **B2** → L05 : autre')).gates[1]
+    assert.isTrue(kept.ok, kept.message)
+    const nested = held.replace('- **B2**', '###### B5 → L03 : constat\n- **B2**')
+    assert.isTrue(roadmapPr(nested, close('- **B2** → L05 : autre')).gates[1].ok)
+    // A finding that is only rewritten still holds its entries.
+    const rewritten = close('##### B1 → L05 : reste\n###### Détail\n- **B2** → L05 : autre')
+    assert.isTrue(roadmapPr(held, rewritten).gates[1].ok)
+    const elsewhere = close('').replace('Deux\n', 'Deux\n- **B2** → L05 : autre\n')
+    assert.isFalse(roadmapPr(held, elsewhere).gates[1].ok)
+    assert.isTrue(roadmapPr(held, elsewhere, decided('B2')).gates[1].ok)
+  })
+
+  test('R74: reordering, adding or numbering entries moves none of them', ({ assert }) => {
+    const cases: [string, string][] = [
+      // Reordered under the same title, or with it.
+      ['### Q1 — Un\n- **Q2** A ?\n- **Q3** B ?', '### Q1 — Un\n- **Q3** B ?\n- **Q2** A ?'],
+      ['### Avant\n- **Q2** A ?\n- **Q3** B ?', '### Avant\n- **Q3** B ?\n- **Q2** A ?'],
+      [
+        '### Q1 — Un\n- **Q3** A ?\n### Q2 — Deux\n- **Q4** B ?',
+        '### Q2 — Deux\n- **Q4** B ?\n### Q1 — Un\n- **Q3** A ?',
+      ],
+      ['- **Q1** Un ?\n- **Q2** Deux ?', '- **Q2** Deux ?\n- **Q1** Un ?'],
+      // A new entry between, above or inside others.
+      ['- **Q1** Un ?\n- **Q2** Deux ?', '- **Q1** Un ?\n- **Q3** Trois ?\n- **Q2** Deux ?'],
+      [
+        '### Q1 — Un\n- **Q3** A ?\n### Q2 — Deux\n- **Q4** B ?',
+        '### Q1 — Un\n- **Q6** C ?\n- **Q3** A ?\n### Q5 — Neuf\n### Q2 — Deux\n- **Q4** B ?',
+      ],
+      [
+        '- **Q1** Un ?\n  - Option A\n    - **Q2** Deux ?',
+        '- **Q1** Un ?\n  - Option A\n    - **Q3** Trois ?\n    - **Q2** Deux ?',
+      ],
+      // Numbering a title keeps what it holds.
+      ['### Avant\n- **Q3** Lot ?', '### Q1 — Avant\n- **Q3** Lot ?'],
+      // Another indentation under the same entry.
+      ['- **Q1** Un ?\n  - **Q2** Deux ?', '- **Q1** Un ?\n\n    - **Q2** Deux ?'],
+      ['### Q1 — Un\nTexte.\n- **Q2** Deux ?', '### Q1 — Un\nTexte.\n - **Q2** Deux ?'],
+    ]
+    for (const [before, after] of cases) {
+      const result = roadmapPr(questions(before), questions(after))
+      assert.isTrue(result.isFollowUpPr, `${after}\n${result.gates[1].message}`)
+    }
+  })
+
+  test('R74: titles are read as GitHub shows them', ({ assert }) => {
+    const q3 = '- **Q3** Lot ?'
+    // Each case moves Q3 from below the first title to below the second.
+    for (const [first, second, line] of [
+      ['### Q1 — Avant', ' ### Q2 — Après', q3],
+      ['### Q1 — Avant', '  ### Q2 — Après ###', `10. ${q3.slice(2)}`],
+      ['   ### Q1 — Avant', '   ### Q2 — Après', `10. ${q3.slice(2)}`],
+      ['### Avant', ' ### Après', q3],
+      ['### Q1 ###', '### Q2 ##', q3],
+      ['### Q1 — Avant', ' ###', q3],
+      ['### Q1 — Lots\n #### Avant', ' #### Après', q3],
+      ['**Q1** Avant', ' ### Q2 — Après', q3],
+      ['- **Q1** Avant', ' ### Q2 — Après', ` ${q3}`],
+      // Titles inside a bullet hold what follows them in that bullet.
+      ['- **Q1** Lots\n  ### Avant', '  ### Après', `  ${q3}`],
+      ['- **Q1** Lots\n\n     ### Avant', '     ### Après', `  10. ${q3.slice(2)}`],
+    ]) {
+      const base = questions(`${first}\n${line}\n${second}`)
+      const head = questions(`${first}\n${second}\n${line}`)
+      const refused = roadmapPr(base, head)
+      assert.isFalse(refused.isFollowUpPr, head)
+      assert.include(refused.gates[1].message, `entrée déplacée : ${line.trim()}`, head)
+      assert.include(refused.gates[1].message, 'Accord du propriétaire : Q3 — <raison>', head)
+      assert.isTrue(roadmapPr(base, head, decided('Q3')).gates[1].ok, head)
+    }
+
+    // Still accepted: order under such a title, its indentation, and a new one.
+    const base = questions(' ### Q1 — Avant ###\n- **Q3** A ?\n- **Q4** B ?')
+    for (const text of [
+      ' ### Q1 — Avant ###\n- **Q4** B ?\n- **Q3** A ?',
+      '### Q1 — Avant ###\n- **Q3** A ?\n- **Q4** B ?',
+      ' ### Q1 — Avant ###\n- **Q3** A ?\n- **Q4** B ?\n\n  ### Q2 — Après ###',
+    ]) {
+      const result = roadmapPr(base, questions(text))
+      assert.isTrue(result.isFollowUpPr, `${text}\n${result.gates[1].message}`)
+    }
+    // A title inside a bullet ends with it.
+    for (const [before, after] of [
+      ['- **Q1** Un ?\n  ### Détail\n- **Q3** A ?', '- **Q3** A ?\n- **Q1** Un ?\n  ### Détail'],
+      [
+        '### Q1 — Un\n- **Q2** B ?\n  ### Détail\n- **Q3** A ?',
+        '### Q1 — Un\n- **Q3** A ?\n- **Q2** B ?\n  ### Détail',
+      ],
+    ]) {
+      assert.isTrue(roadmapPr(questions(before), questions(after)).isFollowUpPr, after)
+    }
+    const closed = questions('### Q1 ###')
+    assert.isTrue(roadmapPr(closed, questions(''), decided('Q1')).gates[1].ok)
+    // Four spaces make a block of code, under which nothing stands.
+    const code = '- **Q3** A ?\n\n**Q1** Un ?\n\n    ### Exemple'
+    assert.isTrue(roadmapPr(questions(code), questions(`${code}\n- **Q4** B ?`)).isFollowUpPr)
+    const reordered = '**Q1** Un ?\n\n    ### Exemple\n- **Q3** A ?'
+    assert.isTrue(roadmapPr(questions(code), questions(reordered)).isFollowUpPr)
+
+    // The sections follow the same rule.
+    const findings = '- **B1** → L05 : premier constat\n'
+    for (const title of [
+      ' ## Constats reportés',
+      '## Constats reportés ##',
+      '##  Constats reportés',
+      '##\tConstats reportés  ',
+    ]) {
+      const before = AGREEMENT_ROADMAP.replace('## Constats reportés', title)
+      const removed = roadmapPr(before, before.replace(findings, '')).gates[1]
+      assert.isFalse(removed.ok, title)
+      assert.include(removed.message, 'Accord du propriétaire : B1 — <raison>', title)
+      const added = `${before}- **B3** → L05 : autre constat\n`
+      assert.isTrue(roadmapPr(before, added).isFollowUpPr, title)
+    }
+  })
+
+  test('R74: refuses an underlined title in the roadmap', ({ assert }) => {
+    const base = questions('- **Q3** Lot ?')
+    for (const title of ['Après\n---', 'Après\n===', '**Q2** Après\n  -----  ', 'Après\n-']) {
+      const result = roadmapPr(base, questions(`${title}\n- **Q3** Lot ?`), decided('Q2, Q3'))
+      assert.isFalse(result.isFollowUpPr, title)
+      assert.isFalse(result.gates[1].ok, title)
+      assert.include(result.gates[1].message, 'titre souligné', title)
+    }
+    // A rule after a blank line or a title is not an underline.
+    for (const text of ['### Q2 — Après\n---\nTexte.', '- **Q2** Après\n\n  ---']) {
+      const result = roadmapPr(base, questions(`- **Q3** Lot ?\n${text}`))
+      assert.isTrue(result.isFollowUpPr, `${text}\n${result.gates[1].message}`)
+    }
+  })
+
+  test('R75: an identifier in __bold__ reads like one in **bold**', ({ assert }) => {
+    for (const second of [
+      '- [ ] __Q2__ Quel lot ?',
+      '  - [ ] __Q2__ Quel lot ?',
+      '- __Q2__ Quel lot ?',
+      '  - __Q2 — Quel lot ?__',
+      '  > __Q2__ Quel lot ?',
+      '__Q2__ Quel lot ?',
+      '### __Q2__ Quel lot ?',
+    ]) {
+      const base = questions(`- **Q1** Un ?\n${second}`)
+      const head = questions('- **Q1** Un ?')
+      const refused = roadmapPr(base, head, decided('Q1')).gates[1]
+      assert.isFalse(refused.ok, second)
+      assert.include(refused.message, 'Accord du propriétaire : Q2 — <raison>', second)
+      assert.isTrue(roadmapPr(base, head, decided('Q2')).gates[1].ok, second)
+      assert.isTrue(roadmapPr(head, base).isFollowUpPr, second)
+    }
+    const unnamed = questions('- Un ?')
+    assert.isTrue(roadmapPr(unnamed, questions('- __Q1__ Un ?')).isFollowUpPr)
+    const twins = roadmapPr(questions('- **Q1** Un ?'), questions('- **Q1** Un ?\n- __Q1__ Deux ?'))
+    assert.include(twins.gates[1].message, 'identifiant Q1 en double')
+    // The lot in charge is read behind it, and a lot is still not an identifier.
+    const base = AGREEMENT_ROADMAP.replace('- **B1** → L05', '- __B1__ → L03')
+    const removed = base
+      .replace('LST-2 | à faire', 'LST-2 | fait')
+      .replace('- __B1__ → L03 : premier constat\n', '')
+    assert.isTrue(roadmapPr(base, removed).gates[1].ok)
+    const lot = questions('- __L03__ Payer ?')
+    assert.isFalse(roadmapPr(lot, questions(''), decided('L03')).gates[1].ok)
+    // Marks that do not match are not bold.
+    for (const text of ['- **Q1__ Un ?', '- __Q1** Un ?']) {
+      assert.isFalse(roadmapPr(questions(''), questions(text)).isFollowUpPr, text)
+    }
+  })
+
+  test('A123: reads any agreement line in near-linear time', ({ assert }) => {
+    const resume: [string, string][] = [['AUTH-2 | en attente', 'AUTH-2 | à faire']]
+    const lots = Array.from({ length: 27 }, (_, index) => `L${index + 10}`).join(', ')
+    const blank = ' '.repeat(150_000)
+    const lines = [
+      `${lots} : raison donnée ici`,
+      `L02${blank}et L03 : raison`,
+      `L02${blank}et L03 — reprise après essai`,
+      `L02 — reprise après essai ${'<'.repeat(150_000)}`,
+    ]
+    for (const line of lines) {
+      const start = performance.now()
+      agreementPr(resume, [line])
+      assert.isBelow(performance.now() - start, 1000, line.slice(0, 40))
+    }
+    assert.isTrue(agreementPr(resume, [`${lots}, L02 — reprise après essai`]).gates[1].ok)
+    assert.isFalse(agreementPr(resume, ['L02 — <raison <du> propriétaire>']).gates[1].ok)
+    // The suffix of a split lot is part of its identifier.
+    const added: [string, string][] = [
+      ['END-1 | à faire |', 'END-1 | à faire |\n| L05a | Suite | ordinaire | L05 | | à faire |'],
+    ]
+    assert.isTrue(agreementPr(added, ['L05a, L05 — suite décidée ensemble']).gates[1].ok)
+    assert.isFalse(agreementPr(added, ['L05 — suite décidée ensemble']).gates[1].ok)
+  })
+
+  const l03 = '| L03 | Listes | ordinaire | L01 | LST-1, LST-2 | à faire |\n'
+  const l05 = '| L05 | Fin | ordinaire | L04 | END-1 | à faire |\n'
+  const l03b = '| L03b | Listes 2 | ordinaire | L03 | LST-2 | à faire |\n'
+  const splitL03: [string, string][] = [
+    [l03, '| L03 | Listes 1 | ordinaire | L01 | LST-1 | à faire |\n' + l03b],
+    ['surveillé | L03 |', 'surveillé | L03b |'],
+  ]
+
+  test('A121: a faithful split needs no agreement', ({ assert }) => {
+    const plain = agreementPr(splitL03)
+    assert.isTrue(plain.isSplitPr)
+    assert.isTrue(plain.gates[1].ok, plain.gates[1].message)
+    const faithful: [string, string][][] = [
+      // The first lot is replaced by two new ones.
+      [
+        [
+          l03,
+          '| L03a | Listes 1 | ordinaire | L01 | LST-1 | à faire |\n' +
+            '| L03b | Listes 2 | sensible | L03a | LST-2 | à faire |\n',
+        ],
+        ['surveillé | L03 |', 'surveillé | L03b |'],
+      ],
+      // The new lot comes first.
+      [
+        [
+          l03,
+          '| L03a | Listes 1 | ordinaire | L01 | LST-1 | à faire |\n' +
+            '| L03 | Listes | ordinaire | L03a | LST-2 | à faire |\n',
+        ],
+      ],
+      [splitL03[0], ['surveillé | L03 |', 'surveillé | L03, L03b |']],
+    ]
+    for (const changes of faithful) {
+      const result = agreementPr(changes)
+      assert.isTrue(result.isSplitPr)
+      assert.isTrue(result.gates[1].ok, result.gates[1].message)
+    }
+  })
+
+  test('A121: a split never hides another change', ({ assert }) => {
+    const cases: [string, [string, string][], string][] = [
+      ['content', [...splitL03, ['| Fin |', '| Tout autre chose |']], 'L05'],
+      ['level', [...splitL03, ['| Fin | ordinaire', '| Fin | sensible']], 'L05'],
+      ['dependency', [...splitL03, ['L04 | END-1', 'L04, L01 | END-1']], 'L05'],
+      ['milestone', [...splitL03, ['| L05 | Fin', '\n## Jalon 2\n| L05 | Fin']], 'L05'],
+      ['criteria order', [...splitL03, ['AUTH-1, AUTH-2', 'AUTH-2, AUTH-1']], 'L02'],
+      [
+        'lot order',
+        [
+          ['| L02 | Attente | sensible | L01 | AUTH-1, AUTH-2 | en attente |\n', ''],
+          [
+            l03,
+            l03.replace('LST-1, LST-2', 'LST-1') +
+              l03b +
+              '| L02 | Attente | sensible | L01 | AUTH-1, AUTH-2 | en attente |\n',
+          ],
+          splitL03[1],
+        ],
+        'L03',
+      ],
+      [
+        'level of the split lot',
+        [...splitL03, ['Listes 1 | ordinaire', 'Listes 1 | sensible']],
+        'L03',
+      ],
+      ['dependency of the new lot', [...splitL03, ['L03 | LST-2', 'L03, L02 | LST-2']], 'L03b'],
+      ['dependency of the split lot', [...splitL03, ['L01 | LST-1', 'L01, L02 | LST-1']], 'L03'],
+      ['new lot elsewhere', [...splitL03, [l03b, ''], [l05, l05 + l03b]], 'L03, L04, L03b, LST-2'],
+      [
+        'new lot in another milestone',
+        [...splitL03, [l03b, `\n## Jalon 2\n${l03b}\n## Jalon 1\n`]],
+        'L03, L04, L03b, LST-2',
+      ],
+    ]
+    for (const [label, changes, ids] of cases) {
+      const without = agreementPr(changes)
+      assert.isFalse(without.gates[1].ok, label)
+      assert.isTrue(without.isSplitPr, label)
+      assert.include(without.gates[1].message, `Accord du propriétaire : ${ids} — <raison>`, label)
+      const named = agreementPr(changes, [decided(ids)]).gates[1]
+      assert.isTrue(named.ok, `${label}: ${named.message}`)
+      assert.isFalse(agreementPr(changes, [decided('L01')]).gates[1].ok, label)
+    }
+  })
+
+  test('A121: a criterion that joins an existing lot, or a mixed lot, is named', ({ assert }) => {
+    const joined: [string, string][] = [
+      ...splitL03,
+      ['AUTH-1, AUTH-2', 'AUTH-1'],
+      ['LST-1 | à faire', 'LST-1, AUTH-2 | à faire'],
+      ['Listes 1 | ordinaire', 'Listes 1 | sensible'],
+    ]
+    assert.isFalse(agreementPr(joined, [decided('L03')]).gates[1].ok)
+
+    const base = AGREEMENT_ROADMAP.replace('END-1 |', 'END-1, END-2 |').replace(
+      'WSH-1 |',
+      'WSH-1, WSH-2 |'
+    )
+    const run = (head: string, ...agreements: string[]) => roadmapPr(base, head, ...agreements)
+    const split = base
+      .replace(l03, splitL03[0][1])
+      .replace('surveillé | L03 |', 'surveillé | L03b |')
+    const existing = split
+      .replace('END-1, END-2 |', 'END-1 |')
+      .replace('WSH-1, WSH-2 |', 'WSH-1, WSH-2, END-2 |')
+    assert.isTrue(run(existing).isSplitPr)
+    assert.isFalse(run(existing).gates[1].ok)
+    assert.isTrue(run(existing, decided('END-2, L05, L04')).gates[1].ok)
+
+    const mixed = base
+      .replace(
+        'WSH-1, WSH-2 | à faire |',
+        'WSH-1 | à faire |\n| L04b | Mixte | surveillé | L04 | WSH-2, END-2 | à faire |'
+      )
+      .replace('L04 | END-1, END-2 |', 'L04b | END-1 |')
+    const result = run(mixed)
+    assert.isTrue(result.isSplitPr)
+    assert.isFalse(result.gates[1].ok)
+    assert.include(result.gates[1].message, 'END-2 passé de L05 à L04b')
+
+    // The dependencies of another lot keep their list and their order.
+    const chain = base.replace('L04 | END-1', 'L04, L01 | END-1')
+    const chainSplit = split.replace('L04 | END-1', 'L04, L01 | END-1')
+    assert.isTrue(roadmapPr(chain, chainSplit).gates[1].ok)
+    for (const dependsOn of ['L04 | END-1', 'L01, L04 | END-1']) {
+      const head = chainSplit.replace('L04, L01 | END-1', dependsOn)
+      assert.isTrue(roadmapPr(chain, head).isSplitPr, dependsOn)
+      assert.isFalse(roadmapPr(chain, head).gates[1].ok, dependsOn)
+      assert.isTrue(roadmapPr(chain, head, decided('L05')).gates[1].ok, dependsOn)
+    }
+
+    // A lot replaced by its parts keeps its place, and all its criteria go to them.
+    const parts =
+      '| L03a | Listes 1 | ordinaire | L01 | LST-1 | à faire |\n' +
+      '| L03b | Listes 2 | ordinaire | L03a | LST-2 | à faire |\n'
+    const later = base
+      .replace(l03, '')
+      .replace('surveillé | L03 |', 'surveillé | L03b |')
+      .replace('END-2 | à faire |\n', `END-2 | à faire |\n${parts}`)
+    assert.isTrue(run(later).isSplitPr)
+    assert.isFalse(run(later).gates[1].ok)
+    assert.isTrue(run(later, decided('L03')).gates[1].ok)
+    const wide = base.replace('LST-1, LST-2 |', 'LST-1, LST-2, LST-3 |')
+    const leaked = base
+      .replace(l03, parts)
+      .replace('L03 | WSH-1, WSH-2 |', 'L03b | WSH-1, WSH-2, LST-3 |')
+    assert.isTrue(roadmapPr(wide, leaked).isSplitPr)
+    assert.isFalse(roadmapPr(wide, leaked).gates[1].ok)
+    assert.include(roadmapPr(wide, leaked).gates[1].message, 'lot L03 retiré')
+
+    // Renaming a lot under cover of another split is not a split.
+    const renamed = split.replace('| L05 | Fin', '| L06 | Fin')
+    assert.isTrue(run(renamed).isSplitPr)
+    assert.isFalse(run(renamed).gates[1].ok)
+  })
+})
+
+test.group('scripts/gates — finding lines in reviews', () => {
+  const reviewGate = (bodyExtra: string, bloquants = 0) =>
+    evaluateGates(
+      validL01Pr({
+        comments: [
+          makeReviewComment({ bodyExtra, bloquants }),
+          makeReviewComment({ id: 2, kind: 'attaque' }),
+        ],
+      })
+    ).gates[3]
+
+  test('G1: a bullet about a lot or a version is not a finding', ({ assert }) => {
+    const prose = [
+      '- L02 passé à « fait » sans erreur.',
+      '- L03 (dépendance, commande) : passe.',
+      '- v1 reste dans le périmètre prévu.',
+      '* L100 relu avec sa spec.',
+    ]
+    assert.deepEqual(
+      prose.filter((line) => !reviewGate(line).ok),
+      []
+    )
+    const refused = [
+      '- L02 — critique — `a.ts:1` — Scenario',
+      '- L02 — contenu relu',
+      '- L02: contenu relu',
+      '- L02 à corriger dans la spec',
+      '- L02 critique `a.ts:1` Scenario',
+      '- L02  — contenu relu',
+      '- L02 (Suggestion) relire la spec',
+      '- L02 bloquant',
+      '- L02 (_bloquant_)',
+      '- **L02** relu',
+      '- L2 relu avec sa spec',
+      '- V1 relu avec sa spec',
+      '- R1 relu avec sa spec',
+      '- r1 relu avec sa spec',
+      '- v1 — critique — `a.ts:1` — Scenario',
+    ]
+    assert.deepEqual(
+      refused.filter((line) => reviewGate(line).ok),
+      []
+    )
+    assert.include(reviewGate(refused[1]).message, 'fichier:ligne')
+    assert.isFalse(reviewGate('- L02 — bloquant — `a.ts:1` — Scenario').ok)
+  })
+
+  test('G1: a finding may cite a line range or a bracketed path', ({ assert }) => {
+    const locations = [
+      '`app/x.ts:12-18`',
+      '`app/x.ts:12–18`',
+      'app/x.ts:12-18',
+      '`pages/[id].vue:3`',
+      '`pages/[...slug]/[[tab]].vue:3-9`',
+      '`app/x.ts:12-18`, `pages/[id].vue:3`',
+    ]
+    for (const location of locations) {
+      assert.isTrue(reviewGate(`- R1 — à corriger — ${location} — Scenario`).ok, location)
+      const blocking = reviewGate(`- R1 — bloquant — ${location} — Scenario`, 1).message
+      assert.notInclude(blocking, 'illisible')
+      assert.include(blocking, 'bloquant R1 non résolu')
+    }
+    for (const location of [
+      '`app/x.ts`',
+      '`app/x.ts:12-`',
+      '`app/x.ts:-18`',
+      '`app/x.ts:12-18-20`',
+      '`pages/[id.vue:3`',
+      '`pages/id].vue:3`',
+      '`pages/[].vue:3`',
+      '`pages/[id].vue`',
+    ]) {
+      assert.isFalse(reviewGate(`- R1 — à corriger — ${location} — Scenario`).ok, location)
+    }
+  })
+
+  test('R75: a finding may carry its identifier in either bold', ({ assert }) => {
+    for (const id of ['**R1**', '__R1__']) {
+      const minor = reviewGate(`- ${id} — à corriger — \`app/x.ts:1\` — Scenario`)
+      assert.isTrue(minor.ok, minor.message)
+      const blocking = `- ${id} — bloquant — \`app/x.ts:1\` — Scenario`
+      assert.include(reviewGate(blocking, 1).message, 'bloquant R1 non résolu')
+      assert.isFalse(reviewGate(blocking).ok, id)
+    }
+  })
+
+  test('G2: an underlined severity outside a finding line is refused', ({ assert }) => {
+    const refused = [
+      'Un défaut _bloquant_ reste ouvert.',
+      'Un défaut __bloquant__ reste ouvert.',
+      'Des écarts ___bloquants___ restent ouverts.',
+      'Faille _Bloquante_.',
+      '_bloquant : a.ts:1_',
+      'Un défaut *bloquant* reste ouvert.',
+    ]
+    assert.deepEqual(
+      refused.filter((line) => reviewGate(line).ok),
+      []
+    )
+    assert.isTrue(reviewGate('- R1 — fermé. Ancien _bloquant_.').ok)
+    assert.isTrue(reviewGate('Aucun _blocage_ constaté.').ok)
+  })
+
+  test('R73: a severity hint is a whole word', ({ assert }) => {
+    for (const line of [
+      '- L02 corrigerait le problème au prochain jalon.',
+      '- v1 suggestionne un autre ordre.',
+      'Le débloquant attendu est arrivé.',
+      'Le bloquantisme est un mot inventé.',
+    ]) {
+      assert.isTrue(reviewGate(line).ok, line)
+    }
+    for (const line of [
+      '- L02 à corriger',
+      '- L02 (à _corriger_) relire',
+      '- L02 À CORRIGER : relire la spec',
+      '- L02 Suggestions de relecture',
+      '- L02 _suggestion_ relire',
+      '- L02 relire a.ts:1',
+      'Deux défauts bloquants.',
+      'Une faille bloquante·s.',
+      'Un défaut (bloquant).',
+    ]) {
+      assert.isFalse(reviewGate(line).ok, line)
+    }
+  })
+})
+
+test.group('scripts/gates — both paths of a renamed file count', () => {
+  const renamed = (
+    previousFilename: string,
+    filename: string,
+    baseContent: string,
+    headContent = baseContent
+  ) => ({ filename, previousFilename, status: 'renamed', baseContent, headContent })
+  const gates = (...files: PullRequestFile[]) => evaluateGates(validL01Pr({ files })).gates
+
+  test('R71: a spec renamed out of the specs keeps its criteria under gate 5', ({ assert }) => {
+    const one = '- **LST-1** First text.\n- **LST-2** Second text.'
+    const two = {
+      filename: 'docs/features/two.md',
+      status: 'modified',
+      baseContent: '',
+      headContent: '- **LST-1** Weaker text.',
+    }
+    const left = gates(renamed('docs/features/one.md', 'docs/notes.md', one), two)[4]
+    assert.isFalse(left.ok)
+    for (const id of ['LST-1', 'LST-2']) {
+      assert.include(
+        left.message,
+        `critère ${id} retiré ou réécrit dans docs/notes.md (ancien : docs/features/one.md)`
+      )
+    }
+    // Between two specs, only what changes is reported; a spec made from a note loses nothing.
+    assert.isTrue(gates(renamed('docs/features/one.md', 'docs/features/1.md', one))[4].ok)
+    const rewritten = gates(
+      renamed('docs/features/one.md', 'docs/features/1.md', one, one.replace('First', 'Other'))
+    )[4]
+    assert.include(rewritten.message, 'critère LST-1 retiré ou réécrit dans docs/features/1.md')
+    assert.notInclude(rewritten.message, 'LST-2')
+    assert.isTrue(gates(renamed('docs/notes.md', 'docs/features/1.md', one, two.headContent))[4].ok)
+
+    const unreadable = {
+      ...renamed('docs/features/one.md', 'docs/notes.md', ''),
+      headContent: undefined,
+    }
+    assert.include(gates(unreadable)[4].message, 'contenu indisponible')
+  })
+
+  test('R71: a lint configuration or a test renamed away is reported', ({ assert }) => {
+    const config = gates(renamed('eslint.config.js', 'docs/old_eslint.txt', 'export default []'))[4]
+    assert.isFalse(config.ok)
+    assert.include(config.message, 'configuration lint/TypeScript modifiée')
+    assert.include(config.message, 'eslint.config.js')
+    assert.isFalse(gates(renamed('docs/a.txt', 'eslint.config.js', 'export default []'))[4].ok)
+
+    const spec = `test('works', ({ assert }) => { assert.isTrue(true) })`
+    const helper = 'export const add = (a: number, b: number) => a + b'
+    for (const [from, to, source] of [
+      ['tests/unit/a.spec.ts', 'tests/unit/a.ts', spec],
+      ['tests/unit/a.spec.ts', 'tests/functional/a.spec.ts', spec],
+      ['tests/helpers/add.ts', 'app/add.ts', helper],
+      ['tests/helpers/add.ts', 'tests/helpers/add.txt', helper],
+    ]) {
+      const result = gates(renamed(from, to, source))[4]
+      assert.isFalse(result.ok, to)
+      assert.include(result.message, `renommé hors de sa suite : ${from} -> ${to}`)
+    }
+    assert.isTrue(gates(renamed('tests/unit/a.spec.ts', 'tests/unit/b.spec.ts', spec))[4].ok)
+    assert.isTrue(gates(renamed('tests/helpers/add.ts', 'tests/helpers/sum.ts', helper))[4].ok)
+  })
+
+  test('R71: a directive counts only once its file is code', ({ assert }) => {
+    const source = '// @ts-nocheck\nexport const a = 1'
+    assert.isFalse(gates(renamed('docs/a.txt', 'app/a.ts', source))[4].ok)
+    assert.isTrue(gates(renamed('app/a.ts', 'docs/a.txt', 'export const a = 1', source))[4].ok)
+    assert.isTrue(gates(renamed('app/a.ts', 'app/b.ts', source))[4].ok)
+    const unreadable = { ...renamed('app/a.ts', 'docs/a.txt', ''), baseContent: undefined }
+    assert.include(gates(unreadable)[4].message, 'contenu indisponible')
+  })
+
+  test('R71: a gate PR allows neither path outside the gates', ({ assert }) => {
+    const mixed = (...files: PullRequestFile[]) =>
+      evaluateGates(
+        validL01Pr({
+          baseRoadmapMarkdown: BASE_ROADMAP_L02_DONE,
+          headRoadmapMarkdown: BASE_ROADMAP_L02_DONE,
+          hasSecrecyRoutesAtHead: true,
+          secrecyRoutesNonEmptyAtHead: true,
+          files,
+          comments: [
+            makeReviewComment({ id: 1, kind: 'relecture' }),
+            makeReviewComment({ id: 2, kind: 'attaque' }),
+          ],
+        })
+      )
+    const code = 'export const a = 1'
+    const gate = renamed('scripts/gates/a.ts', 'scripts/gates/b.ts', code)
+    for (const files of [
+      [renamed('app/a.ts', 'scripts/gates/a.ts', code)],
+      [renamed('scripts/gates/a.ts', 'app/a.ts', code)],
+      [gate, renamed('app/a.ts', 'tests/unit/scripts/a.ts', code)],
+      [gate, renamed('app/a.md', 'docs/a.md', 'Text')],
+    ]) {
+      const result = mixed(...files)
+      assert.isTrue(result.isGateChangePr)
+      assert.isFalse(result.gates[3].ok, files.at(-1)!.filename)
+      assert.include(result.gates[3].message, 'PR séparée')
+    }
+    const pkg = {
+      filename: 'package.json',
+      status: 'modified',
+      baseContent: '{"scripts":{"lint":"eslint ."}}',
+      headContent: '{"scripts":{"lint":"eslint app"}}',
+    }
+    // Without a control script, `package.json` is not a gate.
+    const dependency = { ...pkg, headContent: '{"scripts":{"lint":"eslint ."},"dependencies":{}}' }
+    assert.isFalse(mixed(gate, dependency).gates[3].ok)
+    assert.isTrue(mixed(gate, pkg, renamed('docs/a.md', 'docs/b.md', 'Text')).gates[3].ok)
+  })
+
+  test('R71: a file renamed to the roadmap is not a follow-up PR', ({ assert }) => {
+    const file = renamed('docs/old.md', 'docs/roadmap.md', '', AGREEMENT_ROADMAP)
+    assert.isTrue(agreementPr([]).isFollowUpPr)
+    assert.isFalse(agreementPr([], [], { files: [file] }).isFollowUpPr)
   })
 })
