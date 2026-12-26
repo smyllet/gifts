@@ -172,6 +172,31 @@ test.group('The Variants of a gift', (group) => {
       assert.lengthOf(snapshot.variants, 3)
     })
 
+  test('a Variant replaced by another one just alike is shown as added and removed', async ({
+    assert,
+    client,
+  }) => {
+    const { giver, ids, add, remove } = await reserved(client, [blue, red])
+    await remove(ids[1]!)
+    await add(red)
+    assert.deepEqual(plain(changes(await onlyCard(client, giver))), [
+      'Version: — → Rouge, environ 10 €',
+      'Version: Rouge, environ 10 € → —',
+    ])
+  })
+
+  test('without identifiers, choosing a Variant changed since keeps apart the one of the same name', async ({
+    assert,
+    client,
+  }) => {
+    const { giver, ids } = await reserved(client, [red, dear], { named: false })
+    await db.from('wish_variants').where('id', ids[1]!).update({ price_cents: 2500 })
+    const { gift } = await onlyCard(client, giver)
+    const chosen = await giver.send('put', gift.change!.url, { variantId: ids[1]! })
+    chosen.assertStatus(200)
+    assert.deepEqual(kinds(await onlyCard(client, giver)), [])
+  })
+
   test('choosing the Variant that replaces a lost one of the same name shows no change')
     .with([{ named: true }, { named: false }])
     .run(async ({ assert, client }, options) => {

@@ -208,6 +208,25 @@ test.group('My gifts', (group) => {
       assert.deepEqual(await open('?tab=past'), manages ? [path, 200] : [undefined, 404])
     })
 
+  test('the Manager of a giver gets no link to an archived List that only the giver still reads', async ({
+    assert,
+    client,
+  }) => {
+    const { giver, papy, group: rives } = await giftScene(client)
+    const tom = await makePerson('Tom', [rives])
+    await appoint(papy, tom)
+    const list = await makeList(tom, [rives])
+    const wish = await makeWish(list)
+    await makeReservation(papy, wish)
+    const open = await onlyCard(client, giver, `?person=${papy}`)
+    assert.equal(open.origin!.href, `/wishes/${wish}`)
+    await db.from('lists').where('id', list).update({ archived_at: new Date().toISOString() })
+    const past = await onlyCard(client, giver, `?person=${papy}&tab=past`)
+    assert.isNull(past.origin)
+    const page = await visit(client, giver.cookies, `/wishes/${wish}`)
+    page.assertStatus(404)
+  })
+
   test('buying and releasing work from here, even without access to the List', async ({
     assert,
     client,
