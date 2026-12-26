@@ -907,7 +907,9 @@ test.group('Surprises', (surprises) => {
       'surprise',
       async (...args: Parameters<typeof original>) => {
         const found = await original.apply(SecrecyService, args)
-        await leaveGroup(zoe.id, group)
+        // By the client of the page: its transaction holds the only connection.
+        const [trx] = args
+        await trx.from('group_people').where({ group_id: group, person_id: zoe.id }).delete()
         return found
       }
     )
