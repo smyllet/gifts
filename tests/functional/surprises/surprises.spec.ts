@@ -1002,18 +1002,22 @@ test.group('Surprises', (surprises) => {
   test(
     'LST-9 in the neutral view, every action on a Surprise or a Reservation answers alike, known or not: {$self}'
   )
-    .with(['its author', 'the Recipient', 'who sees nothing of it'])
+    .with(['its author', 'the Recipient', 'the Manager of the Recipient', 'who sees nothing of it'])
     .run(async ({ assert, client }, who) => {
       const { boss, owner, author, group, papy, list } = await surpriseScene(client)
       const surprise = await makeSurprise(list, papy)
       const gift = await makeReservation(paul.id, surprise)
+      const free = await makeSurprise(list, papy, 'Loupe')
       const gone = await makeSurprise(list, papy, 'Boussole')
       const trace = await makeReservation(paul.id, gone)
       const removed = await author.send('delete', `/surprises/${gone}`)
       removed.assertStatus(200)
       // Entered by the List of someone else, in a Group which the Admin shares too.
       const elsewhere = await makeList(zoe.id, [group, await makeGroup('Cimes', admin.id, zoe.id)])
-      const { cookies } = who === 'its author' ? author : who === 'the Recipient' ? owner : boss
+      // Naming Léa as the giver is then acting in her name.
+      if (who === 'the Manager of the Recipient') await appoint(paul.id, lea.id)
+      const { cookies } =
+        who === 'the Recipient' ? owner : who === 'who sees nothing of it' ? boss : author
       const send = managerApi(
         client,
         await enterNeutralView(client, cookies, `/lists/${elsewhere}`)
@@ -1030,7 +1034,7 @@ test.group('Surprises', (surprises) => {
       })
       const answers = []
       try {
-        for (const id of [surprise, gone, gift, trace, unknown, 'malformed'])
+        for (const id of [surprise, free, gone, gift, trace, unknown, 'malformed'])
           for (const body of [{}, surpriseForm(), { giverId: lea.id }, { status: 'x' }]) {
             answers.push(await send('put', `/surprises/${id}`, body))
             answers.push(await send('delete', `/surprises/${id}`, body))

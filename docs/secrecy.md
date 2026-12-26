@@ -46,7 +46,7 @@ La seconde crée un **angle mort** : si Marie est la seule Manager de Papy, pers
 | Ordre des Souhaits | Ne dépend jamais des Réservations |
 | Identifiants | UUID partout, jamais de numéro qui se suit : un trou révélerait une Surprise |
 | Ressource secrète appelée par D (URL d'une Surprise, d'une Réservation, de son image) | 404, identique à celle d'un identifiant qui n'existe pas. En Vue neutre, toute action sur une Surprise ou une Réservation reçoit le même 409, pour tout lecteur et tout identifiant, sans que celui-ci soit cherché |
-| D, ou son Manager en son nom, essaie de réserver sur la Liste de D | 404, **avant** de regarder si le Souhait est déjà réservé |
+| D, ou son Manager en son nom, essaie de réserver sur la Liste de D | 404, **avant** de regarder si le Souhait ou la Surprise est déjà réservé. En Vue neutre, réserver une Surprise reçoit le 409 de la ligne précédente ; proposer une Surprise ou réserver un Souhait garde ce 404 |
 | Image d'un Souhait retiré par D | 404 pour D, même si elle est conservée pour la personne qui avait réservé |
 | « Mes cadeaux » de Papy, lus par sa Manager Marie | Les cadeaux destinés à Marie n'y figurent pas, et rien ne signale leur absence |
 | Notifications | Jamais créées pour D si elles portent sur un cadeau qui lui est destiné, même quand D est Manager de la personne qui offre |
@@ -71,6 +71,7 @@ Le secret ne repose pas sur l'attention de celui qui écrit une page.
   Il n'existe aucune méthode de lecture sans lecteur.
 - Pour une Liste, il rend `null` quand le lecteur n'a droit à rien. Le transformer envoie alors `secrets: null`, la même valeur pour D, pour la Vue neutre et pour l'Invité qui n'a pas répondu.
 - Les actions de D qui touchent une Réservation (modifier, retirer, marquer reçu, supprimer la Liste) appellent `SecrecyService` dans leur transaction. Ces méthodes ne rendent **rien** (`Promise<void>`) : l'appelant ne peut donc pas laisser fuir une différence.
+- Le contrôle d'accès et la lecture du Secret voient le **même état** de la base : une seule requête, ou une seule transaction, celle de l'appelant s'il en a une. Sinon un lecteur qui perd la Liste entre les deux recevrait ce qui a été réservé ou proposé ensuite. Une méthode de lecture qui ne sert qu'aux écritures exige une transaction par son type.
 - Le contrôle du secret a lieu avant tout contrôle d'état (« déjà réservé », « archivée »).
 
 ## Suite anti-spoil

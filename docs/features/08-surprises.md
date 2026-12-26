@@ -13,8 +13,8 @@ Noter sur la Liste de quelqu'un une idée à laquelle il n'a pas pensé, visible
 - L'auteur et ses Managers peuvent la modifier et la retirer. Si quelqu'un d'autre l'a réservée, il est prévenu et garde une trace, comme pour un Souhait. Un Admin qui voit la Liste peut la retirer, sauf s'il en est le Destinataire.
 - Elle disparaît avec la Liste. Elle n'est jamais copiée ([14](14-after-occasion.md)) et n'apparaît jamais par un lien de partage.
 - Impossible d'en ajouter sur une Liste archivée.
-- Proposer ou réserver au nom du Destinataire répond 404 à son Manager, avant tout contrôle d'état ou du formulaire, comme pour un Souhait. Qui ne le gère pas reçoit la réponse faite pour une Personne inconnue.
-- Un auteur qui ne voit plus la Liste ne voit plus sa Surprise et reçoit 404. Ses Managers qui voient la Liste peuvent encore la modifier et la retirer.
+- Proposer au nom du Destinataire répond 404 à son Manager, dans les deux vues, avant tout contrôle d'état ou du formulaire. Réserver en son nom aussi, mais hors Vue neutre seulement : en Vue neutre, le 409 commun passe avant (voir plus bas). Qui ne le gère pas reçoit la réponse faite pour une Personne inconnue.
+- Un auteur qui ne voit plus la Liste ne voit plus sa Surprise et reçoit 404 (hors Vue neutre pour une action). Ses Managers qui voient la Liste peuvent encore la modifier et la retirer.
 - Une Surprise n'a pas de page en [Vue neutre](05-lists.md) : son adresse et son image y répondent 404. Proposer, modifier, retirer ou réserver y reçoit le même refus 409 que pour un Souhait. Pour modifier, retirer ou réserver, ce refus passe avant tout : l'identifiant n'est pas cherché, et un 404 ne dit donc jamais quelle Surprise a existé. Le Destinataire y reçoit ce 409 pour une Surprise réelle comme pour un identifiant inventé, et 404 pour les deux hors Vue neutre. Proposer désigne une Liste, qui n'est pas un secret : son 404 passe avant.
 - Pour le Destinataire, l'adresse d'une Surprise répond 404, et rien n'indique que la fonction existe sur sa Liste.
 
