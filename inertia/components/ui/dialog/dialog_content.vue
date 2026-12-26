@@ -27,6 +27,12 @@ function onClose() {
   emit('close')
 }
 
+/** From one end of the panel to the other, the focus trap moves the focus without scrolling. */
+function keepInSight({ target }: FocusEvent) {
+  const focused = target as HTMLElement
+  if (focused.matches(':focus-visible')) focused.scrollIntoView({ block: 'nearest' })
+}
+
 defineExpose({ element, show, close })
 </script>
 
@@ -49,6 +55,7 @@ defineExpose({ element, show, close })
           aria-modal="true"
           @cancel.prevent="!busy && close()"
           @close="onClose"
+          @focusin="keepInSight"
         >
           <Button
             type="button"

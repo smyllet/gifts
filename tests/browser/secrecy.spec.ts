@@ -66,6 +66,21 @@ test('SEC-8 nothing D receives or reads on a whole journey holds a witness', asy
   await panel.getByRole('radio', { name: 'CANARY-WARD' }).check()
   await panel.getByRole('button', { name: 'CANARY-WARD l’offre' }).click()
   await card(giver.page, 'Écharpe').getByText('Réservé par CANARY-WARD').waitFor()
+  // Then two Surprises: one still free, the other given at once in the name of someone else.
+  await giver.page.getByRole('button', { name: 'Proposer une surprise' }).click()
+  await panel.getByLabel('Titre').fill('CANARY-FREE')
+  await panel.getByLabel('Note').fill('CANARY-NOTE')
+  await panel.getByRole('radio', { name: 'Moi' }).check()
+  await panel.getByRole('button', { name: 'Proposer', exact: true }).click()
+  await card(giver.page, 'CANARY-FREE').getByText('Proposée par toi').waitFor()
+  await giver.page.getByRole('button', { name: 'Proposer une surprise' }).click()
+  await panel.getByLabel('Titre').fill('CANARY-GIVEN')
+  await panel.getByRole('radio', { name: 'CANARY-WARD' }).check()
+  await panel.getByRole('checkbox', { name: 'CANARY-WARD l’offre' }).check()
+  await panel.getByRole('button', { name: 'Proposer', exact: true }).click()
+  await card(giver.page, 'CANARY-GIVEN').getByText('Réservé par CANARY-WARD').waitFor()
+  const link = giver.page.getByRole('link', { name: 'CANARY-GIVEN', exact: true })
+  const surprise = new URL((await link.getAttribute('href'))!, production.httpsUrl).href
   await giverContext.close()
   // Without a common Group, D has no other reason to meet these names.
   leaveGroup('c001', 'CANARY-GIVER')
@@ -77,7 +92,7 @@ test('SEC-8 nothing D receives or reads on a whole journey holds a witness', asy
         "UPDATE reservations SET snapshot = json_set(snapshot, '$.title', 'CANARY-COPY') WHERE list_id = ?"
       )
       .run(list.split('/').at(-1)!)
-    assert.equal(changes, 2)
+    assert.equal(changes, 3)
   }
 
   // Another member meets the witnesses on the same pages, in the answers and on screen.
@@ -85,8 +100,11 @@ test('SEC-8 nothing D receives or reads on a whole journey holds a witness', asy
   const theirs = production.recordAnswers()
   await browse(other.page, list)
   await other.page.getByText('Acheté par CANARY-GIVER').waitFor()
+  await other.page.getByRole('link', { name: 'CANARY-GIVEN', exact: true }).click()
+  await other.page.waitForURL(surprise)
+  await other.page.getByText('Proposée par CANARY-WARD').waitFor()
   await other.page.waitForLoadState('networkidle')
-  for (const url of [list, lantern]) {
+  for (const url of [list, lantern, surprise]) {
     const { pathname } = new URL(url)
     assert.isTrue(met.includes(pathname), pathname)
     assert.isTrue(
@@ -120,6 +138,10 @@ test('SEC-8 nothing D receives or reads on a whole journey holds a witness', asy
   await read()
   await page.goto(`${production.httpsUrl}/my-lists`)
   await read()
+  for (const address of [surprise, `${surprise}?view=neutral`]) {
+    assert.equal((await page.goto(address))!.status(), 404)
+    await read()
+  }
   await page.goto(lantern)
   await read()
   await act('Lanterne', 'Modifier')
@@ -155,6 +177,7 @@ test('SEC-8 nothing D receives or reads on a whole journey holds a witness', asy
 
   assert.isAbove(texts.length, 15)
   assert.notInclude(texts.join('\n'), 'CANARY-')
+  assert.notMatch(texts.join('\n'), /surprise/i)
   assert.deepEqual(sightings, [])
   assert.deepEqual(
     answers.filter((answer) => answer.includes('CANARY-')),

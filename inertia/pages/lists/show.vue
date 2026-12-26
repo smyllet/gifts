@@ -10,6 +10,7 @@ import GiftPanels from '~/components/gift_panels.vue'
 import NeutralPanel from '~/components/neutral_panel.vue'
 import PersonAvatar from '~/components/person_avatar.vue'
 import SecrecyBanner from '~/components/secrecy_banner.vue'
+import SurpriseSection from '~/components/surprise_section.vue'
 import { Button } from '~/components/ui/button'
 import Card from '~/components/ui/card.vue'
 import DropdownMenuItem from '~/components/ui/dropdown-menu/dropdown_menu_item.vue'
@@ -23,7 +24,7 @@ import { useFlashStatus } from '~/composables/flash_status'
 import { useGiftStatus } from '~/composables/gift_status'
 import AppLayout from '~/layouts/app_layout.vue'
 import type {
-  GiftSecrets,
+  ListSecrets,
   NeutralView,
   PageShell,
   PersonAppearance,
@@ -48,7 +49,7 @@ const props = defineProps<
     } | null
     removal: { url: string; title: string } | null
     wishes: Wish[]
-    secrets: GiftSecrets | null
+    secrets: ListSecrets | null
     neutral: NeutralView | null
     wishActions: { storeUrl: string; orderUrl: string; warning: string | null } | null
     imagesUrl: string
@@ -183,6 +184,16 @@ function menuTrigger(id: string) {
           <template v-if="wishActions">{{ labels.no_wishes_help }}</template>
         </Card>
       </section>
+      <SurpriseSection
+        v-if="secrets?.surprises"
+        :surprises="secrets.surprises"
+        :gifts="gifts"
+        :gift-labels="secrets.labels"
+        :labels="labels"
+        :wish-labels="wishLabels"
+        :images-url="imagesUrl"
+        :announce="announceGift"
+      />
     </div>
     <GiftPanels
       v-if="secrets"

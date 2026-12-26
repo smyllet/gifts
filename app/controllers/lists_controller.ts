@@ -11,7 +11,8 @@ import { groupsOf, sharedGroups, visibleLists, type Person } from '#services/lis
 import { managersFor } from '#services/managers'
 import { neutralView, strays, toNeutral } from '#services/neutral_view'
 import { pageShell } from '#services/page_shell'
-import { giftSecrets } from '#services/reservation_presenter'
+import { giftContext, giftSecrets } from '#services/reservation_presenter'
+import { surpriseSection } from '#services/surprise_presenter'
 import { wishCards, wishLabels, wishWarning } from '#services/wish_presenter'
 import { createListValidator, updateListValidator } from '#validators/list'
 
@@ -38,6 +39,7 @@ export default class ListsController {
     const changes = manages && !neutral?.active
     const archived = list.archived_at !== null
     const editable = changes && !archived
+    const gifts = neutral?.active ? null : await giftContext(ctx, client, list, person)
     const shared = await sharedGroups(client, manages ? [list.id] : [])
     const groups = shared.get(list.id) ?? []
     const sharing = async () => {
@@ -83,7 +85,10 @@ export default class ListsController {
           }
         : null,
       neutral,
-      secrets: neutral?.active ? null : await giftSecrets(ctx, client, list, person),
+      secrets: gifts && {
+        ...(await giftSecrets(ctx, client, list, gifts)),
+        surprises: await surpriseSection(ctx, client, list, person, gifts),
+      },
       imagesUrl: url.urlFor('images.store'),
       labels: listLabels(ctx),
       wishLabels: wishLabels(ctx),

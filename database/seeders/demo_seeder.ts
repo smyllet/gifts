@@ -12,7 +12,7 @@ import { today } from '#services/list_presenter'
 import env from '#start/env'
 import { SecrecyService } from '#secrecy/secrecy_service'
 import { personViewer } from '#secrecy/viewer'
-import { demoReservations, demoWishes } from '../demo_wishes.js'
+import { demoReservations, demoSurprises, demoWishes } from '../demo_wishes.js'
 
 const demoInvitee = {
   id: '019b3f42-8500-7010-8000-000000000003',
@@ -182,6 +182,7 @@ export default class DemoSeeder extends BaseSeeder {
     })
     for (const [rank, wish] of demoWishes.entries()) await this.addWish(rank, wish)
     await db.transaction((trx) => this.addReservations(trx))
+    await this.addSurprises()
     if (token) {
       const path = router.urlBuilder.urlFor('invitations.show', { token })
       process.stdout.write(`${new URL(path, env.get('APP_URL')).href}\n`)
@@ -239,6 +240,38 @@ export default class DemoSeeder extends BaseSeeder {
       .from('list_groups')
       .where({ list_id: demoLists()[8]!.id, group_id: demoGroups.clearing })
       .delete()
+  }
+
+  /** Once too, and by their own rule: a demo made before the Surprises already has Reservations. */
+  private async addSurprises() {
+    if (await db.from('surprises').first()) return
+    const imageIds: Array<string | null> = []
+    for (const [rank, { author, image }] of demoSurprises.entries())
+      imageIds.push(await this.addImage(900 + rank, demoPeople[author]!.id, image))
+    await db.transaction(async (trx) => {
+      for (const [rank, surprise] of demoSurprises.entries()) {
+        const id = demoId('40', rank)
+        const list = demoLists()[surprise.list]!
+        await trx.table('surprises').insert({
+          id,
+          list_id: list.id,
+          author_person_id: surprise.managed ? managedPersonId : demoPeople[surprise.author]!.id,
+          title: surprise.title,
+          note: surprise.note ?? null,
+          url: surprise.url ?? null,
+          price_cents: surprise.price ?? null,
+          image_id: imageIds[rank],
+        })
+        if (surprise.reserved === undefined) continue
+        const giverId = demoPeople[surprise.reserved]!.id
+        const actor = personViewer(giverId)
+        const gift = await SecrecyService.giftableSurprise(trx, actor, id)
+        if (!gift) continue
+        await SecrecyService.reserve(trx, actor, gift, { giverId, variantId: null })
+        if (surprise.bought)
+          await trx.from('reservations').where('surprise_id', id).update({ status: 'bought' })
+      }
+    })
   }
 
   private async addImage(rank: number, personId: string, name?: string) {

@@ -7,7 +7,7 @@ type Description = {
   imageId: string | null
 }
 
-/** What the Wish said when it was reserved. It outlives the Wish. */
+/** What the Wish or the Surprise said when it was reserved. It outlives them. */
 export type Snapshot = {
   recipientName: string
   listName: string
@@ -41,6 +41,9 @@ export default class Reservation extends BaseModel {
 
   @column()
   declare wishId: string | null
+
+  @column()
+  declare surpriseId: string | null
 
   @column()
   declare variantId: string | null

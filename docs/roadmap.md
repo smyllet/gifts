@@ -43,7 +43,7 @@ Consignes :
 | L08 | Souhaits, variantes, ordre, images | ordinaire | L07 | WSH-1, WSH-2, WSH-3, WSH-4, WSH-5, WSH-6, WSH-7, WSH-8, WSH-9, WSH-12, WSH-13 | fait |
 | L09 | `SecrecyService`, réserver pour soi, copie et retrait, suite anti-spoil | sensible | L08 | RSV-1, RSV-2, RSV-5, RSV-6, RSV-10, RSV-11, RSV-13, WSH-10, SEC-2, SEC-3, SEC-5, SEC-6, SEC-7 | fait |
 | L10 | Réserver au nom de quelqu'un, libération par un Admin, perte d'accès, suppressions, Vue neutre | sensible | L09 | RSV-3, RSV-4, RSV-7, RSV-8, RSV-9, RSV-12, RSV-14, MGR-10, LST-9, ADM-8, ADM-9, ADM-10, SEC-8 | fait |
-| L11 | Surprises | sensible | L10 | SUR-1, SUR-2, SUR-3, SUR-4, SUR-5, SUR-6, SUR-7, SUR-9, ADM-3, LST-13 | à faire |
+| L11 | Surprises | sensible | L10 | SUR-1, SUR-2, SUR-3, SUR-4, SUR-5, SUR-6, SUR-7, SUR-9, ADM-3, LST-13 | fait |
 | L12 | Mes cadeaux | surveillé | L11 | GFT-1, GFT-2, GFT-3, GFT-4, GFT-5, GFT-6, GFT-7, GFT-8, GFT-9, GFT-10, GFT-11, MGR-3, WSH-11 | à faire |
 
 ## Jalon 3 — v1
@@ -63,9 +63,6 @@ _Aucune._
 - **I3** → L17 (Notifications) : en Vue neutre, ni nombre ni indication de nouveauté, pas même une pastille. L'écrire dans `docs/features/13-notifications.md` et étendre le scénario SEC-4 à un membre qui a une Notification non lue.
 - **A98** → L12 (entretien des images) : `POST /images` n'a pas de limite de débit et une image jamais rattachée reste sur le disque. Un Compte peut donc le remplir.
 - **A106** → L12 : `finish`, dans `inertia/account_history.ts:36`, n'est couvert par aucun test.
-- **R49** → L11 : un cookie de Vue neutre d'avant la mise à jour réactive la Vue neutre si la réponse à « Quitter la Vue neutre » se perd (`app/services/neutral_view.ts:80`).
-- **R50** → L11 : une adresse de plus de 2 048 caractères est renvoyée à l'accueil quand la copie du cookie de Vue neutre manque (`app/middleware/neutral_view_middleware.ts:19`).
-- **V77** → L11 : le bandeau de la Vue neutre est trop haut à partir de 768 px (`inertia/css/app.css:1915`).
 - **B1** → L13, par une PR de portes au début du jalon 3 : un accord creux (« non nécessaire », « à obtenir ») ou sur un autre sujet passe encore. Exiger les identifiants touchés et lister dans la sortie les changements couverts.
 - **B2** → L13, par la même PR : permettre, avec accord, de corriger le texte d'un critère d'un lot fait, de le déplacer dans une autre spec, d'abandonner un critère ou un lot, de fusionner deux lots à faire.
 - **B3** → L13, par la même PR : une scission ne doit pas sortir un critère d'un lot « en attente » sans accord.

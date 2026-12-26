@@ -86,7 +86,8 @@ async function attach(trx: TransactionClientContract, me: string, imageId: strin
   if (Number(claimed) !== 1) throw new WishRefusal(field, 'image')
 }
 
-async function columns(
+/** What a Wish, a Variant and a Surprise share. A new image is claimed by its sender. */
+export async function columns(
   trx: TransactionClientContract,
   me: string,
   input: Pick<WishInput, 'url' | 'priceCents' | 'imageId'>,

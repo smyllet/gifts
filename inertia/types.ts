@@ -65,9 +65,7 @@ export type ManagerChoice = PersonAppearance & { id: string }
 
 export type WishImage = { id: string; url: string }
 export type WishFields = { price: string; url: string; image: WishImage | null }
-export type WishValues = WishFields & {
-  title: string
-  note: string
+export type WishValues = SurpriseValues & {
   isFavorite: boolean
   variants: Array<WishFields & { id?: string; name: string; isPreferred: boolean }>
 }
@@ -83,7 +81,7 @@ export type WishCard = {
   href: string
   title: string
   price: string | null
-  favorite: boolean
+  favorite?: boolean
   image: string | null
   edit: WishEdit | null
 }
@@ -108,13 +106,43 @@ export type GiftState = {
   } | null
   variants: Array<{ id: string; name: string; preferred: boolean; price: string | null }>
 }
-export type GiftSecrets = {
+/** What a page needs to speak of Reservations, whatever is given. */
+export type GiftTexts = {
   notice: string
   giveTitle: string
   giveHelp: string
   givers: Array<PersonAppearance & { id: string; text: string; help: string }>
   labels: Record<string, string>
+}
+export type GiftSecrets = GiftTexts & {
   wishes: Record<string, GiftState>
+}
+export type ListSecrets = GiftSecrets & { surprises: SurpriseSection | null }
+export type SurpriseValues = WishFields & { title: string; note: string }
+export type SurpriseEdit = { url: string; values: SurpriseValues }
+export type SurpriseRemoval = { url: string; title: string }
+export type Proposer = { person: PersonAppearance | null; text: string }
+export type SurpriseItem = {
+  id: string
+  href: string
+  title: string
+  price: string | null
+  image: string | null
+  gift: GiftState
+  edit: SurpriseEdit | null
+  removal: SurpriseRemoval | null
+  proposer: Proposer
+}
+export type SurpriseSection = {
+  title: string
+  help: string
+  formHelp: string
+  labels: Record<string, string>
+  propose: {
+    url: string
+    authors: Array<PersonAppearance & { id: string; proposes: string | null; giving: string }>
+  } | null
+  items: SurpriseItem[]
 }
 /** The neutral view of a List shows no Secret. The Recipient, who reads none, is not offered it. */
 export type NeutralView = {

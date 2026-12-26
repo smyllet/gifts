@@ -62,8 +62,8 @@ Un Souhait pris reste à sa place dans la Liste, atténué mais lisible.
 ## Actions
 - Une seule action principale par écran. Les autres sont dans `⋯`.
 - Une action qui retire quelque chose demande une confirmation, qui nomme ce qui est retiré. Son texte ne dépend jamais d'un secret. Quand plusieurs lignes portent la même action (« Retirer », « Renoncer »), le libellé accessible du bouton nomme la Personne ou l'appareil.
-- Après une action, une notification brève dit ce qui a été fait. Sur une Liste et un Souhait, elle flotte en bas de la fenêtre, au-dessus de la navigation et de la barre d'action. Le bouton d'une action directe affiche « Un instant… » jusqu'à la page à jour. Ni la notification ni la barre d'action ne couvrent l'élément qui a le focus au clavier.
-- Formulaire court dans un panneau qui monte du bas sur téléphone, dans une fenêtre sur ordinateur. Une saisie n'est pas perdue en cas d'erreur réseau ou de validation.
+- Après une action, une notification brève dit ce qui a été fait. Sur une Liste et un Souhait, elle flotte en bas de la fenêtre, au-dessus de la navigation et de la barre d'action. Le bouton d'une action directe affiche « Un instant… » jusqu'à la page à jour. Ni la notification, ni la barre d'action, ni la navigation ne couvrent l'élément qui a le focus au clavier.
+- Formulaire court dans un panneau qui monte du bas sur téléphone, dans une fenêtre sur ordinateur. Une saisie n'est pas perdue en cas d'erreur réseau ou de validation. Le focus va alors au champ refusé, sinon au message d'erreur, qui est visible et annoncé. Dans un panneau plus haut que l'écran, l'élément qui reçoit le focus au clavier est amené à la vue.
 - Ajouter des gens ou des Groupes se fait par cases à cocher, plusieurs à la fois.
 - Une page sans contenu dit quoi faire ensuite.
 - Pour agir au nom de quelqu'un, le nom est écrit dans l'action elle-même : « Papy l'offre », pas un mode global facile à oublier.
@@ -85,6 +85,8 @@ shadcn-vue d'abord (`Button`, `Dialog`, `DropdownMenu`, `Field`, `Checkbox`, `Ra
 - **Accueil** : les Personnes par Groupe, leurs Listes sous leur nom. Sur téléphone, le nom de l'application reste au-dessus du titre. Sans Groupe, ou seul dans un Groupe, une phrase le dit. La déconnexion est dans Moi.
 - **Mes listes** : les miennes, puis celles de chaque Personne gérée, puis « Archivées ». Chaque bouton « Créer » donne accès aux seuls Groupes de la Personne concernée.
 - **Page d'une Liste** : le partage et le menu `⋯` n'apparaissent que pour le Destinataire et ses Managers. Une Liste archivée n'a que « Supprimer la liste » dans son menu. « Changer l'ordre » y apparaît à partir de deux Souhaits. Sans Souhait, une phrase le dit et invite ceux qui peuvent en ajouter.
+- **Surprises** : une section après les Souhaits, avec « Proposer une surprise », pour tout lecteur sauf le Destinataire. Elle disparaît en Vue neutre et sur une Liste archivée sans Surprise ; archivée avec des Surprises, elle ne fait que les montrer. Après l'ajout, le focus va à la nouvelle carte.
+- **Page d'une Surprise** : celle d'un Souhait, sans Variante ni coup de cœur, avec « Proposée par ». Elle n'a pas de version neutre.
 - **Moi, appareils** : une carte regroupe les appareils et la fermeture des autres sessions. Après le retrait, le focus va au titre « Mes appareils » si le bouton a disparu. Le QR code et la saisie du code sont deux chemins pour ouvrir un lien d'appareil. Fermer le panneau efface le lien et l'erreur.
 - **Moi, Managers** : le panneau d'ajout explique les droits donnés avant la validation.
 - **Personnes** : les Groupes sont sous le nom. Les badges d’accès sont à droite sur ordinateur, sous le nom sur téléphone et dans le bandeau de la fiche.

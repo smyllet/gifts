@@ -1,5 +1,9 @@
 {
   "messages": {
+    "giverId": {
+      "string": "Choisis une des Personnes proposées.",
+      "uuid": "Choisis une des Personnes proposées."
+    },
     "variantId": {
       "string": "Choisis une des versions proposées.",
       "uuid": "Choisis une des versions proposées."

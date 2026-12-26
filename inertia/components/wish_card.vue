@@ -4,7 +4,12 @@ import { Gift, Heart } from 'lucide-vue-next'
 import GiftStatus from '~/components/gift_status.vue'
 import type { GiftState, WishCard } from '~/types'
 
-defineProps<{ wish: WishCard; gift?: GiftState; wishLabels: Record<string, string> }>()
+/** The card of a Wish or of a Surprise, which has no favourite and says who proposes it. */
+defineProps<{
+  wish: Omit<WishCard, 'edit'>
+  gift?: GiftState
+  wishLabels: Record<string, string>
+}>()
 </script>
 
 <template>
@@ -33,6 +38,7 @@ defineProps<{ wish: WishCard; gift?: GiftState; wishLabels: Record<string, strin
         </div>
         <slot />
       </div>
+      <slot name="proposer" />
       <div v-if="gift" class="wish-foot">
         <GiftStatus v-if="gift.reservation" :reservation="gift.reservation" />
         <slot name="action" />

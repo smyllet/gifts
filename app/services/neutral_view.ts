@@ -23,7 +23,7 @@ function cookieOptions({ session }: HttpContext) {
   return { ...session.config.cookie, httpOnly: false }
 }
 
-/** Every copy received, those of former entries included. */
+/** Every cookie the guard of the `<head>` reads as a copy: former entries, or none, included. */
 function receivedCopies({ request }: HttpContext) {
   return Object.keys(request.cookiesList()).filter(
     (name) => name === neutralViewCookie || name.startsWith(`${neutralViewCookie}-`)
@@ -73,11 +73,6 @@ export async function inNeutralView(ctx: HttpContext, client: QueryClientContrac
 export async function leaveNeutralView(ctx: HttpContext) {
   await db.from('sessions').where('id', ctx.session.sessionId).update({ neutral_entry: null })
   clearCopies(ctx)
-}
-
-/** Before the state was kept with the session, the bare cookie alone held it: it still enters. */
-export async function adoptFormerCookie(ctx: HttpContext) {
-  if (receivedCopies(ctx).includes(neutralViewCookie)) await enterNeutralView(ctx, db.connection())
 }
 
 /** Puts the copies of the browser right; returns whether one was wrong. */

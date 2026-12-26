@@ -13,6 +13,7 @@ import {
   withSessionCookies,
 } from '../helpers/auth.js'
 import { makeReservation } from '../helpers/reservations.js'
+import { makeSurprise } from '../helpers/surprises.js'
 import { makeImage, makeVariants, makeWish } from '../helpers/wishes.js'
 import { observer, observeTwoWorlds } from './two_worlds.js'
 
@@ -57,6 +58,9 @@ test('SEC-9 protects the signed-in home for an Admin and another Account')
           const witnesses = { title: 'CANARY-TITLE', variant: { name: 'CANARY-VARIANT' } }
           await makeReservation(giver.id, wishId, {}, witnesses)
           await makeReservation(giver.id, boughtId, { status: 'bought' }, witnesses)
+          await makeSurprise(listId, giver.id, 'CANARY-SURPRISE')
+          const given = await makeSurprise(listId, null, 'CANARY-SURPRISE')
+          await makeReservation(giver.id, given, {}, witnesses)
         }
         return async () => {
           await db.from('reservations').delete()

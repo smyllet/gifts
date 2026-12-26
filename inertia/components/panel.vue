@@ -19,10 +19,11 @@ const props = defineProps<{
   announce: (message: string) => void
   request: () => { method: 'POST' | 'PUT'; url: string; body: unknown }
 }>()
-const emit = defineEmits<{ refused: [errors: FieldError[]]; conflict: []; close: [] }>()
+const emit = defineEmits<{ refused: [errors: FieldError[]]; conflict: []; saved: []; close: [] }>()
 
 const dialog = ref<InstanceType<typeof DialogContent>>()
 const form = ref<HTMLFormElement>()
+const alert = ref<HTMLElement>()
 const busy = ref(false)
 const error = ref('')
 let opener: HTMLElement | null = null
@@ -87,6 +88,7 @@ async function submit() {
     const result = await response.json()
     if (!dialog.value?.element?.isConnected) return
     if (response.ok) {
+      emit('saved')
       if (stillOpen()) close()
       props.announce(result.message)
       router.reload()
@@ -102,8 +104,9 @@ async function submit() {
       busy.value = false
       await nextTick()
       const refused = form.value?.querySelector<HTMLElement>('[aria-invalid="true"]')
-      if (stillOpen())
-        (refused ?? form.value?.querySelector<HTMLElement>('[type="submit"]'))?.focus()
+      const submitButton = form.value?.querySelector<HTMLElement>('[type="submit"]')
+      // At the top of a panel that may be scrolled to its end: the focus brings the message back.
+      if (stillOpen()) (refused ?? (error.value ? alert.value : submitButton))?.focus()
     }
   }
 }
@@ -121,7 +124,7 @@ defineExpose({ open })
     <form ref="form" class="device-fields" @submit.prevent="submit">
       <DialogTitle tabindex="-1">{{ title }}</DialogTitle>
       <p class="device-status" role="status">{{ busy ? labels.busy : '' }}</p>
-      <p class="device-status" role="alert">{{ error }}</p>
+      <p ref="alert" class="device-status" role="alert" tabindex="-1">{{ error }}</p>
       <DialogDescription v-if="$slots.help" as="div"><slot name="help" /></DialogDescription>
       <slot :busy="busy" />
       <div class="device-actions panel-footer">

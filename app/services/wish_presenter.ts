@@ -33,14 +33,18 @@ export function shownLink(url: string | null) {
   return url === null ? null : { url, domain: new URL(url).hostname.replace(/^www\./, '') }
 }
 
-/** What the form of a Wish starts from. */
-export function wishEdit({ i18n }: HttpContext, wish: Wish, variants: Variant[]) {
-  const url = router.urlBuilder
-  const values = (row: Wish | Variant) => ({
+/** What the fields shared by a Wish, a Variant and a Surprise start from. */
+export function fieldValues(row: Pick<Wish, 'price_cents' | 'url' | 'image_id'>) {
+  return {
     price: row.price_cents === null ? '' : euros(row.price_cents).replaceAll(/\s/g, ''),
     url: row.url ?? '',
     image: row.image_id ? { id: row.image_id, url: imageUrl(row.image_id, 400) } : null,
-  })
+  }
+}
+
+/** What the form of a Wish starts from. */
+export function wishEdit({ i18n }: HttpContext, wish: Wish, variants: Variant[]) {
+  const url = router.urlBuilder
   return {
     url: url.urlFor('wishes.update', { id: wish.id }),
     favoriteUrl: url.urlFor('wishes.favorite', { id: wish.id }),
@@ -50,12 +54,12 @@ export function wishEdit({ i18n }: HttpContext, wish: Wish, variants: Variant[])
       title: wish.title,
       note: wish.note ?? '',
       isFavorite: Boolean(wish.is_favorite),
-      ...values(wish),
+      ...fieldValues(wish),
       variants: variants.map((variant) => ({
         id: variant.id,
         name: variant.name,
         isPreferred: Boolean(variant.is_preferred),
-        ...values(variant),
+        ...fieldValues(variant),
       })),
     },
   }

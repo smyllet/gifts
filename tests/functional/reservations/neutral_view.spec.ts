@@ -169,10 +169,11 @@ test.group('The neutral view of a browser', (group) => {
     for (const id of [free, wish, mine, received, varied])
       for (const body of [{}, { variantId: variant }, { variantId: 12 }, { giverId: papy }])
         answers.push(await send('post', `/wishes/${id}/reservation`, body))
-    for (const id of [own, gift])
+    // A Reservation is a Secret: an unknown one answers like the others.
+    for (const id of [own, gift, unknown])
       for (const body of [{ status: 'bought' }, { variantId: variant }, { status: 'x' }, {}])
         answers.push(await send('put', `/reservations/${id}`, body))
-    for (const id of [own, gift]) answers.push(await send('delete', `/reservations/${id}`))
+    for (const id of [own, gift, unknown]) answers.push(await send('delete', `/reservations/${id}`))
     for (const answer of answers) {
       answer.assertStatus(409)
       answer.assertBody({ message: refusal })
@@ -180,19 +181,14 @@ test.group('The neutral view of a browser', (group) => {
     }
     assert.deepEqual(await db.from('reservations').orderBy('id'), before)
 
-    // Who gets a 404 gets the same one.
+    // Who gets a 404 for a Wish gets the same one.
     const asManager = managerApi(client, await enterNeutralView(client, manager, `/lists/${list}`))
     const papyWish = await makeWish(await makeList(papy, [rives]), 'Loupe')
     const missing = await send('post', `/wishes/${unknown}/reservation`)
     missing.assertStatus(404)
-    for (const answer of [
-      await asManager('post', `/wishes/${papyWish}/reservation`, { giverId: papy }),
-      await send('put', `/reservations/${unknown}`, { status: 'bought' }),
-      await send('delete', `/reservations/${unknown}`),
-    ]) {
-      answer.assertStatus(404)
-      assert.equal(answer.text(), missing.text())
-    }
+    const named = await asManager('post', `/wishes/${papyWish}/reservation`, { giverId: papy })
+    named.assertStatus(404)
+    assert.equal(named.text(), missing.text())
     assert.isNull(await reservationOf(free))
   })
 

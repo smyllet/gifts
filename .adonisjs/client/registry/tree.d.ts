@@ -45,8 +45,17 @@ export interface ApiDefinition {
     destroy: typeof routes['wishes.destroy']
     favorite: typeof routes['wishes.favorite']
   }
+  surprises: {
+    store: typeof routes['surprises.store']
+    show: typeof routes['surprises.show']
+    update: typeof routes['surprises.update']
+    destroy: typeof routes['surprises.destroy']
+  }
   wishReservations: {
     store: typeof routes['wish_reservations.store']
+  }
+  surpriseReservations: {
+    store: typeof routes['surprise_reservations.store']
   }
   reservations: {
     update: typeof routes['reservations.update']

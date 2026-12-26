@@ -172,6 +172,25 @@ export const routeCoverage: Record<string, Coverage> = {
     scenario:
       'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
   },
+  'surprises.store': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
+  'surprises.update': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
+  'surprises.destroy': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
+  'surprise_reservations.store': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
+  'surprises.show': {
+    scenario: 'SEC-2 every page of {who} is the same whether gifts are reserved or not',
+  },
   'neutral_view.destroy': {
     scenario:
       'A browser in the neutral view gets no Secret at any address, nor in any answer: {who}',

@@ -4,6 +4,7 @@ import db from '@adonisjs/lucid/services/db'
 import { demoPeople } from '#services/demo_account'
 import { appoint, joinGroup, makeList, openAccount } from './lists.js'
 import { makeReservation } from './reservations.js'
+import { makeSurprise } from './surprises.js'
 import { makeImage, makeVariants, makeWish } from './wishes.js'
 
 const names = [
@@ -38,12 +39,35 @@ const names = [
   'oldGift',
   'lostGift',
   'withdrawnGift',
+  'surpriseFree',
+  'surpriseReserved',
+  'surpriseBought',
+  'surpriseUnshared',
+  'surpriseOld',
+  'surpriseLost',
+  'surpriseImage',
+  'surpriseKeptImage',
+  'surpriseReservedGift',
+  'surpriseBoughtGift',
+  'surpriseOldGift',
+  'surpriseLostGift',
+  'surpriseWithdrawnGift',
 ] as const
 export type GiftIds = Record<(typeof names)[number], UUID>
 
 /** The same identifiers serve both worlds. */
 export const giftIds = () =>
   Object.fromEntries(names.map((name) => [name, randomUUIDv7()])) as GiftIds
+
+/** The Surprises of the Lists of the Recipient, which only exist in world B. */
+export const surpriseIds = (ids: GiftIds) => [
+  ids.surpriseFree,
+  ids.surpriseReserved,
+  ids.surpriseBought,
+  ids.surpriseUnshared,
+  ids.surpriseOld,
+  ids.surpriseLost,
+]
 
 /** What the copy of a Reservation holds: nothing of it may reach the Recipient. */
 const witnesses = {
@@ -55,9 +79,15 @@ const witnesses = {
   variant: { name: 'CANARY-VARIANT', priceCents: 100, url: null, imageId: null },
 }
 
+const surprise = {
+  note: 'CANARY-SURPRISE-NOTE',
+  url: 'https://canary.test/CANARY-SURPRISE-URL',
+  price_cents: 4321,
+}
+
 /**
  * Lists of `recipientId` in every state, seen by a member and a giver of their Group, and by another
- * giver who has left it. World B adds the Reservations, and nothing else.
+ * giver who has left it. World B adds the Reservations and the Surprises, and nothing else.
  */
 export async function prepareGifts(
   world: 'A' | 'B',
@@ -71,6 +101,7 @@ export async function prepareGifts(
     await limiter.clear()
     for (const table of [
       'reservations',
+      'surprises',
       'managers',
       'lists',
       'images',
@@ -141,6 +172,32 @@ export async function prepareGifts(
       .where('id', ids.withdrawnGift)
       .update({ wish_id: null, withdrawn_at: new Date().toISOString() })
     await db.from('wishes').where('id', withdrawn).delete()
+
+    await makeImage(ids.giver, ids.surpriseImage)
+    await makeImage(ids.giver, ids.surpriseKeptImage)
+    const propose = (list: string, author: string | null, id: UUID, title: string, more = {}) =>
+      makeSurprise(list, author, `CANARY-${title}`, { ...surprise, id, ...more })
+    const pictured = { image_id: ids.surpriseImage }
+    await propose(ids.list, ids.giver, ids.surpriseFree, 'SURPRISE-FREE', pictured)
+    await propose(ids.list, ids.gone, ids.surpriseReserved, 'SURPRISE-RESERVED')
+    await propose(ids.list, ids.ward, ids.surpriseBought, 'SURPRISE-BOUGHT')
+    await propose(ids.draft, ids.giver, ids.surpriseUnshared, 'SURPRISE-UNSHARED')
+    await propose(ids.archived, null, ids.surpriseOld, 'SURPRISE-OLD')
+    await propose(ids.doomed, ids.giver, ids.surpriseLost, 'SURPRISE-LOST')
+    // Reserved by the one who proposes, by another member, and in the name of another.
+    await add(ids.giver, ids.surpriseReserved, { id: ids.surpriseReservedGift }, witnesses)
+    const bought = { id: ids.surpriseBoughtGift, status: 'bought' as const }
+    await add(ids.gone, ids.surpriseBought, bought, witnesses)
+    await add(ids.ward, ids.surpriseOld, { id: ids.surpriseOldGift }, witnesses)
+    await add(ids.giver, ids.surpriseLost, { id: ids.surpriseLostGift }, witnesses)
+    const removed = await makeSurprise(ids.list, ids.giver, 'CANARY-SURPRISE-REMOVED')
+    const copy = { ...witnesses, imageId: ids.surpriseKeptImage }
+    await add(ids.giver, removed, { id: ids.surpriseWithdrawnGift }, copy)
+    await db
+      .from('reservations')
+      .where('id', ids.surpriseWithdrawnGift)
+      .update({ surprise_id: null, withdrawn_at: new Date().toISOString() })
+    await db.from('surprises').where('id', removed).delete()
   }
   return clear
 }

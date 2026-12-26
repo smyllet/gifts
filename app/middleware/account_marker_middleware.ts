@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import { isLivenessRoute } from '#middleware/session_middleware'
-import { returnPath } from '#services/return_path'
+import { toSameAddress } from '#services/return_path'
 import {
   clearAccountMarker,
   pageAccountMarker,
@@ -25,10 +25,7 @@ export default class AccountMarkerMiddleware {
     const marked = received && received === pageAccountMarker(ctx)
     if (!marked && ['GET', 'HEAD'].includes(ctx.request.method())) {
       sendAccountMarker(ctx)
-      return ctx.response
-        .redirect()
-        .withQs(false)
-        .toPath(returnPath(ctx.request.url(true)))
+      return toSameAddress(ctx)
     }
     return next()
   }

@@ -10,7 +10,7 @@ import DialogTitle from '~/components/ui/dialog/dialog_title.vue'
 import AvatarChoices from '~/components/avatar_choices.vue'
 import PersonAvatar from '~/components/person_avatar.vue'
 import { avatarColors, avatarShapes } from '~/avatar_palette'
-import type { AvatarLabels, PersonAppearance } from '~/types'
+import type { AvatarLabels, NeutralView, PersonAppearance } from '~/types'
 import Input from '~/components/ui/input.vue'
 import Status from '~/components/ui/status.vue'
 import { jsonRequest } from '~/composables/json_request'
@@ -45,6 +45,8 @@ const props = defineProps<{
   manual?: boolean
   adminRight?: boolean
   linkKind?: 'invitation' | 'recovery'
+  /** Its message tells of a Secret: a page in the neutral view does not show it. */
+  secret?: boolean
 }>()
 
 const uid = useId()
@@ -190,8 +192,9 @@ async function submit() {
       }
       if (stillOpen()) close()
       router.visit(result.href, {
-        onSuccess: async () => {
-          if (result.message) router.flash('success', result.message)
+        onSuccess: async ({ props: next }) => {
+          const { active } = (next.neutral ?? {}) as Partial<NeutralView>
+          if (result.message && !(props.secret && active)) router.flash('success', result.message)
           await nextTick()
           document.querySelector<HTMLElement>('#main-content')?.focus()
         },

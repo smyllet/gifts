@@ -16,7 +16,10 @@ declare global {
 }
 
 function shownPage({ accountMarker, neutral }: Page['props']) {
-  return [accountMarker as Marker, (neutral as NeutralView | null | undefined)?.active] as const
+  return [
+    accountMarker as Marker,
+    (neutral as Pick<NeutralView, 'active'> | null | undefined)?.active,
+  ] as const
 }
 
 /** Resolves once Inertia may show the page; never does if the page belongs to another session. */

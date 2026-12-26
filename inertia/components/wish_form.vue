@@ -5,7 +5,9 @@ import Panel from '~/components/panel.vue'
 import PhotoField from '~/components/photo_field.vue'
 import { Button } from '~/components/ui/button'
 import WishField from '~/components/wish_field.vue'
-import type { FieldError, WishEdit, WishFields, WishValues } from '~/types'
+import WishFields from '~/components/wish_fields.vue'
+import { emptyFields, sentFields } from '~/composables/wish_fields'
+import type { FieldError, WishEdit, WishValues } from '~/types'
 
 const props = defineProps<{
   labels: Record<string, string>
@@ -16,7 +18,6 @@ const props = defineProps<{
   announce: (message: string) => void
 }>()
 
-const emptyFields = (): WishFields => ({ price: '', url: '', image: null })
 const emptyWish = (): WishValues => ({
   ...emptyFields(),
   title: '',
@@ -94,11 +95,6 @@ function prefer(index: number, isPreferred: boolean) {
 }
 
 function request() {
-  const fields = ({ price, url: link, image }: WishFields) => ({
-    price: price.trim() || null,
-    url: link.trim() || null,
-    imageId: image?.id ?? null,
-  })
   const { title, note, isFavorite, variants } = typed.value
   return {
     method: url.value ? ('PUT' as const) : ('POST' as const),
@@ -107,12 +103,12 @@ function request() {
       title,
       note: note.trim() || null,
       isFavorite,
-      ...fields(typed.value),
+      ...sentFields(typed.value),
       variants: variants.map((variant) => ({
         id: variant.id,
         name: variant.name,
         isPreferred: variant.isPreferred,
-        ...fields(variant),
+        ...sentFields(variant),
       })),
     },
   }
@@ -137,49 +133,14 @@ defineExpose({ open })
     <p v-if="warning" class="account-notice account-badge-warning">
       <Eye aria-hidden="true" /><span>{{ warning }}</span>
     </p>
-    <WishField
-      v-model="typed.title"
-      :label="wishLabels.title!"
-      :error="errorOf('title')"
-      :readonly="busy"
-      data-first-field
-      required
-    />
-    <PhotoField
+    <WishFields
       :key="opened"
-      v-model="typed.image"
-      :url="imagesUrl"
-      :labels="wishLabels"
-      :refusal="errorOf('imageId')"
-      :disabled="busy"
-      @busy="sending += $event"
-    />
-    <div class="field-pair">
-      <WishField
-        v-model="typed.price"
-        :label="wishLabels.price_field!"
-        :error="errorOf('price')"
-        :readonly="busy"
-        inputmode="decimal"
-        placeholder="49,90"
-      />
-      <WishField
-        v-model="typed.url"
-        :label="wishLabels.link!"
-        :error="errorOf('url')"
-        :readonly="busy"
-        inputmode="url"
-        autocapitalize="none"
-        :placeholder="wishLabels.link_placeholder"
-      />
-    </div>
-    <WishField
-      v-model="typed.note"
-      :label="wishLabels.note!"
-      :error="errorOf('note')"
-      :readonly="busy"
-      multiline
-      rows="3"
+      v-model="typed"
+      :wish-labels="wishLabels"
+      :images-url="imagesUrl"
+      :errors="errors"
+      :busy="busy"
+      @sending="sending += $event"
     />
     <label class="admin-choice">
       <input v-model="typed.isFavorite" type="checkbox" :disabled="busy" />

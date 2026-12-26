@@ -27,6 +27,8 @@ export const controllers = {
   OneTimeLinks: () => import('#controllers/one_time_links_controller'),
   Reservations: () => import('#controllers/reservations_controller'),
   Sessions: () => import('#controllers/sessions_controller'),
+  SurpriseReservations: () => import('#controllers/surprise_reservations_controller'),
+  Surprises: () => import('#controllers/surprises_controller'),
   WishReservations: () => import('#controllers/wish_reservations_controller'),
   Wishes: () => import('#controllers/wishes_controller'),
 }
