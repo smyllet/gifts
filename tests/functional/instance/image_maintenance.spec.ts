@@ -1,4 +1,4 @@
-import { utimes } from 'node:fs/promises'
+import { rm, utimes } from 'node:fs/promises'
 import { mock } from 'node:test'
 import ace from '@adonisjs/core/services/ace'
 import app from '@adonisjs/core/services/app'
@@ -12,6 +12,8 @@ import env from '#start/env'
 import { managerApi, managerSession } from '#tests/helpers/managers'
 import { makeGroup, makeList } from '#tests/helpers/lists'
 import { clearPeople, makeReservation, onlyReservation } from '#tests/helpers/reservations'
+import { accountOf, makeNotification } from '#tests/helpers/notifications'
+import { makeShareLink } from '#tests/helpers/shares'
 import { makeSurprise } from '#tests/helpers/surprises'
 import {
   makeImage,
@@ -47,6 +49,22 @@ const unreferenced = (id: string, hours: number) =>
     .from('images')
     .where('id', id)
     .update({ unreferenced_at: ago(hours) })
+
+/** Every row of every table, and every image file. */
+async function everything() {
+  const tables: Array<{ name: string }> = await db
+    .from('sqlite_schema')
+    .where('type', 'table')
+    .whereRaw("name NOT LIKE 'sqlite_%'")
+    .orderBy('name')
+    .select('name')
+  const kept: string[] = []
+  for (const { name } of tables)
+    for (const row of await db.from(name)) kept.push(`${name} ${JSON.stringify(row)}`)
+  const { objects } = await drive.use().listAll('images', { recursive: true })
+  for (const object of objects) if (object.isFile) kept.push(`file ${object.key}`)
+  return kept.sort()
+}
 
 test.group('Image maintenance', (group) => {
   group.each.setup(async () => {
@@ -262,5 +280,144 @@ test.group('Limit on pictures', (group) => {
     assert.lengthOf(await db.from('images'), 0)
     const other = await sendImage(client, second, await picture())
     other.assertStatus(201)
+  })
+})
+
+test.group('Maintenance of the whole instance', (group) => {
+  group.each.setup(async () => {
+    const clear = async () => {
+      await clearPeople()
+      await limiter.clear()
+      await db.from('used_challenges').delete()
+      await rm(app.makePath(env.get('STORAGE_PATH')!, 'images'), { recursive: true, force: true })
+    }
+    await clear()
+    return clear
+  })
+
+  test('DEP-2 the maintenance deletes exactly what the architecture says, and a second run changes nothing', async ({
+    assert,
+    client,
+  }) => {
+    await managerSession(client, lea)
+    await managerSession(client, paul)
+    const accountId = await accountOf(lea.id)
+    const now = Date.now()
+    const day = 24 * hour
+    const list = await makeList(lea.id, [], { occasionOn: '2020-12-25', archived: true })
+    await makeShareLink(list)
+    // Each case is next to the one that looks the most like it, and stays.
+    for (const [kind, expires] of [
+      ['gone', now - 1],
+      ['kept', now + hour],
+    ] as const) {
+      await db.table('one_time_links').insert({
+        id: `${kind}-link`,
+        kind: kind === 'gone' ? 'recovery' : 'device',
+        person_id: lea.id,
+        token_hash: `${kind}-hash`,
+        expires_at: expires,
+      })
+      await db.table('used_challenges').insert({ value: `${kind}-challenge`, expires_at: expires })
+      await db
+        .table('dev_login_links')
+        .insert({ token_hash: `${kind}-login`, account_id: accountId, expires_at: expires })
+      await db
+        .table('sent_forms')
+        .insert({ account_id: accountId, id: `${kind}-form`, expires_at: expires })
+      await db.table('rate_limits').insert({ key: `${kind}-limit`, points: 1, expire: expires })
+      await db
+        .table('sessions')
+        .insert({ id: `${kind}-session`, data: '{}', user_id: accountId, expires_at: expires })
+      await db.table('push_subscriptions').insert({
+        id: `${kind}-push`,
+        account_id: accountId,
+        session_id: `${kind}-session`,
+        endpoint: `https://boutique.test/${kind}`,
+        p256dh: 'key',
+        auth: 'auth',
+      })
+    }
+    const old = { created_at: ago(24 * 400), updated_at: ago(24 * 400) }
+    const readLongAgo = await makeNotification(lea.id, {
+      read_at: new Date(now - 90 * day - 1000).toISOString(),
+    })
+    await makeNotification(lea.id, {
+      ...old,
+      read_at: new Date(now - 90 * day + hour).toISOString(),
+    })
+    await makeNotification(lea.id, { ...old, read_at: null })
+
+    const lost = await makeImage(lea.id)
+    await unreferenced(lost, 25)
+    const neverUsed = await makeImage(lea.id)
+    await db
+      .from('images')
+      .where('id', neverUsed)
+      .update({ attached_at: null, created_at: ago(25) })
+    const recent = await makeImage(lea.id)
+    await unreferenced(recent, 23)
+    const justSent = await makeImage(lea.id)
+    await db
+      .from('images')
+      .where('id', justSent)
+      .update({ attached_at: null, created_at: ago(23) })
+    const justLeft = await makeImage(lea.id)
+    const [onWish, onVariant, onSurprise, onReservation] = [
+      await makeImage(lea.id),
+      await makeImage(lea.id),
+      await makeImage(paul.id),
+      await makeImage(lea.id),
+    ]
+    const wish = await makeWish(list, 'Théière', { image_id: onWish })
+    await makeVariants(wish, ['Rouge'], { image_id: onVariant })
+    await makeSurprise(list, paul.id, 'Kaléidoscope', { image_id: onSurprise })
+    await makeReservation(paul.id, wish, {}, { imageId: onReservation })
+    for (const id of [onWish, onVariant, onSurprise, onReservation])
+      await db
+        .from('images')
+        .where('id', id)
+        .update({ created_at: ago(24 * 400) })
+    for (const [name, hours] of [
+      ['orphan', 25],
+      ['waiting', 23],
+    ] as const) {
+      await drive.use().put(file(name), 'file')
+      const date = new Date(now - hours * hour)
+      await utimes(app.makePath(env.get('STORAGE_PATH')!, file(name)), date, date)
+    }
+
+    const before = await everything()
+    await run()
+    const after = await everything()
+    const words = (rows: string[]) =>
+      rows.map((row) => {
+        const [table, ...rest] = row.split(' ')
+        if (table === 'file') return row
+        const { id, value, token_hash: hash, key } = JSON.parse(rest.join(' '))
+        return `${table} ${hash ?? id ?? value ?? key}`
+      })
+    const left = new Set(words(after))
+    assert.deepEqual(
+      words(before).filter((row) => !left.has(row)),
+      [
+        'dev_login_links gone-login',
+        ...[lost, neverUsed].flatMap((id) => [`file ${file(id, 1200)}`, `file ${file(id)}`]),
+        `file ${file('orphan')}`,
+        ...[lost, neverUsed].map((id) => `images ${id}`),
+        `notifications ${readLongAgo}`,
+        'one_time_links gone-hash',
+        'push_subscriptions gone-push',
+        'rate_limits gone-limit',
+        'sent_forms gone-form',
+        'sessions gone-session',
+        'used_challenges gone-challenge',
+      ].sort()
+    )
+    // Nothing else changes, but the image seen without a reference for the first time.
+    const known = new Set(before)
+    assert.deepEqual(words(after.filter((row) => !known.has(row))), [`images ${justLeft}`])
+    await run()
+    assert.deepEqual(await everything(), after)
   })
 })
