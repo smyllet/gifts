@@ -12,6 +12,7 @@ const props = defineProps<{
   wishLabels: Record<string, string>
   warning: string | null
   imagesUrl: string
+  previewUrl: string
   storeUrl?: string
   announce: (message: string) => void
 }>()
@@ -55,6 +56,7 @@ defineExpose({
     :wish-labels="wishLabels"
     :warning="warning"
     :images-url="imagesUrl"
+    :preview-url="previewUrl"
     :store-url="storeUrl"
     :announce="announce"
   />

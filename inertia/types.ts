@@ -1,5 +1,8 @@
 import type { Avatar } from './avatar_palette.js'
 import type { Data } from '@generated/data'
+import type { WishFields } from './composables/wish_fields.js'
+
+export type { FoundFields, WishFields, WishImage } from './composables/wish_fields.js'
 
 /**
  * Bridge the shared props and flash data inferred from the Inertia
@@ -68,8 +71,6 @@ export type AvatarLabels = {
 export type ManagerEntry = PersonAppearance & { id: string; action: string; deleteUrl: string }
 export type ManagerChoice = PersonAppearance & { id: string }
 
-export type WishImage = { id: string; url: string }
-export type WishFields = { price: string; url: string; image: WishImage | null }
 export type WishValues = SurpriseValues & {
   isFavorite: boolean
   variants: Array<WishFields & { id?: string; name: string; isPreferred: boolean }>

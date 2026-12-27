@@ -2320,7 +2320,8 @@ a[href],
   font-weight: 700;
 }
 
-.photo-status:not(:empty) {
+.photo-status:not(:empty),
+.link-fill > .field-error:not(:empty) {
   margin-top: 6px;
 }
 

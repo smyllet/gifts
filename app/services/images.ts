@@ -12,6 +12,9 @@ import { SecrecyService } from '#secrecy/secrecy_service'
 import { personViewer } from '#secrecy/viewer'
 import { visibleWishes } from '#services/wishes'
 
+// Its cache keeps whole decoded pictures, up to several hundred MiB each, and none is read twice.
+sharp.cache(false)
+
 export const imageSizes = [1200, 400] as const
 export type ImageSize = (typeof imageSizes)[number]
 export const isImageSize = (size: number): size is ImageSize =>

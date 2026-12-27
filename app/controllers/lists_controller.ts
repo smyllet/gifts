@@ -107,6 +107,7 @@ export default class ListsController {
         surprises: await surpriseSection(ctx, trx, list, person, gifts),
       },
       imagesUrl: url.urlFor('images.store'),
+      previewUrl: url.urlFor('link_previews.store'),
       labels: listLabels(ctx),
       wishLabels: wishLabels(ctx),
     }

@@ -95,6 +95,9 @@ export interface ApiDefinition {
     store: typeof routes['images.store']
     show: typeof routes['images.show']
   }
+  linkPreviews: {
+    store: typeof routes['link_previews.store']
+  }
   gifts: {
     index: typeof routes['gifts.index']
     show: typeof routes['gifts.show']

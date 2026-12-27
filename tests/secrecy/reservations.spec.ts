@@ -10,6 +10,7 @@ import { neutralViewCookie } from '#services/neutral_view'
 import { sessionCookies } from '#tests/helpers/auth'
 import { enterNeutralView } from '#tests/helpers/browser'
 import { calledRoutes } from '#tests/helpers/called_routes'
+import { openLinkSite, productData, shopPage } from '#tests/helpers/link_site'
 import { appoint, makeList, pageProps, visit } from '#tests/helpers/lists'
 import { adminPerson, memberPerson, managerApi, managerSession } from '#tests/helpers/managers'
 import type { Card } from '#tests/helpers/gifts'
@@ -69,7 +70,7 @@ function partOf(route: string) {
   if (/reservations|neutral|^gifts/.test(route)) return 'gifts'
   if (/^list_copies|archive$|Reminder$|received$/.test(route)) return 'occasion'
   if (/^(share_links|shared_lists)\./.test(route)) return 'links'
-  return /^(lists|list_orders|wishes|images)\./.test(route) ? 'lists' : 'people'
+  return /^(lists|list_orders|wishes|images|link_previews)\./.test(route) ? 'lists' : 'people'
 }
 
 /** Both sides of « Mes cadeaux » in the name of a Person. */
@@ -485,6 +486,18 @@ async function writeEverything(
     const wishIds = [ids.chosen, ids.bought, ids.reserved, ids.free]
     await write('put', `${list}/order`, { wishIds }, 200)
     await write('put', `${list}/order`, { wishIds: [ids.free] }, 409)
+    const photo = await picture()
+    const site = await openLinkSite((request, response) => {
+      if (request.url === '/photo.jpg') return response.end(photo)
+      const head = productData({ name: 'Théière', image: '/photo.jpg' })
+      response.writeHead(200, { 'Content-Type': 'text/html' }).end(shopPage(head))
+    })
+    try {
+      await write('post', '/link-preview', { url: 'https://boutique.test/theiere' }, 200)
+      await write('post', '/link-preview', { url: 'https://localhost/' }, 422)
+    } finally {
+      await site.close()
+    }
     const uploaded = await sendImage(client, cookies, await picture())
     const imageId = uploaded.body().id as string
     inspect(uploaded, 201)

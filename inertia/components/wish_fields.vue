@@ -1,12 +1,15 @@
 <script setup lang="ts">
+import LinkFill from '~/components/link_fill.vue'
 import PhotoField from '~/components/photo_field.vue'
 import WishField from '~/components/wish_field.vue'
+import { fillEmpty } from '~/composables/wish_fields'
 import type { FieldError, SurpriseValues } from '~/types'
 
 /** The fields a Wish and a Surprise have in common. */
 const props = defineProps<{
   wishLabels: Record<string, string>
   imagesUrl: string
+  previewUrl: string
   errors: FieldError[]
   busy: boolean
 }>()
@@ -54,6 +57,13 @@ function errorOf(field: string) {
       :placeholder="wishLabels.link_placeholder"
     />
   </div>
+  <LinkFill
+    :url="previewUrl"
+    :link="typed.url"
+    :labels="wishLabels"
+    :disabled="busy"
+    :fill="(found) => fillEmpty(typed, 'title', found, 140)"
+  />
   <WishField
     v-model="typed.note"
     :label="wishLabels.note!"

@@ -52,6 +52,7 @@ const props = defineProps<
     neutral: NeutralView | null
     warning: string | null
     imagesUrl: string
+    previewUrl: string
     labels: Record<string, string>
     wishLabels: Record<string, string>
   }
@@ -195,6 +196,7 @@ const hasAction = computed(() =>
       :wish-labels="wishLabels"
       :warning="warning"
       :images-url="imagesUrl"
+      :preview-url="previewUrl"
       :announce="(message) => (status = message)"
     />
   </AppLayout>

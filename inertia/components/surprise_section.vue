@@ -19,6 +19,7 @@ const props = defineProps<{
   labels: Record<string, string>
   wishLabels: Record<string, string>
   imagesUrl: string
+  previewUrl: string
   announce: (message: string) => void
 }>()
 const panels = ref<InstanceType<typeof SurprisePanels>>()
@@ -91,6 +92,7 @@ watch(
       :surprise-labels="surprises.labels"
       :form-help="surprises.formHelp"
       :images-url="imagesUrl"
+      :preview-url="previewUrl"
       :propose="surprises.propose"
       :announce="announce"
       @proposed="proposed = true"

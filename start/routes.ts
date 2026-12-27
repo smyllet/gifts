@@ -5,6 +5,7 @@ import { middleware } from '#start/kernel'
 import {
   throttleDeviceLookup,
   throttleImages,
+  throttleLinkPreviews,
   throttleLinks,
   throttleLogin,
   throttleSharedLists,
@@ -87,6 +88,10 @@ router
     router.put('/wishes/:id/favorite', [controllers.Wishes, 'favorite']).as('wishes.favorite')
     router.put('/wishes/:id/received', [controllers.Wishes, 'received']).as('wishes.received')
     router.post('/images', [controllers.Images, 'store']).as('images.store').use(throttleImages)
+    router
+      .post('/link-preview', [controllers.LinkPreviews, 'store'])
+      .as('link_previews.store')
+      .use([middleware.ordinaryView(), throttleLinkPreviews])
     router.get('/images/:id/:size', [controllers.Images, 'show']).as('images.show')
     router.get('/gifts', [controllers.Gifts, 'index']).as('gifts.index')
     router.get('/gifts/:reservationId', [controllers.Gifts, 'show']).as('gifts.show')

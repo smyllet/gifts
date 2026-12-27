@@ -175,6 +175,10 @@ export const routeCoverage: Record<string, Coverage> = {
   'images.show': {
     scenario: 'Hidden Wishes and images change no Wish, order or image route for a member',
   },
+  'link_previews.store': {
+    scenario:
+      'The links read for a Surprise tell its recipient nothing, whatever they read themselves',
+  },
   'wish_reservations.store': {
     scenario:
       'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',

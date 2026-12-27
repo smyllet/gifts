@@ -278,6 +278,12 @@ const routes = {
     tokens: [[0,"images"]],
     types: placeholder as Registry['images.store']['types'],
   },
+  'link_previews.store': {
+    methods: ["POST"],
+    pattern: '/link-preview',
+    tokens: [[0,"link-preview"]],
+    types: placeholder as Registry['link_previews.store']['types'],
+  },
   'images.show': {
     methods: ["GET","HEAD"],
     pattern: '/images/:id/:size',

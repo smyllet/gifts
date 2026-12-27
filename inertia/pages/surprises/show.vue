@@ -48,6 +48,7 @@ const props = defineProps<
     formHelp: string
     surpriseLabels: Record<string, string>
     imagesUrl: string
+    previewUrl: string
     labels: Record<string, string>
     wishLabels: Record<string, string>
   }
@@ -136,6 +137,7 @@ const hasAction = computed(() =>
       :surprise-labels="surpriseLabels"
       :form-help="formHelp"
       :images-url="imagesUrl"
+      :preview-url="previewUrl"
       :announce="(message) => (status = message)"
     />
   </AppLayout>

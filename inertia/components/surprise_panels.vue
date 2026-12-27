@@ -20,6 +20,7 @@ const props = defineProps<{
   surpriseLabels: Record<string, string>
   formHelp: string
   imagesUrl: string
+  previewUrl: string
   propose?: SurpriseSection['propose']
   announce: (message: string) => void
 }>()
@@ -104,6 +105,7 @@ defineExpose({
       v-model="typed"
       :wish-labels="wishLabels"
       :images-url="imagesUrl"
+      :preview-url="previewUrl"
       :errors="errors"
       :busy="busy"
       @sending="sending += $event"

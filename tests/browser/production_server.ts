@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { request } from 'node:http'
+import { request, type RequestListener } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import { appendFile, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
@@ -27,11 +27,13 @@ async function allocatePort() {
 export async function startProductionServer({ trustedProxies }: { trustedProxies?: string } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'gifts-browser-production-'))
   let proxy: ReturnType<typeof createHttpsServer> | undefined
+  let site: ReturnType<typeof createHttpsServer> | undefined
   let server: ReturnType<typeof spawn> | undefined
   let held: { path: string; prepared: (body: string) => void; released: Promise<void> } | undefined
   let severed: { path: string; cut: () => void } | undefined
   let rewritten: { path: string; change: (body: string) => string } | undefined
   let answers: string[] | undefined
+  let visited: RequestListener = (_request, response) => response.writeHead(404).end()
   /** Copies every answer sent from now on, with its address and its headers. */
   function recordAnswers() {
     return (answers = [] as string[])
@@ -53,13 +55,18 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
   function rewriteAnswer(path: string, change: (body: string) => string) {
     rewritten = { path, change }
   }
+  /** What `https://boutique.test` answers to the application from now on. */
+  function answerLinks(answer: RequestListener) {
+    visited = answer
+  }
   async function cleanup() {
     if (server?.pid && server.exitCode === null && server.signalCode === null) {
       const exited = once(server, 'exit')
       server.kill()
       await exited
     }
-    if (proxy?.listening) await new Promise<void>((done) => proxy!.close(() => done()))
+    for (const listener of [proxy, site])
+      if (listener?.listening) await new Promise<void>((done) => listener.close(() => done()))
     await rm(directory, { recursive: true, force: true })
   }
 
@@ -119,7 +126,7 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
         '-subj',
         '/CN=localhost',
         '-addext',
-        'subjectAltName=DNS:localhost',
+        'subjectAltName=DNS:localhost,DNS:boutique.test',
         '-keyout',
         'localhost.key',
         '-out',
@@ -196,6 +203,11 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
     await once(proxy, 'listening')
     const address = proxy.address()
     if (typeof address !== 'object' || !address) throw new Error('Missing HTTPS proxy address')
+    site = createHttpsServer({ key, cert }, (incoming, outgoing) => visited(incoming, outgoing))
+    site.listen(0, '127.0.0.1')
+    await once(site, 'listening')
+    const siteAddress = site.address()
+    if (typeof siteAddress !== 'object' || !siteAddress) throw new Error('Missing shop address')
     const httpsUrl = `https://localhost:${address.port}`
     const env = {
       ...process.env,
@@ -209,6 +221,9 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
       TRUSTED_PROXIES: trustedProxies ?? '',
       SESSION_DRIVER: 'database',
       STORAGE_PATH: join(directory, 'storage'),
+      // Read by the fixture routes only.
+      FIXTURE_SITE_PORT: String(siteAddress.port),
+      FIXTURE_SITE_CA: join(directory, 'localhost.crt'),
     }
     await run(process.execPath, ['ace', 'build'], { cwd: directory, env, timeout: 90000 })
     const command = (...args: string[]) =>
@@ -247,6 +262,7 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
           cutAnswer,
           rewriteAnswer,
           recordAnswers,
+          answerLinks,
         }
       await setTimeout(100)
     }

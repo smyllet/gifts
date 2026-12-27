@@ -30,8 +30,14 @@ async function send(method: string, url: string, body: BodyInit, more: RequestIn
   }
 }
 
-export async function jsonRequest(method: string, url: string, body: unknown = {}) {
+export async function jsonRequest(
+  method: string,
+  url: string,
+  body: unknown = {},
+  signal?: AbortSignal
+) {
   return send(method, url, JSON.stringify(body), {
+    signal,
     headers: { 'Content-Type': 'application/json' },
   })
 }
