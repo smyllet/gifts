@@ -19,6 +19,9 @@ import {
 
 const failure = 'Pas de connexion. Réessaie dans un instant'
 
+/** Its scripts are there too: a page cut before that is another story. */
+const whole = { waitUntil: 'networkidle' } as const
+
 /** Waits for the service worker to answer this page. */
 const controlled = (page: Page) =>
   page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated')
@@ -88,6 +91,7 @@ test('PWA-4 after the home, a List and a Wish, the browser keeps only /assets/* 
   assert.lengthOf(names, 1)
   assert.include(urls, '/offline')
   assert.include(urls, style!)
+  assert.notInclude(urls, '/assets/missing.js')
   assert.isAbove(urls.filter((url) => /^\/assets\/.*\.js$/.test(url)).length, 3)
   assert.deepEqual(
     urls.filter((url) => url !== '/offline' && !/^\/assets\/[\w./-]+\.(js|css|woff2)$/.test(url)),
@@ -132,6 +136,19 @@ test('PWA-4 a new version takes the place of the former one, and leaves the open
   assert.deepEqual(defects(errors), [])
 })
 
+test('A link followed from another site opens the page of the Account through the worker', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, list } = await givenList(assert, browserContext, 'aa0b')
+  // The same server, but another site: the browser decides which cookies go along.
+  await page.goto(`${production.httpsUrl.replace('localhost', '127.0.0.1')}/offline`)
+  await page.evaluate((url) => location.assign(url), list)
+  await page.getByRole('heading', { name: 'Solstice', level: 1 }).waitFor()
+  assert.equal(page.url(), list)
+  await controlled(page)
+})
+
 test('PWA-5 offline, a reload shows the offline page, and « Réessayer » comes back at {width}px')
   .with([
     { key: 'aa03', width: 390, height: 844, zoom: 1 },
@@ -141,7 +158,7 @@ test('PWA-5 offline, a reload shows the offline page, and « Réessayer » comes
   .run(async ({ assert, browserContext }, { key, width, height, zoom }) => {
     const { page, errors, list } = await givenList(assert, browserContext, key)
     await page.setViewportSize({ width, height })
-    await page.goto(list)
+    await page.goto(list, whole)
     await browserContext.setOffline(true)
     const asked: string[] = []
     page.on('request', (request) => asked.push(request.url()))
@@ -212,7 +229,7 @@ test('PWA-5 offline, a form says so and keeps what was typed', async ({
 }) => {
   const { page, errors } = await member(assert, browserContext, 'Doriane-aa07')
   await controlled(page)
-  await page.goto(`${production.httpsUrl}/my-lists`)
+  await page.goto(`${production.httpsUrl}/my-lists`, whole)
   await page.getByRole('button', { name: 'Créer une liste', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Nom', { exact: true }).fill('Solstice')
@@ -262,6 +279,7 @@ test('PWA-5 offline, every other action says so once, where it is read', async (
   const { page, errors, list } = await givenList(assert, browserContext, 'aa08')
   const dialog = page.getByRole('dialog')
   const offline = async (action: Locator, area: Page | Locator = page) => {
+    await page.waitForLoadState('networkidle')
     await browserContext.setOffline(true)
     await action.click()
     await area.locator('[role=alert], [role=status]').getByText(failure, { exact: true }).waitFor()
@@ -270,28 +288,28 @@ test('PWA-5 offline, every other action says so once, where it is read', async (
   }
   const button = (name: string) => page.getByRole('button', { name, exact: true })
 
-  await page.goto(list)
+  await page.goto(list, whole)
   await offline(button('Je l’offre : Lanterne'))
-  await page.reload()
+  await page.reload(whole)
   await offline(page.getByRole('link', { name: 'Lanterne', exact: true }))
   assert.equal(page.url(), list)
-  await page.reload()
+  await page.reload(whole)
   await button('Actions de la liste').click()
   await page.getByRole('menuitem', { name: 'Vue neutre' }).click()
   await offline(dialog.locator('button[type=submit]'))
 
-  await page.goto(`${production.httpsUrl}/me`)
+  await page.goto(`${production.httpsUrl}/me`, whole)
   await button('Modifier mon nom et mon avatar').click()
   await dialog.getByLabel('Nom').fill('Dorine')
   await offline(dialog.locator('button[type=submit]'), dialog)
   assert.equal(await dialog.getByLabel('Nom').inputValue(), 'Dorine')
-  await page.reload()
+  await page.reload(whole)
   await page.getByRole('button', { name: /^Actions pour/ }).click()
   await page.getByRole('menuitem', { name: /^Renommer/ }).click()
   await dialog.getByLabel('Nom de l’appareil').fill('Téléphone')
   await offline(dialog.locator('button[type=submit]'), dialog)
   assert.equal(await dialog.getByLabel('Nom de l’appareil').inputValue(), 'Téléphone')
-  await page.reload()
+  await page.reload(whole)
 
   // Signing out needs the network: the page says that it did not happen.
   await offline(button('Se déconnecter'))
@@ -365,7 +383,8 @@ test('The help to install is there from the first paint, and never in the instal
     const applied = await page.evaluate(() => {
       const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules])
       const installed = rules.filter(
-        (rule) => rule instanceof CSSMediaRule && rule.conditionText === '(display-mode: standalone)'
+        (rule) =>
+          rule instanceof CSSMediaRule && rule.conditionText === '(display-mode: standalone)'
       ) as CSSMediaRule[]
       for (const { media } of installed) media.mediaText = 'all'
       return installed.length

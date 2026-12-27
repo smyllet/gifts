@@ -181,7 +181,8 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
             const { change } = rewritten!
             rewritten = undefined
             const body = await buffer(response)
-            const { 'content-length': _, ...headers } = response.headers
+            const headers = { ...response.headers }
+            delete headers['content-length']
             outgoing.writeHead(response.statusCode!, headers).end(change(body.toString()))
             return
           }
