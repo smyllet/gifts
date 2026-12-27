@@ -144,10 +144,18 @@ test('An answer that comes late fills neither another link nor a form already se
   await fillButton(panel).click()
   await second.prepared
   await panel.getByLabel('Titre').fill('Sans attendre')
+  // The reading is given up as soon as the form leaves, not once it is saved.
+  const saving = Promise.withResolvers<void>()
+  await browserContext.route('**/wishes', async (route) => {
+    await saving.promise
+    await route.continue()
+  })
   const given = answered()
   await panel.getByRole('button', { name: 'Ajouter', exact: true }).click()
   await given
   second.release()
+  assert.equal(await panel.getByLabel('Titre').inputValue(), 'Sans attendre')
+  saving.resolve()
   await card(page, 'Sans attendre').waitFor()
   assert.equal(await card(page, 'Sans attendre').locator('img').count(), 0)
   await page.getByRole('button', { name: 'Ajouter un souhait', exact: true }).click()
