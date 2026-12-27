@@ -366,14 +366,32 @@ test('PWA-5 a photo cut by the network leaves with the form, never forgotten', a
   assert.lengthOf(sent, 3)
   await page.locator('main img[src^="/images/"]').first().waitFor()
 
-  // Given up by the person, it no longer holds the form.
+  // Given up, the photo cut by the network leaves the former one in place.
+  await page.getByRole('button', { name: 'Actions pour Lanterne', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Modifier', exact: true }).click()
+  const preview = dialog.locator('.photo-preview img').first()
+  await preview.waitFor()
+  await page.waitForLoadState('networkidle')
+  await browserContext.setOffline(true)
+  await files.first().setInputFiles(await photo())
+  await says(failure)
+  const giveUp = dialog.getByRole('button', { name: 'Retirer la photo', exact: true })
+  await giveUp.click()
+  assert.equal(await dialog.getByText(failure).count(), 0)
+  assert.isTrue(await preview.isVisible())
+  await giveUp.click()
+  await preview.waitFor({ state: 'detached' })
+  await browserContext.setOffline(false)
+  await dialog.getByRole('button', { name: 'Annuler', exact: true }).click()
+
+  // Nor does it hold the form any longer.
   await form.add.click()
   await dialog.getByLabel('Titre').fill('Écharpe')
   await page.waitForLoadState('networkidle')
   await browserContext.setOffline(true)
   await files.first().setInputFiles(await photo())
   await says(failure)
-  await dialog.getByRole('button', { name: 'Retirer la photo', exact: true }).click()
+  await giveUp.click()
   assert.equal(await dialog.getByText(failure).count(), 0)
   await browserContext.setOffline(false)
   sent.length = 0
