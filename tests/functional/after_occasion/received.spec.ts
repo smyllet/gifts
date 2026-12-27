@@ -202,7 +202,10 @@ test.group('A received Wish', (group) => {
     assert.isFalse(secrets.wishes[wish]!.change.variants)
     const variant = await giver.send('put', `/reservations/${id}`, { variantId: green })
     variant.assertStatus(409)
-    assert.equal(variant.body().message, 'Tu ne peux plus changer de version : ce souhait est noté comme reçu.')
+    assert.equal(
+      variant.body().message,
+      'Tu ne peux plus changer de version : ce souhait est noté comme reçu.'
+    )
     const { variant_id: variantId } = await reservationOf(wish)
     assert.equal(variantId, blue)
     const bought = await giver.send('put', `/reservations/${id}`, { status: 'bought' })

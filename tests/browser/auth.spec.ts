@@ -2253,8 +2253,10 @@ test('The keyboard alone creates, edits and deletes a List and returns focus to 
   await focused(actions)
 
   await page.keyboard.press('Enter')
-  await page.keyboard.press('ArrowDown')
-  await focused(page.getByRole('menuitem', { name: 'Supprimer la liste' }))
+  for (const entry of ['Reprendre des souhaits', 'Archiver', 'Supprimer la liste']) {
+    await page.keyboard.press('ArrowDown')
+    await focused(page.getByRole('menuitem', { name: entry, exact: true }))
+  }
   await page.keyboard.press('Enter')
   await panel.getByRole('heading', { name: 'Supprimer « Équinoxe » ?' }).waitFor()
   await tabTo(panel.getByRole('button', { name: 'Supprimer', exact: true }))

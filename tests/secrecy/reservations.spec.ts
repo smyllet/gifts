@@ -61,8 +61,10 @@ function missedRoutes(reads: boolean, admin = false) {
 
 /** The part of SEC-3 that must call this route. A new route belongs to one of them. */
 function partOf(route: string) {
-  if (/reservations|surprises|neutral|^gifts/.test(route)) return 'gifts'
-  return /^(lists|list_orders|list_copies|wishes|images)\./.test(route) ? 'lists' : 'people'
+  if (/^surprise/.test(route)) return 'surprises'
+  if (/reservations|neutral|^gifts/.test(route)) return 'gifts'
+  if (/^list_copies|archive$|Reminder$|received$/.test(route)) return 'occasion'
+  return /^(lists|list_orders|wishes|images)\./.test(route) ? 'lists' : 'people'
 }
 
 /** Both sides of « Mes cadeaux » in the name of a Person. */
@@ -172,13 +174,29 @@ test(
 )
   .with([
     { who: 'the Recipient, on gifts', part: 'gifts', person: memberPerson },
+    { who: 'the Recipient, on surprises', part: 'surprises', person: memberPerson },
     { who: 'the Recipient, on lists', part: 'lists', person: memberPerson },
+    { who: 'the Recipient, after the occasion', part: 'occasion', person: memberPerson },
     { who: 'the Recipient, on people', part: 'people', person: memberPerson },
     { who: 'an Admin, on gifts', part: 'gifts', person: adminPerson, admin: true },
+    { who: 'an Admin, on surprises', part: 'surprises', person: adminPerson, admin: true },
     { who: 'an Admin, on lists', part: 'lists', person: adminPerson, admin: true },
+    { who: 'an Admin, after the occasion', part: 'occasion', person: adminPerson, admin: true },
     { who: 'an Admin, on people', part: 'people', person: adminPerson, admin: true },
     { who: 'the Manager of a giver, on gifts', part: 'gifts', person: memberPerson, managed: true },
+    {
+      who: 'the Manager of a giver, on surprises',
+      part: 'surprises',
+      person: memberPerson,
+      managed: true,
+    },
     { who: 'the Manager of a giver, on lists', part: 'lists', person: memberPerson, managed: true },
+    {
+      who: 'the Manager of a giver, after the occasion',
+      part: 'occasion',
+      person: memberPerson,
+      managed: true,
+    },
     {
       who: 'the Manager of a giver, on people',
       part: 'people',
@@ -193,8 +211,22 @@ test(
       account: true,
     },
     {
+      who: 'the Manager of a giver with an Account, on surprises',
+      part: 'surprises',
+      person: memberPerson,
+      managed: true,
+      account: true,
+    },
+    {
       who: 'the Manager of a giver with an Account, on lists',
       part: 'lists',
+      person: memberPerson,
+      managed: true,
+      account: true,
+    },
+    {
+      who: 'the Manager of a giver with an Account, after the occasion',
+      part: 'occasion',
       person: memberPerson,
       managed: true,
       account: true,
@@ -215,8 +247,24 @@ test(
       account: true,
     },
     {
+      who: 'an Admin who manages a giver, on surprises',
+      part: 'surprises',
+      person: adminPerson,
+      admin: true,
+      managed: true,
+      account: true,
+    },
+    {
       who: 'an Admin who manages a giver, on lists',
       part: 'lists',
+      person: adminPerson,
+      admin: true,
+      managed: true,
+      account: true,
+    },
+    {
+      who: 'an Admin who manages a giver, after the occasion',
+      part: 'occasion',
       person: adminPerson,
       admin: true,
       managed: true,
@@ -334,6 +382,29 @@ async function writeEverything(
     }
     await reread()
 
+    // Leaving a neutral view one never enters leads back to the same page.
+    await write('delete', '/neutral-view', { page: `/lists/${ids.list}` }, 303)
+
+    // The Recipient gives to others like anyone else, also in the name of a Person they manage.
+    for (const giverId of [person.id, ids.ward]) {
+      await write('post', `/wishes/${ids.theirs}/reservation`, { giverId }, 201)
+      const own = await db.from('reservations').where('wish_id', ids.theirs).firstOrFail()
+      await write('put', `/reservations/${own.id}`, { status: 'bought' }, 200)
+      // They follow what they give, and nothing there speaks of what is given to them.
+      pages.set(`/gifts/${own.id}`, 200)
+      await write('post', `/gifts/${own.id}/acknowledge`, {}, 409)
+      await db.from('wishes').where('id', ids.theirs).update({ title: 'Cahier' })
+      const given = await pageProps(client, cookies, `/gifts?person=${giverId}`)
+      const cards: Card[] = given.groups.flatMap(({ gifts }: { gifts: Card[] }) => gifts)
+      const card = cards.find(({ id }) => id === own.id)
+      const seen = card!.alerts[0]!.acknowledge!.body
+      await write('post', `/gifts/${own.id}/acknowledge`, seen, 200)
+      await write('delete', `/reservations/${own.id}`, {}, 200, [`/gifts/${own.id}`])
+      await db.from('wishes').where('id', ids.theirs).update({ title: 'Carnet' })
+    }
+  }
+
+  if (part === 'surprises') {
     // Nor can the Recipient propose anything on their own Lists, or learn that someone did.
     const kept = await db.from('images').count('* as total').first()
     const hidden = await sendImage(client, cookies, await picture())
@@ -381,33 +452,44 @@ async function writeEverything(
       await write('delete', `/surprises/${own.id}`, {}, 200)
     }
     await write('post', `/lists/${ids.theirList}/surprises`, surpriseForm({ title: '' }), 422)
-
-    // Leaving a neutral view one never enters leads back to the same page.
-    await write('delete', '/neutral-view', { page: `/lists/${ids.list}` }, 303)
-
-    // The Recipient gives to others like anyone else, also in the name of a Person they manage.
-    for (const giverId of [person.id, ids.ward]) {
-      await write('post', `/wishes/${ids.theirs}/reservation`, { giverId }, 201)
-      const own = await db.from('reservations').where('wish_id', ids.theirs).firstOrFail()
-      await write('put', `/reservations/${own.id}`, { status: 'bought' }, 200)
-      // They follow what they give, and nothing there speaks of what is given to them.
-      pages.set(`/gifts/${own.id}`, 200)
-      await write('post', `/gifts/${own.id}/acknowledge`, {}, 409)
-      await db.from('wishes').where('id', ids.theirs).update({ title: 'Cahier' })
-      const given = await pageProps(client, cookies, `/gifts?person=${giverId}`)
-      const cards: Card[] = given.groups.flatMap(({ gifts }: { gifts: Card[] }) => gifts)
-      const card = cards.find(({ id }) => id === own.id)
-      const seen = card!.alerts[0]!.acknowledge!.body
-      await write('post', `/gifts/${own.id}/acknowledge`, seen, 200)
-      await write('delete', `/reservations/${own.id}`, {}, 200, [`/gifts/${own.id}`])
-      await db.from('wishes').where('id', ids.theirs).update({ title: 'Carnet' })
-    }
   }
 
   if (part === 'lists') {
     const list = `/lists/${ids.list}`
     for (const id of [ids.reserved, ids.bought, ids.chosen])
       await write('put', `/wishes/${id}/favorite`, { isFavorite: true }, 200)
+    const wishIds = [ids.chosen, ids.bought, ids.reserved, ids.free]
+    await write('put', `${list}/order`, { wishIds }, 200)
+    await write('put', `${list}/order`, { wishIds: [ids.free] }, 409)
+    const uploaded = await sendImage(client, cookies, await picture())
+    const imageId = uploaded.body().id as string
+    inspect(uploaded, 201)
+    const images = (id: string) => [`/images/${id}/400`, `/images/${id}/1200`]
+    const changed = wishForm({ title: 'Changée', imageId })
+    await write('put', `/wishes/${ids.reserved}`, changed, 200, images(ids.image))
+    await write('put', `/wishes/${ids.reserved}`, wishForm({ imageId: ids.image }), 422)
+    await write('put', `/wishes/${ids.reserved}`, wishForm({ imageId: ids.keptImage }), 422)
+    for (const id of [ids.surpriseImage, ids.surpriseKeptImage])
+      await write('put', `/wishes/${ids.reserved}`, wishForm({ imageId: id }), 422)
+    const variants = [variantForm('Verte', { id: ids.green }), variantForm('Jaune')]
+    const without = wishForm({ title: 'Écharpe', variants })
+    await write('put', `/wishes/${ids.chosen}`, without, 200, images(ids.variantImage))
+    await write('put', `/wishes/${ids.chosen}`, wishForm({ title: 'Écharpe' }), 200)
+    await write('put', `/wishes/${ids.bought}`, wishForm({ title: '' }), 422)
+    await write('post', `${list}/wishes`, wishForm({ title: 'Nouveau' }), 201)
+    for (const id of [ids.reserved, ids.bought, ids.chosen, ids.free])
+      await write('delete', `/wishes/${id}`, {}, 200, [`/wishes/${id}`])
+
+    const shown = { name: 'Brumefête', occasionOn: null }
+    await write('put', list, { ...shown, groupIds: [ids.group, ids.otherGroup] }, 200)
+    await write('put', list, { ...shown, groupIds: [] }, 200)
+    await write('post', '/lists', { ...shown, groupIds: [ids.group], personId: person.id }, 201)
+    const doomed = `/lists/${ids.doomed}`
+    await write('delete', doomed, {}, 200, [doomed, `${doomed}/copy`, `/wishes/${ids.lost}`])
+  }
+
+  if (part === 'occasion') {
+    const list = `/lists/${ids.list}`
     // Received or not yet: neither the answer nor any page tells whether someone gave it.
     const gifts = [ids.free, ids.reserved, ids.bought, ids.chosen]
     for (const isReceived of [true, false])
@@ -431,37 +513,9 @@ async function writeEverything(
     for (const listId of [ids.list, ids.archived, ids.theirList, unknown])
       await write('post', `${list}/copy`, { wishIds: [ids.reserved], listId }, 422)
     await write('post', `/lists/${ids.archived}/copy`, { wishIds: [ids.old], listId: null }, 201)
-    const wishIds = [ids.chosen, ids.bought, ids.reserved, ids.free]
-    await write('put', `${list}/order`, { wishIds }, 200)
-    await write('put', `${list}/order`, { wishIds: [ids.free] }, 409)
-    const uploaded = await sendImage(client, cookies, await picture())
-    const imageId = uploaded.body().id as string
-    inspect(uploaded, 201)
-    const images = (id: string) => [`/images/${id}/400`, `/images/${id}/1200`]
-    const changed = wishForm({ title: 'Changée', imageId })
-    await write('put', `/wishes/${ids.reserved}`, changed, 200, images(ids.image))
-    await write('put', `/wishes/${ids.reserved}`, wishForm({ imageId: ids.image }), 422)
-    await write('put', `/wishes/${ids.reserved}`, wishForm({ imageId: ids.keptImage }), 422)
-    for (const id of [ids.surpriseImage, ids.surpriseKeptImage])
-      await write('put', `/wishes/${ids.reserved}`, wishForm({ imageId: id }), 422)
-    const variants = [variantForm('Verte', { id: ids.green }), variantForm('Jaune')]
-    const without = wishForm({ title: 'Écharpe', variants })
-    await write('put', `/wishes/${ids.chosen}`, without, 200, images(ids.variantImage))
-    await write('put', `/wishes/${ids.chosen}`, wishForm({ title: 'Écharpe' }), 200)
-    await write('put', `/wishes/${ids.bought}`, wishForm({ title: '' }), 422)
-    await write('post', `${list}/wishes`, wishForm({ title: 'Nouveau' }), 201)
     // Every Wish, given or not, copied to a List that exists and to a new one.
     for (const listId of [ids.draft, null])
-      await write('post', `${list}/copy`, { wishIds, listId }, 201)
-    for (const id of [ids.reserved, ids.bought, ids.chosen, ids.free])
-      await write('delete', `/wishes/${id}`, {}, 200, [`/wishes/${id}`])
-
-    const shown = { name: 'Brumefête', occasionOn: null }
-    await write('put', list, { ...shown, groupIds: [ids.group, ids.otherGroup] }, 200)
-    await write('put', list, { ...shown, groupIds: [] }, 200)
-    await write('post', '/lists', { ...shown, groupIds: [ids.group], personId: person.id }, 201)
-    const doomed = `/lists/${ids.doomed}`
-    await write('delete', doomed, {}, 200, [doomed, `${doomed}/copy`, `/wishes/${ids.lost}`])
+      await write('post', `${list}/copy`, { wishIds: gifts, listId }, 201)
   }
 
   if (part === 'people') {
