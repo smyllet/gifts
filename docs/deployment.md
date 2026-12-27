@@ -123,36 +123,23 @@ MAILTO=responsable@example.org
 ### Restaurer
 Tout ce qui a été fait après la sauvegarde est perdu. Un appareil retiré ou un lien révoqué depuis redevient valable : le retirer à nouveau. `APP_KEY` et `APP_URL` restent les mêmes.
 
-1. Voir les archives : `docker compose exec app ls storage/backups`. Pour en reprendre une copiée ailleurs, y compris sur un serveur neuf installé jusqu'à l'étape 4 :
+1. Si l'application marche encore, sauvegarder son état actuel et noter le nom de l'archive : `docker compose exec app node ace db:backup`. Au-delà de 14 archives, la plus ancienne est supprimée : si c'est elle qu'il faut restaurer, la copier d'abord ailleurs avec `docker compose cp`.
+2. Voir les archives : `docker compose exec app ls storage/backups`. Pour en reprendre une copiée ailleurs, y compris sur un serveur neuf installé jusqu'à l'étape 4 :
    ```sh
    archive=gifts-2026-01-31T02-15-00-000Z.tar
    docker compose run --rm -T --entrypoint node app ace db:import "$archive" < "$archive"
    ```
    Le fichier garde son nom d'origine. Il n'entre dans `backups/` qu'une fois reçu entier et vérifié, et ne remplace jamais une archive du même nom.
-2. Arrêter l'application, restaurer, puis redémarrer :
+3. Arrêter l'application, restaurer, puis redémarrer :
    ```sh
    archive=gifts-2026-01-31T02-15-00-000Z.tar
-   docker compose stop app
-   docker compose run --rm -T --entrypoint node app ace db:restore "$archive" &&
+   docker compose stop app &&
+     docker compose run --rm -T --entrypoint node app ace db:restore "$archive" &&
      docker compose up -d
    ```
-   La commande vérifie d'abord toute l'archive : base intègre, aucune image manquante, rien d'autre que ce que `db:backup` y met. Elle met ensuite de côté la base et les images actuelles, et les remplace. Si elle répond « Nothing restored », les données actuelles sont en place : `docker compose up -d` redémarre dessus. Si elle est tuée au milieu de l'échange, ou annonce que les données sont encore dans `storage/before-restore-…`, l'application refuse de démarrer : relancer la commande, qui remet d'abord ces données en place.
-3. Vérifier l'application : se connecter, ouvrir une liste et ses images. Si les données restaurées ne conviennent pas, revenir à celles d'avant, dans le dossier que la commande a annoncé. Les données restaurées passent dans son sous-dossier `restored` :
-   ```sh
-   aside=before-restore-AbC123
-   docker compose stop app
-   docker compose run --rm -T --entrypoint sh app -euc '
-     cd "storage/${1:?}"
-     test -e db.sqlite3
-     mkdir restored
-     for item in images db.sqlite3 db.sqlite3-wal db.sqlite3-shm; do
-       if [ -e "../$item" ]; then mv "../$item" restored/; fi
-       if [ -e "$item" ]; then mv "$item" ..; fi
-     done
-     sync' sh "$aside" &&
-     docker compose up -d
-   ```
-4. Une fois l'application vérifiée, et seulement alors, supprimer les données mises de côté, qui contiennent aussi des secrets : `docker compose exec app sh -c 'rm -r storage/before-restore-*'`
+   La commande vérifie d'abord toute l'archive : base intègre, aucune image manquante, rien d'autre que ce que `db:backup` y met. Elle met ensuite de côté la base et les images actuelles, et les remplace. Si elle répond « Nothing restored » sans rien demander de plus, les données actuelles sont en place : `docker compose up -d` redémarre dessus. Si elle est tuée au milieu de l'échange, ou annonce que les données sont encore dans `storage/before-restore-…`, l'application refuse de démarrer : relancer la commande, qui remet d'abord ces données en place. Si elle répond « Do not start the application », rien n'empêche le démarrage, mais il ne faut pas démarrer : les données d'avant sont dans le dossier annoncé, et le problème de disque est à régler d'abord.
+4. Vérifier l'application : se connecter, ouvrir une liste et ses images. Pour revenir en arrière, refaire l'étape 3 avec l'archive notée à l'étape 1.
+5. Une fois l'application vérifiée, et seulement alors, supprimer les données mises de côté, qui contiennent aussi des secrets : `docker compose exec app sh -c 'rm -r storage/before-restore-*'`. Si l'étape 1 n'a pas pu être faite, ce dossier est la seule copie des données d'avant : le garder.
 
 ## Mise à jour
 1. Noter la version en place : `docker compose exec app node -p 'require("./package.json").version'`.

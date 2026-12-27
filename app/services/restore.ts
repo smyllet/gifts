@@ -111,13 +111,17 @@ async function replaceData(storage: string, unpacked: string) {
   } catch (error) {
     try {
       if (isOver) await writeMarker(storage, unfinished)
+      isOver = false
       await finishUndo(storage)
     } catch (cause) {
-      throw new Error(
-        `${(error as Error).message}. The previous data is still in storage/${basename(aside)}: ` +
-          `run this command again to put it back (${(cause as Error).message})`,
-        { cause }
-      )
+      const folder = `storage/${basename(aside)}`
+      // Without the marker, nothing stops a start on data that a power cut could still lose.
+      const advice = isOver
+        ? `Do not start the application: the previous data is in ${folder}. Repair the disk first`
+        : `The previous data is still in ${folder}: run this command again to put it back`
+      throw new Error(`${(error as Error).message}. ${advice} (${(cause as Error).message})`, {
+        cause,
+      })
     }
     await dropEmpty(aside)
     throw error

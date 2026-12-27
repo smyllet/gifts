@@ -286,8 +286,8 @@ async function operations() {
   return lines.trim().split('\n')
 }
 
-/** Breaks the disk once, right after the restoration is declared over. */
-async function preloadLastSync() {
+/** Breaks the disk right after the restoration is declared over: once, or for the marker too. */
+async function preloadLastSync(isMarkerRefused = false) {
   const path = join(here.folder, 'last-sync.mjs')
   await writeFile(
     path,
@@ -295,14 +295,17 @@ async function preloadLastSync() {
     import { syncBuiltinESMExports } from 'node:module'
     const { open, unlink } = fs
     let isOver = false
+    let isBroken = false
     fs.unlink = async (path) => {
       await unlink(path)
       isOver ||= String(path).endsWith('restore-unfinished')
     }
     fs.open = async (path, ...rest) => {
+      if (isBroken && String(path).endsWith('restore-unfinished')) throw new Error('disk refused')
       const file = await open(path, ...rest)
       if (isOver && path === ${JSON.stringify(here.storage)}) {
         isOver = false
+        isBroken = ${isMarkerRefused}
         fs.unlink = unlink
         syncBuiltinESMExports()
         file.sync = async () => {
@@ -629,6 +632,20 @@ test.group('db:restore and db:import commands', (group) => {
     assert.include(said, 'Nothing restored: broken disk')
     assert.deepEqual(await data(), before)
     assert.deepEqual(await leftovers(), [])
+  })
+
+  test('A restoration that can neither end nor be marked says not to start the application', async ({
+    assert,
+  }) => {
+    pack(join(here.storage, 'backups', name), ['db.sqlite3', 'images'])
+    const previous = await readFile(join(here.storage, 'db.sqlite3'))
+    const { code, said } = await command(['db:restore', name], '', await preloadLastSync(true))
+    assert.equal(code, 1)
+    const [aside, ...others] = await leftovers()
+    assert.deepEqual(others, [])
+    assert.include(said, `Do not start the application: the previous data is in storage/${aside}`)
+    assert.notInclude(said, 'run this command again')
+    assert.deepEqual(await readFile(join(here.storage, aside!, 'db.sqlite3')), previous)
   })
 
   test('A power cut after the first import finds the archive under its name', async ({

@@ -22,13 +22,13 @@ const inside = (container: string, script: string) =>
 const shell = (container: string, script: string) =>
   docker(['exec', container, 'sh', '-euc', script])
 
-/** The commands of the guide that contain `mark`, for this archive or folder. */
+/** The commands of the guide that contain `mark`, for this archive. */
 async function documented(mark: string, archive: string) {
   const guide = await readFile(join(projectRoot, 'docs/deployment.md'), 'utf8')
   const blocks = [...guide.matchAll(/^ *```sh\n(.*?)^ *```$/gms)].map(([, commands]) => commands!)
   const found = blocks.filter((commands) => commands.includes(mark))
   if (found.length !== 1) throw new Error(`${found.length} blocks of the guide contain ${mark}`)
-  return found[0]!.replace(/^ *(archive|aside)=.*$/m, (_, given) => `${given}=${archive}`)
+  return found[0]!.replace(/^ *archive=.*$/m, `archive=${archive}`)
 }
 
 /** The image of the CI, or one built for this run. */
@@ -129,7 +129,7 @@ test.group('Backup in the Docker image', () => {
       run('docker compose restart app')
       await waitForHealth(url, container)
       const early = await documented('db:restore', archive)
-      const running = run(`(${early.replace('docker compose stop app', '')}) 2>&1 || true`)
+      const running = run(`(${early.replace('docker compose stop app &&', '')}) 2>&1 || true`)
       assert.include(running, 'stop it first')
       assert.deepEqual(await read(), before)
 
@@ -166,11 +166,25 @@ test.group('Backup in the Docker image', () => {
       await waitForHealth(url, container)
       assert.deepEqual(await read(), before)
 
-      // The data that the restoration replaced can come back, before anyone deletes it.
-      const aside = /before-restore-\w+/.exec(restored)![0]
-      run(await documented('aside=', aside))
-      await waitForHealth(url, container)
-      assert.deepEqual(await read(), lost)
+      // A backup made just before restoring an older one is the way back.
+      inside(
+        container,
+        `db.prepare('UPDATE wishes SET title = ?').run('Boussole');
+          const image = require('sharp')({ create: { width: 1200, height: 800, channels: 3, background: '#3050a0' } }).webp();
+          for (const size of [400, 1200]) await image.clone().resize({ width: size }).toFile('/app/storage/images/${picture}-' + size + '.webp');`
+      )
+      const current = await read()
+      assert.isFalse(current.named)
+      assert.notDeepEqual(current.images, before.images)
+      const kept = /gifts-\S+\.tar/.exec(run('docker compose exec -T app node ace db:backup'))![0]
+      for (const [chosen, expected] of [
+        [archive, before],
+        [kept, current],
+      ] as const) {
+        run(await documented('db:restore', chosen))
+        await waitForHealth(url, container)
+        assert.deepEqual(await read(), expected)
+      }
 
       // A new server only has the copy.
       run('docker compose down --volumes')
