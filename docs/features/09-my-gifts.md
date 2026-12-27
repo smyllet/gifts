@@ -10,7 +10,7 @@ Retrouver tout ce qu'on s'est engagé à offrir, et savoir ce qui a changé depu
 ## Règles métier
 ### La page
 - Mes Réservations, regroupées par Destinataire, la prochaine occasion d'abord. Deux onglets : **À offrir** et **Passés**.
-- Passés, tant qu'on a [accès à la Liste](#précisions) : Souhait reçu, Liste archivée ; et, avec ou sans accès, ou Souhait retiré qu'on a choisi d'offrir quand même, une fois passée la date d'occasion copiée. Sans date, il reste dans À offrir jusqu'à ce qu'on le libère.
+- Passés, tant qu'on a [accès à la Liste](#précisions) : Souhait reçu, Liste archivée ; et, avec ou sans accès, Souhait retiré qu'on a choisi d'offrir quand même, une fois passée la date d'occasion copiée. Sans date, il reste dans À offrir jusqu'à ce qu'on le libère.
 - Le total des prix connus est affiché par Destinataire, comme une estimation.
 - Un onglet par Personne gérée ; sans Personne gérée, aucun. Seule la gestion en décide, jamais les cadeaux. Les cadeaux destinés à l'Acteur n'y figurent pas, et rien ne le signale. Le total est calculé sans eux.
 - Depuis une ligne : ouvrir le Souhait s'il est encore visible, marquer acheté, libérer.
