@@ -393,12 +393,21 @@ test('PWA-5 a photo cut by the network leaves with the form, never forgotten', a
   await says(failure)
   await giveUp.click()
   assert.equal(await dialog.getByText(failure).count(), 0)
+  await files.first().setInputFiles(await photo())
+  await says(failure)
+
+  // Refused by the server when it leaves again: the form stops there and says so.
   await browserContext.setOffline(false)
+  await page.route('**/images', (route) => route.fulfill({ status: 500, json: {} }))
   sent.length = 0
   await submit.click()
+  await dialog.locator('input[type=file]:focus').or(wish('Écharpe')).waitFor()
+  assert.deepEqual(sent, ['/images'])
+  await says('La photo n’est pas partie. Réessaie.')
+  await submit.click()
   await wish('Écharpe').waitFor()
-  assert.lengthOf(sent, 1)
-  assert.notEqual(sent[0], '/images')
+  assert.lengthOf(sent, 2)
+  assert.notEqual(sent[1], '/images')
   assert.deepEqual(defects(form.errors), [])
 })
 
