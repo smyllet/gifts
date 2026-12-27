@@ -755,12 +755,16 @@ test('PWA-5 « Saisir un code » keeps the code when the application was updated
   const { page, errors, addresses, lookups, code, submit, alert } = await codeForm(browserContext)
   await code.fill('ABCDE FGHJK')
   // The page comes from another version than the server, which asks for a whole new page.
+  let isOutdated = true
   let cut = true
   await browserContext.route(carriesCode, async (route) => {
+    if (!isOutdated) return route.fallback()
     const headers = { ...route.request().headers(), 'x-inertia-version': 'before' }
     const answer = await route.fetch({ headers })
     assert.equal(answer.status(), 409)
     if (cut) await browserContext.setOffline(true)
+    // The new page is of the version of the server.
+    else isOutdated = false
     await route.fulfill({ response: answer })
   })
   await submit.click()
@@ -782,4 +786,63 @@ test('PWA-5 « Saisir un code » keeps the code when the application was updated
     []
   )
   assert.deepEqual(errors, [])
+})
+
+test('PWA-5 « Saisir un code » keeps the code out of the address when the network cuts while the new page loads', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, errors, addresses, lookups, code, submit } = await codeForm(browserContext)
+  await code.fill('ABCDE FGHJK')
+  let isOutdated = true
+  await browserContext.route(carriesCode, async (route) => {
+    const headers = { ...route.request().headers() }
+    if (isOutdated) headers['x-inertia-version'] = 'before'
+    isOutdated = false
+    await route.fulfill({ response: await route.fetch({ headers, maxRedirects: 0 }) })
+  })
+  // The server still answers the page that asks, then nothing leaves any more.
+  await browserContext.route('**/device', async (route) => {
+    if (route.request().method() !== 'HEAD') return route.fallback()
+    const answer = await route.fetch()
+    await browserContext.setOffline(true)
+    await route.fulfill({ response: answer })
+  })
+  await submit.click()
+  await page.getByRole('heading', { name: 'Pas de connexion' }).waitFor()
+  assert.equal(new URL(page.url()).pathname, '/device')
+  assert.deepEqual(lookups, [])
+
+  await browserContext.setOffline(false)
+  await page.getByRole('button', { name: 'Réessayer' }).click()
+  await page.getByRole('heading', { name: 'Ce lien n’est plus valable', level: 1 }).waitFor()
+  assert.equal(new URL(page.url()).pathname, '/device/ABCDEFGHJK')
+  assert.deepEqual([...new Set(lookups)], ['/device/ABCDEFGHJK'])
+  assert.deepEqual(
+    addresses.filter((address) => address.includes('?')),
+    []
+  )
+  assert.isNull(await page.evaluate(() => sessionStorage.getItem('gifts-device-code')))
+  assert.deepEqual(errors, [])
+})
+
+test('PWA-5 « Saisir un code » asks for a new page once, then says so and keeps the code', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, lookups, code, submit, alert } = await codeForm(browserContext)
+  await code.fill('ABCDE FGHJK')
+  let asked = 0
+  await browserContext.route(carriesCode, async (route) => {
+    asked++
+    const headers = { ...route.request().headers(), 'x-inertia-version': 'before' }
+    await route.fulfill({ response: await route.fetch({ headers }) })
+  })
+  await submit.click()
+  await page.assertVisible(alert.filter({ hasText: /\S/ }))
+  await page.waitForLoadState('networkidle')
+  assert.equal(asked, 2)
+  assert.equal(await code.inputValue(), 'ABCDE FGHJK')
+  assert.equal(new URL(page.url()).pathname, '/device')
+  assert.deepEqual(lookups, [])
 })
