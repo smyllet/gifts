@@ -40,6 +40,16 @@ new Ignitor(APP_ROOT, { importer: IMPORTER })
     app.listenIf(app.managedByPm2, 'SIGINT', () => app.terminate())
   })
   .ace()
+  .configure(async (app) => {
+    const kernel = await app.container.make('ace')
+    kernel.executing(async ({ commandName, startApp }) => {
+      // A restoration takes the lock alone, and an import only adds to `backups/`.
+      if (!startApp || ['db:restore', 'db:import'].includes(commandName)) return
+      const { lockStorage } = await import('#services/storage_lock')
+      const lock = lockStorage('shared')
+      app.terminating(() => lock.close())
+    })
+  })
   .handle(process.argv.splice(2))
   .catch((error) => {
     process.exitCode = 1

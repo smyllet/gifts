@@ -11,16 +11,10 @@ import {
   syncFolder,
   unpackWhole,
 } from '#services/archives'
-import { lockStorage } from '#services/storage_lock'
+import { lockStorage, unfinishedMarker as marker } from '#services/storage_lock'
 
 /** All that a restoration replaces: a journal left behind would be read with the new database. */
 const items = ['images', 'db.sqlite3', 'db.sqlite3-wal', 'db.sqlite3-shm']
-
-/**
- * There from the moment the data starts to move until it is whole again. `docker/entrypoint.sh`
- * does not start the application meanwhile.
- */
-const marker = 'restore-unfinished'
 
 interface Unfinished {
   aside: string
