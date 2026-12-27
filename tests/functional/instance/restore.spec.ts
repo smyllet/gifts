@@ -1,7 +1,19 @@
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  link,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -19,9 +31,15 @@ const files = ['lampe-400.webp', 'lampe-1200.webp']
 const here = { folder: '', storage: '' }
 
 /** Runs a command on this storage as the container does: alone in its process. */
-async function command(args: string[], input: string | Promise<Buffer> = '', preload?: string) {
-  const child = spawn(process.execPath, ['ace', ...args], {
+const command = (args: string[], input: string | Promise<Buffer> = '', preload?: string) =>
+  launch(['ace', ...args], input, preload)
+
+async function launch(args: string[], input: string | Promise<Buffer> = '', preload?: string) {
+  const child = spawn(process.execPath, args, {
     cwd: app.makePath(),
+    // Only what should have been refused at once lasts that long.
+    timeout: 20_000,
+    killSignal: 'SIGKILL',
     env: {
       ...process.env,
       STORAGE_PATH: here.storage,
@@ -65,6 +83,29 @@ async function data() {
     found[relative] = await readFile(path, 'base64')
   }
   return found
+}
+
+/** Packs an archive whose images and database can all be read, but that holds something else. */
+async function packStranger(path: string, stranger: string) {
+  const archived = join(here.folder, 'archived')
+  const image = join(archived, 'images', files[0]!)
+  const replaced = {
+    'a link in place of the database': join(archived, 'db.sqlite3'),
+    'a link in place of the images': join(archived, 'images'),
+    'a link in place of an image': image,
+  }[stranger]
+  if (replaced) {
+    const target = join(here.folder, 'elsewhere')
+    await rename(replaced, target)
+    await symlink(target, replaced)
+  }
+  const other = join(archived, 'images', 'other')
+  if (stranger === 'a link that no row knows') await symlink(image, other)
+  if (stranger === 'a second name of a file') await link(image, other)
+  if (stranger === 'a pipe') execFileSync('mkfifo', [other])
+  const journal = 'db.sqlite3-wal'
+  if (stranger === 'a journal of the database') await writeFile(join(archived, journal), '')
+  pack(path, ['db.sqlite3', 'images', ...(stranger.includes('journal') ? [journal] : [])])
 }
 
 const isArchived = async () => {
@@ -186,6 +227,88 @@ test.group('db:restore and db:import commands', (group) => {
       assert.deepEqual(await leftovers(), [])
       const { code: started } = await start()
       assert.equal(started, 0)
+    })
+
+  test(
+    'An archive that holds something else than its files and folders changes nothing: {stranger}'
+  )
+    .with([
+      { stranger: 'a link in place of the database' },
+      { stranger: 'a link in place of the images' },
+      { stranger: 'a link in place of an image' },
+      { stranger: 'a link that no row knows' },
+      { stranger: 'a second name of a file' },
+      { stranger: 'a pipe' },
+      { stranger: 'a journal of the database' },
+    ])
+    .run(async ({ assert }, { stranger }) => {
+      await packStranger(join(here.storage, 'backups', name), stranger)
+      const before = await data()
+      const { code, said } = await command(['db:restore', name])
+      assert.equal(code, 1)
+      assert.include(said, 'Nothing restored: The archive holds something else than its files')
+      assert.deepEqual(await data(), before)
+      assert.deepEqual(await leftovers(), [])
+    })
+
+  test(
+    'An archive that holds something else than its files and folders is not imported: {stranger}'
+  )
+    .with([
+      { stranger: 'a link in place of the database' },
+      { stranger: 'a link in place of the images' },
+      { stranger: 'a link in place of an image' },
+      { stranger: 'a link that no row knows' },
+      { stranger: 'a second name of a file' },
+      { stranger: 'a pipe' },
+      { stranger: 'a journal of the database' },
+    ])
+    .run(async ({ assert }, { stranger }) => {
+      const copy = join(here.folder, name)
+      await packStranger(copy, stranger)
+      const { code, said } = await command(['db:import', name], copy)
+      assert.equal(code, 1)
+      assert.include(said, 'Nothing imported: The archive holds something else than its files')
+      assert.deepEqual(await readdir(join(here.storage, 'backups')), [])
+    })
+
+  test('Nothing touches the data {when}: {what}')
+    .with([
+      { what: 'migration:run', when: 'during a restoration' },
+      { what: 'migration:run', when: 'after an interrupted one' },
+      { what: 'maintenance:run', when: 'during a restoration' },
+      { what: 'maintenance:run', when: 'after an interrupted one' },
+      { what: 'db:backup', when: 'during a restoration' },
+      { what: 'db:backup', when: 'after an interrupted one' },
+      { what: 'admin:invite', when: 'during a restoration' },
+      { what: 'admin:invite', when: 'after an interrupted one' },
+      { what: 'the server', when: 'during a restoration' },
+      { what: 'the server', when: 'after an interrupted one' },
+    ])
+    .run(async ({ assert }, { what, when }) => {
+      const isInterrupted = when === 'after an interrupted one'
+      if (isInterrupted) await writeFile(join(here.storage, 'restore-unfinished'), '{}')
+      const before = await data()
+      const args = {
+        'migration:run': ['ace', what, '--force', '--no-schema-generate'],
+        'admin:invite': ['ace', what, 'Églantelle'],
+        'the server': ['--import=@poppinss/ts-exec', 'bin/server.ts'],
+      }[what] ?? ['ace', what]
+      const restoration = new DatabaseSync(join(here.storage, '.lock'))
+      let refused
+      try {
+        if (!isInterrupted) restoration.exec('BEGIN EXCLUSIVE')
+        refused = await launch(args)
+      } finally {
+        restoration.close()
+      }
+      assert.equal(refused.code, 1, refused.said)
+      assert.include(
+        refused.said,
+        isInterrupted ? 'A restoration was interrupted' : 'stop it first'
+      )
+      assert.deepEqual(await data(), before)
+      assert.deepEqual(await readdir(join(here.storage, 'backups')), [])
     })
 
   test(

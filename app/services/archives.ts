@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { link, mkdir, mkdtemp, open, stat, unlink } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { link, lstat, mkdir, mkdtemp, open, readdir, unlink } from 'node:fs/promises'
+import { dirname, join, relative } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { text } from 'node:stream/consumers'
 import config from '@adonisjs/core/services/config'
@@ -54,11 +54,13 @@ export function checkedImages(path: string) {
 }
 
 /**
- * Unpacks an archive in an empty folder, and throws unless everything is there. An archive cut
- * between two files looks whole to `tar`: only the database tells which images are missing.
+ * Unpacks an archive in an empty folder, and throws unless everything is there, and nothing else.
+ * An archive cut between two files looks whole to `tar`: only the database tells which images are
+ * missing.
  */
 export async function unpackWhole(archive: string, folder: string) {
   await runTar(['-xf', archive, '-C', folder])
+  await refuseStrangers(folder)
   const database = join(folder, 'db.sqlite3')
   const isWhole =
     (await isKind(database, 'isFile')) && (await isKind(join(folder, 'images'), 'isDirectory'))
@@ -70,9 +72,23 @@ export async function unpackWhole(archive: string, folder: string) {
   }
 }
 
+/**
+ * Through a link, what is checked here could be gone once restored. A journal beside the database
+ * would be read now, and not restored.
+ */
+async function refuseStrangers(folder: string) {
+  for (const entry of await readdir(folder, { recursive: true, withFileTypes: true })) {
+    const path = join(entry.parentPath, entry.name)
+    const isKnown = entry.parentPath !== folder || ['db.sqlite3', 'images'].includes(entry.name)
+    const { nlink } = await lstat(path)
+    if (isKnown && (entry.isDirectory() || (entry.isFile() && nlink === 1))) continue
+    throw new Error(`The archive holds something else than its files: ${relative(folder, path)}`)
+  }
+}
+
 async function isKind(path: string, kind: 'isFile' | 'isDirectory') {
   try {
-    const found = await stat(path)
+    const found = await lstat(path)
     return found[kind]()
   } catch (error) {
     if (isMissing(error)) return false
