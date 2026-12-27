@@ -11,7 +11,7 @@ export const phone = { ignoreHTTPSErrors: true, viewport: { width: 390, height: 
 
 /** Signs in and collects what the console reports, except the refusals a test expects. */
 export async function member(assert: Assert, context: BrowserContext, name: string) {
-  using fixture = new DatabaseSync(production.databasePath)
+  using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   // These independent scenarios share the production fixture's IP and rate limit counters.
   fixture.exec('DELETE FROM rate_limits')
   const page = await enroll(assert, context, name)
@@ -27,7 +27,7 @@ export async function member(assert: Assert, context: BrowserContext, name: stri
 
 /** A List of `owner` shared with the Group `names`, holding « Lanterne », « Écharpe » in two versions, then `more` Wishes. */
 export function shareList(key: string, owner: string, names: string[], more = 0) {
-  using fixture = new DatabaseSync(production.databasePath)
+  using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   const id = (rank: number) => `019b3f42-8500-7010-8000-${key}0000000${rank.toString(16)}`
   fixture.prepare('INSERT INTO groups (id, name, name_key) VALUES (?, ?, ?)').run(id(1), key, key)
   const join = fixture.prepare(
@@ -60,7 +60,7 @@ export function shareList(key: string, owner: string, names: string[], more = 0)
 
 /** A Person without Account in the Group of the List `key`, managed by `manager`. */
 export function adopt(key: string, manager: string, name: string) {
-  using fixture = new DatabaseSync(production.databasePath)
+  using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   const id = randomUUIDv7()
   fixture.prepare('INSERT INTO people (id, name) VALUES (?, ?)').run(id, name)
   fixture
@@ -76,7 +76,7 @@ export function adopt(key: string, manager: string, name: string) {
 }
 
 export function leaveGroup(key: string, name: string) {
-  using fixture = new DatabaseSync(production.databasePath)
+  using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   fixture
     .prepare(
       'DELETE FROM group_people WHERE group_id = (SELECT id FROM groups WHERE name = ?) AND person_id = (SELECT id FROM people WHERE name = ?)'
@@ -85,7 +85,7 @@ export function leaveGroup(key: string, name: string) {
 }
 
 export function dismissAdmin(name: string) {
-  using fixture = new DatabaseSync(production.databasePath)
+  using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   fixture
     .prepare(
       'UPDATE accounts SET is_admin = 0 WHERE person_id = (SELECT id FROM people WHERE name = ?)'
@@ -139,7 +139,7 @@ export async function everythingIn(page: Page, url: string) {
 }
 
 export const endSession = (ending: string, name: string) => {
-  using fixture = new DatabaseSync(production.databasePath)
+  using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   const sessions =
     'WHERE user_id IN (SELECT accounts.id FROM accounts JOIN people ON people.id = accounts.person_id WHERE people.name = ?)'
   fixture
