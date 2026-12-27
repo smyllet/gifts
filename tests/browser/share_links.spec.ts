@@ -17,6 +17,8 @@ import {
   walkBack,
 } from './gifts.js'
 
+const cut = 'Pas de connexion. Réessaie dans un instant'
+
 /** Reports, from now on and on every later page, anything on screen that tells of a Reservation. */
 async function watchForGifts(page: Page) {
   const sightings: string[] = []
@@ -82,6 +84,16 @@ async function reveal(page: Page) {
   await no(page).click()
   await taken(page).waitFor()
 }
+
+/** Waits for the service worker to answer this page, then loads it again through it. */
+async function throughWorker(page: Page) {
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated')
+  const answer = await page.reload({ waitUntil: 'networkidle' })
+  return { worker: answer!.fromServiceWorker(), cache: answer!.headers()['cache-control'] }
+}
+
+const offlinePage = (page: Page) => page.getByRole('heading', { name: 'Pas de connexion', level: 1 })
+const retry = (page: Page) => page.getByRole('button', { name: 'Réessayer' })
 
 /** Leaves this long to every answer given to the link, and returns when the last one ends. */
 function shorten(listId: string, seconds: number) {
@@ -349,7 +361,7 @@ test('SHR-11 nothing is revealed again once hidden without a network', async ({
   await taken(page).waitFor()
   await browserContext.setOffline(true)
   await hide(page).click()
-  await page.getByText('L’action a échoué. Réessaie.').waitFor()
+  await page.getByText(cut, { exact: true }).waitFor()
   await browserContext.setOffline(false)
   const sightings = await watchForGifts(page)
   assert.isAbove(await walkBack(page), 1)
@@ -434,14 +446,14 @@ test('SHR-11 the reservations stay hidden when « Cacher » fails, and the page 
   const { page } = await visitor(browserContext, link)
   await page.route('**/answer', (route) => route.abort())
   await no(page).click()
-  await page.getByText('L’action a échoué. Réessaie.').waitFor()
+  await page.getByText(cut, { exact: true }).waitFor()
   await no(page).waitFor()
   assert.notMatch(await page.content(), /réservé/i)
   await page.unroute('**/answer')
   await reveal(page)
   await page.route('**/answer', (route) => route.abort())
   await hide(page).click()
-  await page.getByText('L’action a échoué. Réessaie.').waitFor()
+  await page.getByText(cut, { exact: true }).waitFor()
   assert.equal(await taken(page).count(), 0)
   await page.unroute('**/answer')
   await hide(page).click()
@@ -634,7 +646,7 @@ test('The Recipient creates, copies and turns off the link from the List', async
   await page.route('**/share-link', (route) => route.abort())
   await tabTo(revoke)
   await page.keyboard.press('Enter')
-  await panel.getByText('L’action a échoué. Réessaie.').waitFor()
+  await panel.getByText(cut, { exact: true }).waitFor()
   await asked.waitFor()
   await page.unroute('**/share-link')
   assert.deepEqual(errors.splice(0), ['Failed to load resource: net::ERR_FAILED'])
@@ -678,3 +690,182 @@ test('The sharing panel opens on its title and shows what it did, on a small scr
   await inSight(panel.getByText('Lien désactivé.'))
   assert.deepEqual(errors, [])
 })
+
+test('PWA-4 the browser keeps nothing of a sharing link: neither its page nor its address', async ({
+  assert,
+  browserContext,
+}) => {
+  const { link, path } = sharedList('9021')
+  const { page } = await visitor(browserContext, link)
+  assert.deepEqual(await throughWorker(page), { worker: true, cache: 'private, no-store' })
+  await reveal(page)
+  await page.reload({ waitUntil: 'networkidle' })
+  await taken(page).waitFor()
+  await page.evaluate((url) => fetch(url), `${path}/images/${randomUUIDv7()}/400`)
+  await hide(page).click()
+  await no(page).waitFor()
+
+  const kept = await page.evaluate(async () => {
+    const entries = []
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name)
+      for (const request of await cache.keys()) {
+        const response = await cache.match(request, { ignoreVary: true })
+        const headers = [...request.headers, ...response!.headers].flat()
+        const text = [name, request.url, request.referrer, ...headers, await response!.text()]
+        entries.push({ path: new URL(request.url).pathname, text: text.join('\n') })
+      }
+    }
+    return entries
+  })
+  const paths = kept.map((entry) => entry.path)
+  assert.include(paths, '/offline')
+  assert.isTrue(paths.some((kind) => /^\/assets\/.*\.js$/.test(kind)))
+  assert.deepEqual(
+    paths.filter((kind) => kind !== '/offline' && !kind.startsWith('/assets/')),
+    []
+  )
+  // Asked for by the page of the link itself, as the browser does.
+  const served = await page.evaluate(async () => {
+    const manifest = document.querySelector<HTMLLinkElement>('link[rel=manifest]')!.href
+    const addresses = [manifest, '/sw.js', '/offline']
+    return Promise.all(
+      addresses.map(async (address) => ({
+        path: address,
+        text: await fetch(address).then((response) => response.text()),
+      }))
+    )
+  })
+  assert.equal(JSON.parse(served[0]!.text).start_url, '/')
+  const token = path.split('/').at(-1)!
+  for (const { path: where, text } of [...kept, ...served])
+    for (const trace of [token, 'Solstice', 'Lanterne'])
+      assert.isFalse(text.includes(trace), `${trace} in ${where}`)
+})
+
+test('PWA-5 offline, the offline page takes the place of a sharing link', async ({
+  assert,
+  browserContext,
+}) => {
+  const { link } = sharedList('9022')
+  const { page } = await visitor(browserContext, link)
+  await throughWorker(page)
+  await reveal(page)
+  await browserContext.setOffline(true)
+  await page.reload()
+  await offlinePage(page).waitFor()
+  assert.equal(page.url(), link)
+  assert.notMatch(await page.content(), /Solstice|Lanterne|réservé|k{9}/)
+  await browserContext.setOffline(false)
+  await retry(page).click()
+  await taken(page).waitFor()
+})
+
+test('PWA-5 offline, « {name} » says so and the question stays, {when}')
+  .with([
+    { key: '9023', name: 'Non', when: 'cut before the answer', lost: false },
+    { key: '9024', name: 'Oui, c’est moi', when: 'cut before the answer', lost: false },
+    { key: '9025', name: 'Non', when: 'cut before the page read again', lost: true },
+  ])
+  .run(async ({ assert, browserContext }, { key, name, lost }) => {
+    const { link } = sharedList(key)
+    const { page } = await visitor(browserContext, link)
+    await throughWorker(page)
+    if (lost) await page.route(link, (route) => route.abort())
+    else await browserContext.setOffline(true)
+    const answer = page.getByRole('button', { name, exact: true })
+    await answer.click()
+    await page.getByRole('alert').getByText(cut, { exact: true }).waitFor()
+    await page.getByText('C’est toi ?').waitFor()
+    assert.notMatch(await page.content(), /réservé/i)
+    await page.unroute(link)
+    await browserContext.setOffline(false)
+    await answer.click()
+    await answer.waitFor({ state: 'detached' })
+    assert.equal(await page.getByText(cut).count(), 0)
+    assert.equal(await taken(page).count(), name === 'Non' ? 1 : 0)
+  })
+
+test('SHR-11 once hidden without a network, nothing comes back while it stays cut', async ({
+  assert,
+  browserContext,
+}) => {
+  const { link } = sharedList('9026')
+  const { page } = await visitor(browserContext, link)
+  await throughWorker(page)
+  await reveal(page)
+  await page.goto(`${production.httpsUrl}/login`)
+  await page.goto(link, { waitUntil: 'networkidle' })
+  await taken(page).waitFor()
+  const { page: next } = await visitor(browserContext, link)
+  await taken(next).waitFor()
+  await browserContext.setOffline(true)
+  await hide(page).click()
+  await page.getByRole('alert').getByText(cut, { exact: true }).waitFor()
+  assert.equal(await taken(page).count(), 0)
+  // The other tab, without being looked at, clicked or loaded.
+  await offlinePage(next).waitFor()
+
+  const sightings = await watchForGifts(page)
+  assert.isAbove(await walkBack(page), 1)
+  await page.goForward().catch(() => null)
+  await page.goForward().catch(() => null)
+  await page.waitForLoadState('networkidle')
+  await page.goto(link)
+  await offlinePage(page).waitFor()
+  assert.deepEqual(sightings.slice(0, 1), [])
+
+  await browserContext.setOffline(false)
+  for (const tab of [page, next]) {
+    await retry(tab).click()
+    await no(tab).waitFor()
+  }
+  assert.deepEqual(sightings.slice(0, 1), [])
+})
+
+test('SHR-11 a revealed page whose hour ends without a network gives way to the offline page', async ({
+  assert,
+  browserContext,
+}) => {
+  const { link, listId } = sharedList('9027')
+  const { page } = await visitor(browserContext, link)
+  await throughWorker(page)
+  await reveal(page)
+  shorten(listId, 5)
+  await page.reload({ waitUntil: 'networkidle' })
+  await taken(page).waitFor()
+  await browserContext.setOffline(true)
+  await offlinePage(page).waitFor()
+  assert.notMatch(await page.content(), /réservé/i)
+  await browserContext.setOffline(false)
+  await retry(page).click()
+  await no(page).waitFor()
+})
+
+test('A Guest is never told how to install the application, on {device}')
+  .with([
+    { key: '9028', device: 'an iPhone', agent: 'iPhone; CPU iPhone OS 18_0 like Mac OS X' },
+    { key: '9029', device: 'an Android phone', agent: 'Linux; Android 15; Pixel 9' },
+  ])
+  .run(async ({ assert, browser }, { key, agent }) => {
+    const { link } = sharedList(key)
+    await using context = await browser.newContext({
+      ...phone,
+      userAgent: `Mozilla/5.0 (${agent}) Mobile`,
+    })
+    const { page } = await visitor(context, link)
+    const nothing = async () => {
+      assert.equal(await page.locator('.install-help').count(), 0)
+      assert.notMatch(await page.content(), /écran d[’']accueil/i)
+    }
+    await nothing()
+    await reveal(page)
+    await nothing()
+    await hide(page).click()
+    await yes(page).click()
+    await yes(page).waitFor({ state: 'detached' })
+    await nothing()
+    // Kept for the first sign-in, which is the one that shows it.
+    const cookies = await context.cookies()
+    assert.isFalse(cookies.some(({ name }) => name === 'gifts-install-help'))
+  })

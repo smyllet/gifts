@@ -334,3 +334,4 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - La photo arrêtée par le réseau reste en mémoire dans son champ, sans aperçu. Une photo refusée ou en erreur côté serveur n'est pas gardée : son message le dit, et la renvoyer donnerait le plus souvent la même réponse.
 - Décision du propriétaire (R103) : « Précédent » et « Suivant » peuvent réafficher sans réseau une page déjà vue pendant la session. « Rien n'est consultable hors ligne » vaut pour toute page demandée.
 - Décision du propriétaire (R101) : le second Souhait créé quand la réponse à une création se perd est reporté à L18, car le défaut existe depuis L08.
+- Réunion avec L13 : la page d'un lien de partage et le panneau « Lien de partage » disent « Pas de connexion » quand le réseau coupe, comme les autres actions, y compris quand l'action est passée et que seule la relecture de la page échoue. Une erreur du serveur garde « L'action a échoué ».
