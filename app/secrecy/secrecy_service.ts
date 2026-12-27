@@ -75,8 +75,9 @@ export class SecrecyService {
 
   /**
    * All a Guest who is not the Recipient learns: which Wishes of a List are taken, in its order. A
-   * list of identifiers has no room for a name, a status, a Variant or a Surprise. `null` for
-   * everyone else, whatever the state.
+   * list of identifiers has no room for a name, a status, a Variant or a Surprise. A received Wish
+   * is never in it: « Reçu » reads the same, reserved or not. `null` for everyone else, whatever
+   * the state.
    */
   static async takenWishes(
     client: QueryClientContract,
@@ -87,6 +88,7 @@ export class SecrecyService {
     const wishes = await client
       .from('wishes')
       .where('list_id', listId)
+      .whereNull('received_at')
       .whereIn('id', client.from('reservations').whereNotNull('wish_id').select('wish_id'))
       .orderBy(['position', 'id'])
       .select('id')

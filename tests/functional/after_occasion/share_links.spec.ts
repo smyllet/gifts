@@ -173,6 +173,43 @@ test.group('The sharing link after the occasion', (group) => {
     }
   })
 
+  test('After « Non », nothing tells a received Wish that was reserved from one that was free', async ({
+    assert,
+    client,
+  }) => {
+    const { list } = await giftScene(client)
+    const [reserved, free, still] = [
+      await makeWish(list, 'Lanterne'),
+      await makeWish(list, 'Lanterne'),
+      await makeWish(list, 'Bougie'),
+    ]
+    const receive = (at: string | null) =>
+      db.from('wishes').whereIn('id', [reserved, free]).update({ received_at: at })
+    await receive('2026-01-02 03:04:05')
+    await makeReservation(zoe.id, still)
+    const path = await makeShareLink(list)
+    const browser = cookieJar(client)
+    mock.timers.enable({ apis: ['Date'], now: Date.now() })
+    await reply(browser, path, 'no')
+    const without = await sharedPage(client, browser, path)
+    await makeReservation(zoe.id, reserved)
+    const page = await sharedPage(client, browser, path)
+
+    const { taken } = page.secrets
+    assert.equal(taken.includes(reserved), taken.includes(free))
+    assert.deepEqual(taken, [still])
+    // The whole answer is the same as before the Reservation, and so are the two Wishes in it.
+    assert.deepEqual(page, without)
+    const [first, second] = page.wishes
+    assert.equal(first.id, reserved)
+    assert.isTrue(first.received)
+    assert.deepEqual({ ...first, id: free }, second)
+
+    // Taking « Reçu » back makes it taken again.
+    await receive(null)
+    assert.deepEqual(await secretsOf(client, browser, path), { taken: [reserved, still] })
+  })
+
   test('The Recipient or a Manager who opens the link learns nothing of the gifts', async ({
     assert,
     client,

@@ -332,6 +332,7 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - Annuler « Reçu » répond « Le souhait n’est plus noté comme reçu. » dans tous les cas : parler de disponibilité serait faux quand une Réservation est gardée, et le dire autrement révélerait celle-ci.
 - Celui qui offre et n'a plus accès à une Liste garde son cadeau dans « À offrir », avec « Tu n'as plus accès à cette liste », même si elle est archivée, Surprise comprise (R151, décision du propriétaire) : le classer dans « Passés » lui apprendrait un archivage postérieur à son départ.
 - La page d'un lien de partage montre « Reçu » à la place de « Déjà réservé », à tout Invité : 14 en fait une information publique, et un Souhait reçu y semblerait encore à offrir.
+- Un Souhait reçu ne figure plus parmi les Souhaits pris rendus à un Invité (R156) : l'écran ne le montrait pas, mais la réponse du serveur disait encore s'il avait été réservé.
 
 ## 2026-12-26 — AUTH-16 couvre tous les onglets
 
