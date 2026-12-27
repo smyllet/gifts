@@ -37,23 +37,22 @@ const HOLLOW_REASONS = [
   /\bnon (?:necessaire|requise?|obtenue?|donnee?|applicable)\b/,
 ]
 
-// The agreement itself is postponed, whatever it waits for: "accord en attente du retour".
-const OWNER = '(?:(?:l|la|mon|notre|votre) )?'
+// The agreement itself is postponed: whatever follows, even "déjà signé", the reason is refused.
+const OWNER = '(?:(?:l|la|un|mon|son|cet|notre|votre) )?'
 const STATE = '(?:(?:du|proprietaire|est|reste|toujours|encore) )*'
 const POSTPONED_AGREEMENTS = [
-  String.raw`(?:accord|aval|feu vert|decision) ${STATE}(?:en cours de (?:discussion|reflexion)\b|(?:en attente|en suspens|a venir|plus tard) (?:de|du|d|apres|avant|jusqu|tant|car|le|on|deja)\b)`,
-  String.raw`(?:accord|aval|feu vert) ${STATE}(?:reporte|differe) (?:a|au|apres|jusqu)\b`,
-  // Postponing can be the decision itself, when it says until when and why.
-  String.raw`decision ${STATE}(?:reporte|differe)e (?:a plus tard\b|(?:a|au|apres|jusqu)\b(?!.* (?:(?:car|parce|puisque|faute|trop) |par choix\b)))`,
+  String.raw`(?:accord|aval|feu vert) ${STATE}(?:en attente|en suspens|a venir|plus tard|(?:reporte|differe)e?)\b`,
+  // A decision put off to a named date or lot is a decision; "plus tard" is not.
+  String.raw`decision ${STATE}(?:(?:en attente|en suspens|a venir|plus tard) (?:de|du|d|apres|avant|jusqu|tant|car|le|on)|(?:reporte|differe)e a plus tard)\b`,
+  String.raw`(?:c|accord|aval|feu vert|decision|validation|approbation|confirmation|reponse) ${STATE}en cours(?:$| de (?:discussion|reflexion|validation)\b)`,
 ].map((pattern) => new RegExp(`^${OWNER}${pattern}`))
-const ALREADY_GIVEN = /(?<!\b(?:pas|non) )\bdeja (?:signe|donne|obtenu|valide|confirme|pris)e?\b/
 
 /**
  * A reason made only of these words says nothing but "later". Any other word makes it concrete:
  * « le Souhait en attente garde sa place » is a real reason.
  */
 const POSTPONING_WORD =
-  /^(?:attend(?:s|ant|ue?)?|attente|cours|suspens|venir|suivre|suivra|viendra|arrivera|tard|ulterieur(?:e|ement)?|bientot|prochainement|demain|(?:reporte|differe)e?|sera|(?:donne|confirme|valide|decide|repond|ver)rai?|manquante?|absente?|sans)$/
+  /^(?:attend(?:s|ant|ue?)?|attente|suspens|venir|suivre|suivra|viendra|arrivera|tard|ulterieur(?:e|ement)?|bientot|prochainement|demain|(?:reporte|differe)e?|sera|(?:donne|confirme|valide|decide|repond|ver)rai?|manquante?|absente?|sans)$/
 const EMPTY_WORD =
   /^(?:c|ce|un|l|le|la|du|de|a|au|en|et|j|je|il|on|ca|mon|notre|votre|son|pour|apres|plus|encore|toujours|est|reste|arrive|remise?|voir|revoir|moment|instant|retour|essai|proprietaire|accord|aval|feu|vert|approbation|confirmation|decision|reponse|validation|raisons?|precisions?|donnee?|prise|validee?)$/
 
@@ -77,7 +76,7 @@ function isHollow(reason: string): boolean {
   return (
     (words.match(/(?<!\S)\p{L}{2,}(?!\S)/gu) ?? []).length < 2 ||
     HOLLOW_REASONS.some((pattern) => pattern.test(words)) ||
-    (!ALREADY_GIVEN.test(words) && POSTPONED_AGREEMENTS.some((pattern) => pattern.test(words))) ||
+    POSTPONED_AGREEMENTS.some((pattern) => pattern.test(words)) ||
     onlyPostpones(words.split(' '))
   )
 }
