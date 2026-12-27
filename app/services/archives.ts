@@ -1,11 +1,9 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { createWriteStream } from 'node:fs'
 import { type FileHandle, link, mkdir, mkdtemp, open, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { text } from 'node:stream/consumers'
-import { pipeline } from 'node:stream/promises'
 import config from '@adonisjs/core/services/config'
 import { imageFiles, imageSizes } from '#services/images'
 
@@ -30,7 +28,8 @@ export function archiveTime(name: string) {
 
 /** A folder to work in, that a later backup deletes if this process is killed. */
 export async function openWorkFolder(backups: string) {
-  await mkdir(backups, { recursive: true, mode: 0o700 })
+  const made = await mkdir(backups, { recursive: true, mode: 0o700 })
+  if (made) await syncPath(dirname(made))
   return mkdtemp(join(backups, '.partial-'))
 }
 
@@ -78,12 +77,17 @@ export async function unpackWhole(archive: string, folder: string) {
     throw new Error('The archive is not whole')
   }
   await mkdir(join(folder, 'images'))
+  const chunk = Buffer.alloc(1024 * 1024)
   for (const [name, { start, size }] of members) {
     if (name === 'images/') continue
-    const content = size
-      ? file.createReadStream({ start, end: start + size - 1, autoClose: false })
-      : []
-    await pipeline(content, createWriteStream(join(folder, name), { flags: 'wx' }))
+    await using copy = await open(join(folder, name), 'wx')
+    for (let done = 0; done < size;) {
+      const wanted = Math.min(chunk.length, size - done)
+      const { bytesRead } = await file.read(chunk, 0, wanted, start + done)
+      if (!bytesRead) throw new Error('The archive is not whole')
+      await copy.writeFile(chunk.subarray(0, bytesRead))
+      done += bytesRead
+    }
   }
   for (const name of checkedImages(join(folder, 'db.sqlite3')).flatMap(imageFiles)) {
     if (!members.has(name)) throw new Error(`The archive is not whole: ${name} is missing`)
@@ -95,23 +99,29 @@ async function readMembers(file: FileHandle) {
   const members = new Map<string, Member>()
   const { size: length } = await file.stat()
   const header = Buffer.alloc(block)
-  let isEnded = false
+  const isBlank = (bytes: Buffer) => bytes.every((byte) => byte === 0)
+  let blanks = 0
   let at = 0
   while (at + block <= length) {
     await file.read(header, 0, block, at)
     at += block
-    if (header.every((byte) => byte === 0)) {
-      isEnded = true
+    if (isBlank(header)) {
+      blanks++
       continue
     }
     const { name, size, isPlain } = readHeader(header)
-    if (isEnded || !isPlain || members.has(name)) {
+    if (blanks || !isPlain || members.has(name)) {
       throw new Error(`The archive holds something else than its files: ${JSON.stringify(name)}`)
     }
     members.set(name, { start: at, size })
+    const end = at + size
     at += Math.ceil(size / block) * block
+    if (at > length) break
+    const { bytesRead } = await file.read(header, 0, at - end, end)
+    if (!isBlank(header.subarray(0, bytesRead))) throw new Error('The archive is damaged')
   }
-  if (!isEnded || at !== length) throw new Error('The archive is not whole')
+  // Two blank blocks at least end an archive.
+  if (blanks < 2 || at !== length) throw new Error('The archive is not whole')
   return members
 }
 
@@ -126,7 +136,9 @@ function readHeader(header: Buffer) {
   const sum = header.reduce((total, byte, at) => total + (at >= 148 && at < 156 ? 32 : byte), 0)
   if (sum !== number(148, 156)) throw new Error('The archive is damaged')
   const name = field(0, 100).replace(/\0.*$/s, '')
-  const size = number(124, 136)
+  // From 8 GiB on, GNU tar writes the size in binary, after a first byte that says so.
+  const size =
+    header[124] === 0x80 ? Number(`0x${header.toString('hex', 125, 136)}`) : number(124, 136)
   const type = field(156, 157)
   const isKnown =
     name === 'images/'
@@ -137,9 +149,10 @@ function readHeader(header: Buffer) {
   return { name, size, isPlain }
 }
 
-export async function syncFolder(path: string) {
-  await using folder = await open(path)
-  await folder.sync()
+/** Makes sure that a file, or the names that a folder holds, outlive a power cut. */
+export async function syncPath(path: string) {
+  await using file = await open(path)
+  await file.sync()
 }
 
 /** Gives a whole file its final name, never the one of another file, or leaves nothing there. */
@@ -147,7 +160,7 @@ export async function publishAs(file: string, folder: string, name: string) {
   const path = join(folder, name)
   await link(file, path)
   try {
-    await syncFolder(folder)
+    await syncPath(folder)
   } catch (error) {
     await unlink(path)
     throw error

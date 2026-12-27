@@ -1,4 +1,5 @@
 import { execFile, execFileSync, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import {
@@ -6,6 +7,7 @@ import {
   link,
   mkdir,
   mkdtemp,
+  open,
   readdir,
   readFile,
   rename,
@@ -80,16 +82,21 @@ interface Member {
   mode?: number
   type?: string
   prefix?: string
+  /** Written as they are, instead of the size in octal. */
+  size?: Buffer
+  padding?: string
 }
 
 /** One entry of an archive, written by hand: no `tar` accepts to make all of these. */
-function packEntry({ name: path, content = '', mode = 0o644, type = '0', prefix = '' }: Member) {
+function packEntry(member: Member) {
+  const { name: path, content = '', mode = 0o644, type = '0', prefix = '' } = member
   const body = Buffer.from(content)
   const header = Buffer.alloc(512)
   const octal = (value: number, width: number) => value.toString(8).padStart(width, '0')
   header.write(path, 0, 100)
   header.write(octal(mode, 7), 100)
   header.write(octal(body.length, 11), 124)
+  member.size?.copy(header, 124)
   header.write(octal(0, 11), 136)
   header.write(' '.repeat(8), 148)
   header.write(type, 156)
@@ -97,7 +104,15 @@ function packEntry({ name: path, content = '', mode = 0o644, type = '0', prefix 
   header.write(prefix, 345)
   const sum = header.reduce((total, byte) => total + byte, 0)
   header.write(`${octal(sum, 6)}\0 `, 148)
-  return Buffer.concat([header, body, Buffer.alloc(-body.length & 511)])
+  return Buffer.concat([header, body, Buffer.alloc(-body.length & 511, member.padding)])
+}
+
+/** A size as GNU tar writes it from 8 GiB on. */
+function binarySize(value: number) {
+  const field = Buffer.alloc(12)
+  field.writeBigInt64BE(BigInt(value), 4)
+  field[0] = 0x80
+  return field
 }
 
 /** The entries of a whole archive, all with these rights if any are given. */
@@ -221,6 +236,80 @@ async function preloadStop(at: number, how: string) {
         ${how === 'is killed' ? `process.kill(process.pid, 'SIGKILL')` : `throw new Error('broken disk')`}
       }
       return rename(from, to)
+    }
+    syncBuiltinESMExports()`
+  )
+  return path
+}
+
+/** Writes down, in their order, the operations that decide what a power cut leaves. */
+async function preloadJournal() {
+  const path = join(here.folder, 'journal.mjs')
+  await writeFile(
+    path,
+    `import { appendFileSync } from 'node:fs'
+    import fs from 'node:fs/promises'
+    import { syncBuiltinESMExports } from 'node:module'
+    const { link, open, rename, unlink } = fs
+    const shown = (path) => String(path).replace(${JSON.stringify(here.storage)}, 'storage')
+      .replace(/before-restore-\\w+/, 'aside').replace(/\\.partial-\\w+/, 'work')
+    const note = (...words) =>
+      appendFileSync(${JSON.stringify(join(here.folder, 'journal'))}, words.join(' ') + '\\n')
+    fs.open = async (path, ...rest) => {
+      const file = await open(path, ...rest)
+      const sync = file.sync.bind(file)
+      file.sync = async () => {
+        await sync()
+        note('sync', shown(path))
+      }
+      return file
+    }
+    fs.rename = async (from, to) => {
+      await rename(from, to)
+      note('move', shown(from), shown(to))
+    }
+    fs.link = async (from, to) => {
+      await link(from, to)
+      note('link', shown(from), shown(to))
+    }
+    fs.unlink = async (path) => {
+      await unlink(path)
+      note('unlink', shown(path))
+    }
+    syncBuiltinESMExports()`
+  )
+  return path
+}
+
+async function operations() {
+  const lines = await readFile(join(here.folder, 'journal'), 'utf8')
+  return lines.trim().split('\n')
+}
+
+/** Breaks the disk once, right after the restoration is declared over. */
+async function preloadLastSync() {
+  const path = join(here.folder, 'last-sync.mjs')
+  await writeFile(
+    path,
+    `import fs from 'node:fs/promises'
+    import { syncBuiltinESMExports } from 'node:module'
+    const { open, unlink } = fs
+    let isOver = false
+    fs.unlink = async (path) => {
+      await unlink(path)
+      isOver ||= String(path).endsWith('restore-unfinished')
+    }
+    fs.open = async (path, ...rest) => {
+      const file = await open(path, ...rest)
+      if (isOver && path === ${JSON.stringify(here.storage)}) {
+        isOver = false
+        fs.unlink = unlink
+        syncBuiltinESMExports()
+        file.sync = async () => {
+          throw new Error('broken disk')
+        }
+      }
+      return file
     }
     syncBuiltinESMExports()`
   )
@@ -377,6 +466,186 @@ test.group('db:restore and db:import commands', (group) => {
       assert.deepEqual(await data(), before)
       assert.deepEqual(await leftovers(), [])
     })
+
+  test('An archive with a damaged layout is refused before it is unpacked: {flaw}')
+    .with([
+      { flaw: 'no end' },
+      { flaw: 'half of the end' },
+      { flaw: 'an end followed by something' },
+      { flaw: 'an end cut inside a block' },
+      { flaw: 'something after a file' },
+      { flaw: 'a negative size' },
+      { flaw: 'a size larger than the archive' },
+      { flaw: 'a size larger than any file' },
+    ])
+    .run(async ({ assert }, { flaw }) => {
+      const members = await wholeMembers()
+      const last = members.at(-1)!
+      if (flaw === 'something after a file') last.padding = 'x'
+      if (flaw === 'a negative size') last.size = Buffer.alloc(12, 0xff)
+      if (flaw === 'a size larger than the archive') last.size = binarySize(2 ** 33)
+      if (flaw === 'a size larger than any file') {
+        last.size = binarySize(Buffer.from(last.content!).length)
+        last.size[1] = 1
+      }
+      const whole = assemble(members)
+      const cut = { 'no end': 1024, 'half of the end': 512, 'an end cut inside a block': 100 }[flaw]
+      if (flaw === 'an end followed by something') whole[whole.length - 1] = 1
+      const copy = join(here.folder, name)
+      await writeFile(copy, whole.subarray(0, whole.length - (cut ?? 0)))
+      const before = await data()
+      const imported = await command(['db:import', name], copy)
+      assert.equal(imported.code, 1)
+      assert.match(imported.said, /Nothing imported: The archive is (damaged|not whole)/)
+      assert.deepEqual(await readdir(join(here.storage, 'backups')), [])
+      await rename(copy, join(here.storage, 'backups', name))
+      const restored = await command(['db:restore', name])
+      assert.equal(restored.code, 1)
+      assert.match(restored.said, /Nothing restored: The archive is (damaged|not whole)/)
+      assert.deepEqual(await data(), before)
+      assert.deepEqual(await leftovers(), [])
+    })
+
+  test('A size written in binary, as from 8 GiB on, is read', async ({ assert }) => {
+    const members = await wholeMembers()
+    for (const member of members) {
+      if (member.type !== '5') member.size = binarySize(Buffer.from(member.content!).length)
+    }
+    const copy = join(here.folder, name)
+    await writeFile(copy, assemble(members))
+    const imported = await command(['db:import', name], copy)
+    assert.equal(imported.code, 0, imported.said)
+    const { code, said } = await command(['db:restore', name])
+    assert.equal(code, 0, said)
+    assert.isTrue(await isArchived())
+  })
+
+  test('What follows a database of 8 GiB is found', async ({ assert }) => {
+    const size = 2 ** 33
+    const database = packEntry({ name: 'db.sqlite3', size: binarySize(size) })
+    const file = await open(join(here.storage, 'backups', name), 'w')
+    try {
+      // Nothing is written for the database itself: the file has a hole there.
+      await file.write(database, 0, database.length, 0)
+      const next = Buffer.concat([packEntry({ name: 'after the database' }), ending])
+      await file.write(next, 0, next.length, database.length + size)
+    } finally {
+      await file.close()
+    }
+    const { code, said } = await command(['db:restore', name])
+    assert.equal(code, 1)
+    assert.include(said, 'something else than its files: "after the database"')
+  })
+
+  test('Two thousand images come back without a warning', async ({ assert }) => {
+    const members = await wholeMembers()
+    const database = new DatabaseSync(join(here.folder, 'archived', 'db.sqlite3'))
+    const insert = database.prepare('INSERT INTO images VALUES (?)')
+    database.exec('BEGIN')
+    for (let index = 0; index < 2000; index++) {
+      const id = randomUUID()
+      insert.run(id)
+      for (const size of [400, 1200])
+        members.push({ name: `images/${id}-${size}.webp`, content: id })
+    }
+    database.exec('COMMIT')
+    database.close()
+    members[0]!.content = await readFile(join(here.folder, 'archived', 'db.sqlite3'))
+    const copy = join(here.folder, name)
+    await writeFile(copy, assemble(members))
+    const imported = await command(['db:import', name], copy)
+    assert.equal(imported.code, 0, imported.said)
+    assert.notInclude(imported.said, 'Warning')
+    const { code, said } = await command(['db:restore', name])
+    assert.equal(code, 0, said)
+    assert.notInclude(said, 'Warning')
+    const images = await readdir(join(here.storage, 'images'))
+    assert.lengthOf(images, 4002)
+  })
+
+  test('A power cut finds a restoration done, not begun, or refused by the application', async ({
+    assert,
+  }) => {
+    pack(join(here.storage, 'backups', name), ['db.sqlite3', 'images'])
+    const { code, said } = await command(['db:restore', name], '', await preloadJournal())
+    assert.equal(code, 0, said)
+    const steps = await operations()
+    const begun = steps.indexOf('sync storage/aside/restore-unfinished')
+    // The new data is on the disk before anything else, each folder after what it holds.
+    const unpacked = steps.slice(0, begun)
+    assert.sameMembers(unpacked, [
+      'sync storage/restoring/db.sqlite3',
+      ...files.map((file) => `sync storage/restoring/images/${file}`),
+      'sync storage/restoring/images',
+      'sync storage/restoring',
+    ])
+    assert.equal(unpacked.at(-1), 'sync storage/restoring')
+    assert.isAbove(
+      unpacked.indexOf('sync storage/restoring/images'),
+      Math.max(...files.map((file) => unpacked.indexOf(`sync storage/restoring/images/${file}`)))
+    )
+    assert.deepEqual(steps.slice(begun), [
+      'sync storage/aside/restore-unfinished',
+      'move storage/aside/restore-unfinished storage/restore-unfinished',
+      'sync storage',
+      'move storage/images storage/aside/images',
+      'move storage/db.sqlite3 storage/aside/db.sqlite3',
+      'move storage/restoring/images storage/images',
+      'move storage/restoring/db.sqlite3 storage/db.sqlite3',
+      'sync storage/aside',
+      'sync storage',
+      'unlink storage/restore-unfinished',
+      'sync storage',
+    ])
+  })
+
+  test('A power cut finds the previous data back, or still refused by the application', async ({
+    assert,
+  }) => {
+    pack(join(here.storage, 'backups', name), ['db.sqlite3', 'images'])
+    const before = await data()
+    const killed = await command(['db:restore', name], '', await preloadStop(5, 'is killed'))
+    assert.equal(killed.signal, 'SIGKILL')
+    const { code } = await command(['db:restore', absent], '', await preloadJournal())
+    assert.equal(code, 1)
+    assert.deepEqual(await data(), before)
+    assert.deepEqual(await operations(), [
+      'move storage/aside/images storage/images',
+      'move storage/aside/db.sqlite3 storage/db.sqlite3',
+      'sync storage/aside',
+      'sync storage',
+      'unlink storage/restore-unfinished',
+      'sync storage',
+    ])
+  })
+
+  test('A restoration whose end cannot be made sure of puts the previous data back', async ({
+    assert,
+  }) => {
+    pack(join(here.storage, 'backups', name), ['db.sqlite3', 'images'])
+    const before = await data()
+    const { code, said } = await command(['db:restore', name], '', await preloadLastSync())
+    assert.equal(code, 1)
+    assert.include(said, 'Nothing restored: broken disk')
+    assert.deepEqual(await data(), before)
+    assert.deepEqual(await leftovers(), [])
+  })
+
+  test('A power cut after the first import finds the archive under its name', async ({
+    assert,
+  }) => {
+    await rm(join(here.storage, 'backups'), { recursive: true })
+    const copy = join(here.folder, name)
+    pack(copy, ['db.sqlite3', 'images'])
+    const { code, said } = await command(['db:import', name], copy, await preloadJournal())
+    assert.equal(code, 0, said)
+    assert.deepEqual(await operations(), [
+      'sync storage',
+      'sync storage/backups/work/archive.tar',
+      `link storage/backups/work/archive.tar storage/backups/${name}`,
+      'sync storage/backups',
+    ])
+  })
 
   test('What is restored has the rights of the application, not those of the archive: {rights}')
     .with([
