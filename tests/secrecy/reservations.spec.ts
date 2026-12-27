@@ -62,7 +62,7 @@ function missedRoutes(reads: boolean, admin = false) {
 /** The part of SEC-3 that must call this route. A new route belongs to one of them. */
 function partOf(route: string) {
   if (/reservations|surprises|neutral|^gifts/.test(route)) return 'gifts'
-  return /^(lists|list_orders|wishes|images)\./.test(route) ? 'lists' : 'people'
+  return /^(lists|list_orders|list_copies|wishes|images)\./.test(route) ? 'lists' : 'people'
 }
 
 /** Both sides of « Mes cadeaux » in the name of a Person. */
@@ -78,6 +78,11 @@ function pagesOf(ids: GiftIds, reader: string, { admin = false, managed = false 
   for (const id of [...reservationIds(ids), unknown]) pages.set(`/gifts/${id}`, 404)
   for (const id of [ids.list, ids.draft, ids.archived, ids.doomed, ids.theirList])
     pages.set(`/lists/${id}`, 200)
+  for (const id of [ids.list, ids.draft, ids.archived, ids.doomed])
+    pages.set(`/lists/${id}/copy`, 200)
+  pages.set(`/lists/${ids.list}/copy?view=neutral`, 200)
+  pages.set(`/lists/${ids.theirList}/copy`, managed ? 200 : 403)
+  pages.set(`/lists/${unknown}/copy`, 404)
   const wishes = [ids.free, ids.reserved, ids.bought, ids.chosen, ids.unshared, ids.old, ids.lost]
   for (const id of [...wishes, ids.theirs]) pages.set(`/wishes/${id}`, 200)
   for (const path of [`/lists/${ids.list}`, `/wishes/${ids.reserved}`])
@@ -403,6 +408,29 @@ async function writeEverything(
     const list = `/lists/${ids.list}`
     for (const id of [ids.reserved, ids.bought, ids.chosen])
       await write('put', `/wishes/${id}/favorite`, { isFavorite: true }, 200)
+    // Received or not yet: neither the answer nor any page tells whether someone gave it.
+    const gifts = [ids.free, ids.reserved, ids.bought, ids.chosen]
+    for (const isReceived of [true, false])
+      for (const id of gifts) await write('put', `/wishes/${id}/received`, { isReceived }, 200)
+    await write('put', `/wishes/${ids.bought}/received`, { isReceived: true }, 200)
+    await write('put', `/wishes/${ids.reserved}/received`, {}, 422)
+    await write('put', `/wishes/${ids.old}/received`, { isReceived: true }, 409)
+    await write('put', `/lists/${ids.doomed}/reminder`, {}, 200)
+    // Put away, the List only opens again, goes, or gives its Wishes to another one.
+    await write('put', `${list}/archive`, { isArchived: true }, 200)
+    for (const id of gifts) {
+      inspect(await send('put', `/wishes/${id}/received`, { isReceived: true }), 409)
+      inspect(await send('put', `/wishes/${id}/favorite`, { isFavorite: true }), 409)
+      inspect(await send('put', `/wishes/${id}`, wishForm()), 409)
+      inspect(await send('delete', `/wishes/${id}`), 409)
+    }
+    await write('put', `${list}/reminder`, {}, 409)
+    await write('put', `${list}/archive`, { isArchived: false }, 200)
+    for (const wishIds of [[ids.free, ids.surpriseFree], [ids.surpriseFree], [unknown]])
+      await write('post', `${list}/copy`, { wishIds, listId: ids.draft }, 422)
+    for (const listId of [ids.list, ids.archived, ids.theirList, unknown])
+      await write('post', `${list}/copy`, { wishIds: [ids.reserved], listId }, 422)
+    await write('post', `/lists/${ids.archived}/copy`, { wishIds: [ids.old], listId: null }, 201)
     const wishIds = [ids.chosen, ids.bought, ids.reserved, ids.free]
     await write('put', `${list}/order`, { wishIds }, 200)
     await write('put', `${list}/order`, { wishIds: [ids.free] }, 409)
@@ -422,6 +450,9 @@ async function writeEverything(
     await write('put', `/wishes/${ids.chosen}`, wishForm({ title: 'Écharpe' }), 200)
     await write('put', `/wishes/${ids.bought}`, wishForm({ title: '' }), 422)
     await write('post', `${list}/wishes`, wishForm({ title: 'Nouveau' }), 201)
+    // Every Wish, given or not, copied to a List that exists and to a new one.
+    for (const listId of [ids.draft, null])
+      await write('post', `${list}/copy`, { wishIds, listId }, 201)
     for (const id of [ids.reserved, ids.bought, ids.chosen, ids.free])
       await write('delete', `/wishes/${id}`, {}, 200, [`/wishes/${id}`])
 
@@ -430,7 +461,7 @@ async function writeEverything(
     await write('put', list, { ...shown, groupIds: [] }, 200)
     await write('post', '/lists', { ...shown, groupIds: [ids.group], personId: person.id }, 201)
     const doomed = `/lists/${ids.doomed}`
-    await write('delete', doomed, {}, 200, [doomed, `/wishes/${ids.lost}`])
+    await write('delete', doomed, {}, 200, [doomed, `${doomed}/copy`, `/wishes/${ids.lost}`])
   }
 
   if (part === 'people') {
@@ -439,6 +470,8 @@ async function writeEverything(
     await write('post', '/me/managers', { personIds: [member.id] }, 200)
     await write('delete', `/me/managers/${member.id}`, {}, 200)
     await write('delete', `/me/managed/${ids.ward}`, {}, 200, giftsOf(ids.ward))
+    const theirCopy = `/lists/${ids.theirList}/copy`
+    pages.set(theirCopy, 403)
     if (managed) await write('delete', `/me/managed/${ids.giver}`, {}, 200, giftsOf(ids.giver))
     await write('put', '/me/devices/device-premier', { name: 'Tablette' }, 200)
     await write('delete', '/me/devices/device-second', {}, 200)
@@ -457,15 +490,16 @@ async function writeEverything(
       await db.from('people').where('name', 'Nébuline').update({ color: 'rose', shape: 'arch' })
       await write('post', '/admin/groups', { name: 'Pervenche' }, 201)
       await write('put', giver, { name: 'Rosétoile', color: 'lime', shape: 'circle' }, 200)
-      for (const path of giftsOf(ids.giver)) pages.set(path, 200)
+      for (const path of [...giftsOf(ids.giver), theirCopy]) pages.set(path, 200)
       await write('post', `${giver}/managers`, { personIds: [person.id] }, 200)
+      pages.set(theirCopy, 403)
       await write('delete', `${giver}/managers/${person.id}`, {}, 200, giftsOf(ids.giver))
       await write('post', `${giver}/groups`, { groupIds: [ids.otherGroup] }, 200)
       await write('post', `${giver}/link`, { kind: account ? 'recovery' : 'invitation' }, 201)
       await write('delete', `${giver}/link`, {}, 200)
       for (const isAdmin of [true, false])
         await write('put', `/admin/people/${member.id}/admin`, { isAdmin }, 200)
-      const theirs = [`/lists/${ids.theirList}`, `/wishes/${ids.theirs}`]
+      const theirs = [`/lists/${ids.theirList}`, theirCopy, `/wishes/${ids.theirs}`]
       await write('delete', `${group}/people/${ids.giver}`, {}, 200, theirs)
       await write('post', `${group}/people`, { personIds: [ids.giver] }, 200)
       await write('put', group, { name: 'Rives du soir' }, 200)
@@ -603,6 +637,12 @@ test('A browser in the neutral view gets no Secret at any address, nor in any an
             inspect(neutral, 200)
             assert.isNull(neutral.body().props.secrets, page)
           }
+          // Only who may copy Wishes has a page for it, and the neutral view sends them away.
+          for (const query of ['', '?view=neutral'])
+            inspect(
+              await visit(client, browser, `/lists/${ids.list}/copy${query}`),
+              manages === 'recipient' ? 302 : 403
+            )
           // « Mes cadeaux » has one neutral page, whoever gives and whatever the address.
           const mine = ['/gifts', '/gifts?tab=past', ...giftsOf(ids.giver), ...giftsOf(ids.gone)]
           for (const id of [...reservationIds(ids), unknown])
@@ -666,6 +706,13 @@ test('A browser in the neutral view gets no Secret at any address, nor in any an
               refusals.push(refused.text())
             }
           assert.lengthOf(new Set(refusals), 1)
+          // What concerns the List itself answers as usual, and says no more.
+          const own = manages === 'recipient' ? 200 : 403
+          for (const isReceived of [true, false])
+            for (const id of gifts)
+              inspect(await send('put', `/wishes/${id}/received`, { isReceived }), own)
+          for (const isArchived of [true, false])
+            inspect(await send('put', `${pages[0]}/archive`, { isArchived }), own)
           for (const page of pages) inspect(await send('delete', '/neutral-view', { page }), 303)
           return observations
         },

@@ -88,6 +88,9 @@ test('SEC-8 nothing D receives or reads on a whole journey holds a witness', asy
   const given: string[] = []
   {
     using fixture = new DatabaseSync(production.databasePath)
+    fixture
+      .prepare("UPDATE lists SET occasion_on = '2020-06-21' WHERE id = ?")
+      .run(list.split('/').at(-1)!)
     const { changes } = fixture
       .prepare(
         "UPDATE reservations SET snapshot = json_set(snapshot, '$.title', 'CANARY-COPY') WHERE list_id = ?"
@@ -155,6 +158,43 @@ test('SEC-8 nothing D receives or reads on a whole journey holds a witness', asy
   await dialog.getByRole('button', { name: 'Enregistrer' }).click()
   await page.getByRole('heading', { level: 1, name: 'Grande lanterne' }).waitFor()
   await read()
+  // The same after the occasion: received, reminded, copied, put away, then open again.
+  for (const [action, message] of [
+    ['Noter comme reçu', 'Noté comme reçu.'],
+    ['Pas encore reçu', 'Le souhait est de nouveau disponible.'],
+  ] as const) {
+    await act('Grande lanterne', action)
+    await page.getByText(message).waitFor()
+    await read()
+  }
+  await page.locator('.page-back').click()
+  await page.getByText('Solstice est passé.').waitFor()
+  await read()
+  const onList = async (action: string) => {
+    await page.getByRole('button', { name: 'Actions de la liste' }).click()
+    await read()
+    await page.getByRole('menuitem', { name: action, exact: true }).click()
+  }
+  await page.getByRole('button', { name: 'Écarter le rappel' }).click()
+  await page.getByText('Rappel écarté.').waitFor()
+  await onList('Reprendre des souhaits')
+  await page.getByRole('heading', { name: 'Reprendre dans une autre liste' }).waitFor()
+  await read()
+  await page.getByRole('button', { name: 'Reprendre', exact: true }).click()
+  await page.getByRole('heading', { level: 1, name: 'Solstice (suite)' }).waitFor()
+  await read()
+  for (const [action, submit, message] of [
+    ['Archiver', 'Archiver', 'Liste archivée.'],
+    ['Rouvrir la liste', 'Rouvrir', 'Liste rouverte.'],
+  ] as const) {
+    await page.goto(list)
+    await onList(action)
+    await read()
+    await dialog.getByRole('button', { name: submit, exact: true }).click()
+    await page.getByText(message).waitFor()
+    await read()
+  }
+  await page.goto(lantern)
   await act('Grande lanterne', 'Retirer')
   await dialog.getByText('Si quelqu’un l’avait réservé, il sera prévenu.').waitFor()
   await read()

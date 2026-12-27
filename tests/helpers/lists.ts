@@ -1,5 +1,5 @@
 import { randomBytes, randomUUIDv7 } from 'node:crypto'
-import type { ApiClient } from '@japa/api-client'
+import type { ApiClient, ApiResponse } from '@japa/api-client'
 import db from '@adonisjs/lucid/services/db'
 import type { ListCard } from '#services/list_presenter'
 
@@ -83,6 +83,12 @@ export async function pageProps(client: ApiClient, cookies: Record<string, strin
   const page = await visit(client, cookies, path)
   page.assertStatus(200)
   return page.body().props
+}
+
+/** When only the status of the answer matters. */
+export async function answers(response: PromiseLike<ApiResponse>, status: number) {
+  const answer = await response
+  answer.assertStatus(status)
 }
 
 export async function homeOutline(client: ApiClient, cookies: Record<string, string>) {
