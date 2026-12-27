@@ -2,6 +2,7 @@
 import { Link } from '@adonisjs/inertia/vue'
 import { Gift, Heart } from 'lucide-vue-next'
 import GiftStatus from '~/components/gift_status.vue'
+import ReceivedStatus from '~/components/received_status.vue'
 import type { GiftState, WishCard } from '~/types'
 
 /** The card of a Wish or of a Surprise, which has no favourite and says who proposes it. */
@@ -39,7 +40,10 @@ defineProps<{
         <slot />
       </div>
       <slot name="proposer" />
-      <div v-if="gift" class="wish-foot">
+      <div v-if="wish.received" class="wish-foot">
+        <ReceivedStatus :label="wishLabels.received!" />
+      </div>
+      <div v-else-if="gift" class="wish-foot">
         <GiftStatus v-if="gift.reservation" :reservation="gift.reservation" />
         <slot name="action" />
       </div>

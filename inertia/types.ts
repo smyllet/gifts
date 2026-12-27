@@ -74,6 +74,7 @@ export type WishValues = SurpriseValues & {
 export type WishEdit = {
   url: string
   favoriteUrl: string
+  receivedUrl: string
   removalTitle: string
   actionsLabel: string
   values: WishValues
@@ -84,6 +85,7 @@ export type WishCard = {
   title: string
   price: string | null
   favorite?: boolean
+  received?: boolean
   image: string | null
   edit: WishEdit | null
 }
@@ -196,5 +198,7 @@ export type GiftGroup = {
   gifts: Array<KeptGift & { moment: string | null }>
 }
 export type GiftAction = 'give' | 'buy' | 'unbuy' | 'variant' | 'release'
+/** What proposes to put a List away once its occasion is over. */
+export type ListReminder = { title: string; text: string; url: string }
 export type WishLink = { url: string; domain: string }
 export type FieldError = { field: string; message: string }

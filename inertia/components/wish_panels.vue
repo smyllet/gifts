@@ -25,10 +25,10 @@ async function remove(edit: WishEdit, trigger: HTMLElement | null) {
   return removal.value?.open(trigger)
 }
 
-async function favorite({ favoriteUrl, values }: WishEdit) {
+async function change(url: string, body: Record<string, boolean>) {
   props.announce('')
   try {
-    const response = await jsonRequest('PUT', favoriteUrl, { isFavorite: !values.isFavorite })
+    const response = await jsonRequest('PUT', url, body)
     if (response.redirected) return window.location.assign(response.url)
     const result = await response.json()
     props.announce(result.message ?? props.labels.failure)
@@ -42,7 +42,9 @@ defineExpose({
   add: (trigger: HTMLElement | null) => form.value?.open(trigger),
   edit: (edit: WishEdit, trigger: HTMLElement | null) => form.value?.open(trigger, edit),
   remove,
-  favorite,
+  favorite: ({ favoriteUrl, values }: WishEdit) =>
+    change(favoriteUrl, { isFavorite: !values.isFavorite }),
+  received: ({ receivedUrl }: WishEdit, isReceived: boolean) => change(receivedUrl, { isReceived }),
 })
 </script>
 
