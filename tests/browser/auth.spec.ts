@@ -2258,6 +2258,8 @@ test('The keyboard alone creates, edits and deletes a List and returns focus to 
 
   await page.keyboard.press('Enter')
   await page.keyboard.press('ArrowDown')
+  await focused(page.getByRole('menuitem', { name: 'Lien de partage' }))
+  await page.keyboard.press('ArrowDown')
   await focused(page.getByRole('menuitem', { name: 'Supprimer la liste' }))
   await page.keyboard.press('Enter')
   await panel.getByRole('heading', { name: 'Supprimer « Équinoxe » ?' }).waitFor()

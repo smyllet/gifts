@@ -45,15 +45,45 @@
         // The cookie is only a copy, which can be late: the server knows, so the page is asked again
         // by its own address. It answers with the neutral page, or clears the copy before this one.
         const askAgain = (address) => {
+          clearInterval(watch)
           document.documentElement.hidden = true
           const url = new URL(address, location.origin)
           url.hash = ''
           location.replace(url)
         }
 
+        /** What a Guest revealed on the page of a sharing link: the entry its cookies must name. */
+        let entry = {{{ js.stringify(page.props.revealed ?? null) }}}
+
+        // When each entry is over, counted from the request of the page that names it, and not from its
+        // arrival. An entry only ever ends earlier. The first clock to say so is right: the one of the
+        // device can go back, and the one of the page, which cannot, can stop while the device sleeps.
+        const ends = {}
+        const limit = (revealed, lasts, asked) => {
+          if (!revealed) return
+          const former = ends[revealed] ?? [Infinity, Infinity]
+          ends[revealed] = asked.map((from, clock) => Math.min(former[clock], from + lasts))
+        }
+        const isLate = (revealed) =>
+          ![Date.now(), performance.now()].every((now, clock) => now < ends[revealed]?.[clock])
+        limit(entry, {{{ js.stringify(page.props.revealedFor ?? null) }}}, [performance.timeOrigin, 0])
+
+        // An answer that comes late brings back the cookie that shows an entry, never takes away the
+        // one that ends it. Both stay on the address of the link.
+        const isOver = (revealed) => {
+          if (!revealed) return false
+          const cookies = document.cookie.split('; ')
+          return (
+            isLate(revealed) ||
+            !cookies.includes(`gifts-shared-view=${revealed}`) ||
+            cookies.includes(`gifts-shared-ended-${revealed}=1`) ||
+            cookies.some((cookie) => cookie.startsWith('gifts-account-marker='))
+          )
+        }
+
         const check = (event) => {
           const current = isCurrent(shown)
-          if (current && !strays(neutral)) return
+          if (current && !strays(neutral) && !isOver(entry)) return
           event?.stopImmediatePropagation()
           if (current) askAgain(location.href)
           else leave(shown)
@@ -63,21 +93,27 @@
           check,
           /**
            * A partial answer is merged into the page on screen: both must come from the same session.
-           * `address` is the one of the page to come: the tab can still be on the former one.
+           * `address` is the one of the page to come: the tab can still be on the former one. What it
+           * reveals `lasts` for so long from `asked`, when it was asked for on both clocks.
            */
-          admits(marker, active, address) {
+          admits(marker, active, revealed, lasts, asked, address) {
+            limit(revealed, lasts, asked)
             if (!isCurrent(marker) || (marker && shown && marker !== shown)) leave(marker)
-            else if (strays(active)) askAgain(address)
+            else if (strays(active) || isOver(revealed)) askAgain(address)
             else return true
             return false
           },
           /** `active` is only known to the pages of a List: the others show no Secret. */
-          show(marker, active) {
+          show(marker, active, revealed) {
             shown = marker
             neutral = active
+            entry = revealed
             check()
           },
         }
+
+        // Nothing tells a page left open that its hour is over, or that another tab hid it.
+        const watch = setInterval(() => entry && check(), 1000)
 
         // Before Inertia, whose own `popstate` listener renders the page it finds. The window alone:
         // capturing would also catch the focus of every link.

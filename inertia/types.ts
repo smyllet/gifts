@@ -166,6 +166,36 @@ export type NeutralView = {
   /** What a gift chosen in the neutral view is answered. */
   refused: string
 }
+/** The sharing link of a List, for its Recipient and their Managers alone. */
+export type ShareLink = {
+  url: string
+  link: string | null
+  title: string
+  help: string
+  create: string
+  copy: string
+  copied: string
+  revoke: string
+  revokeTitle: string
+  revokeHelp: string
+}
+export type SharedWish = {
+  id: string
+  title: string
+  price: string | null
+  favorite: boolean
+  image: string | null
+  largeImage: string | null
+  note: string | null
+  link: WishLink | null
+  variants: Array<{
+    name: string
+    preferred: boolean
+    price: string | null
+    link: WishLink | null
+    image: string | null
+  }>
+}
 type ShownValue = { text: string | null; image: string | null }
 export type GiftAlert = {
   kind: 'withdrawn' | 'variant' | 'changed'

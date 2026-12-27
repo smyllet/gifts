@@ -124,10 +124,13 @@ test('Keeping the neutral view with the sessions loses none of them, in both dir
   assert,
 }) => {
   const file = '1797732000008_add_neutral_view_to_sessions'
+  const later = '1797732000009_create_share_links'
   const { default: Migration } = await import(`../../../database/migrations/${file}.js`)
+  const { default: Later } = await import(`../../../database/migrations/${later}.js`)
   const trx = await db.transaction()
   try {
     await trx.from('sessions').delete()
+    await new Later(trx, later).execDown()
     await new Migration(trx, file).execDown()
     const session = { id: 'open', user_id: null, data: '{}', expires_at: 1700000000000 }
     await trx.table('sessions').insert(session)
@@ -136,6 +139,57 @@ test('Keeping the neutral view with the sessions loses none of them, in both dir
     await trx.from('sessions').update({ neutral_entry: 'entry' })
     await new Migration(trx, file).execDown()
     assert.deepEqual(await trx.from('sessions'), [session])
+  } finally {
+    await trx.rollback()
+  }
+})
+
+test('Sharing links come with the sessions they already hold, and leave with the answers alone', async ({
+  assert,
+}) => {
+  const file = '1797732000009_create_share_links'
+  const { default: Migration } = await import(`../../../database/migrations/${file}.js`)
+  const trx = await db.transaction()
+  try {
+    const schema = () =>
+      trx.from('sqlite_master').whereNotNull('sql').orderBy('name').select('name', 'sql')
+    await trx.from('sessions').delete()
+    const before = await schema()
+    await new Migration(trx, file).execDown()
+    const session = { id: 'open', user_id: null, data: '{}', expires_at: 1700000000000 }
+    await trx.table('sessions').insert({ ...session, neutral_entry: 'entry' })
+    const [stored] = await trx.from('sessions')
+    await new Migration(trx, file).execUp()
+    assert.deepEqual(await schema(), before)
+    assert.deepEqual(await trx.from('sessions'), [
+      { ...stored, share_link_id: null, revealed_entry: null },
+    ])
+
+    const person = { id: randomUUIDv7(), name: 'Brumétoile', color: 'mint' }
+    const list = { id: randomUUIDv7(), person_id: person.id, name: 'Noël' }
+    const link = { id: randomUUIDv7(), list_id: list.id, token: 'a'.repeat(43) }
+    await trx.table('people').insert(person)
+    await trx.table('lists').insert(list)
+    await trx.table('share_links').insert(link)
+    for (const change of [{ token: 'b'.repeat(43) }, { list_id: randomUUIDv7() }])
+      await assert.rejects(
+        () => trx.table('share_links').insert({ ...link, id: randomUUIDv7(), ...change }),
+        /UNIQUE|FOREIGN KEY/
+      )
+    const answer = { ...session, id: 'answer', share_link_id: link.id, revealed_entry: 'view' }
+    await trx.table('sessions').insert(answer)
+    await new Migration(trx, file).execDown()
+    assert.deepEqual(await trx.from('sessions'), [stored])
+    await new Migration(trx, file).execUp()
+    await trx.table('share_links').insert(link)
+    await trx.table('sessions').insert(answer)
+    await trx.from('lists').where('id', list.id).delete()
+    assert.isEmpty(await trx.from('share_links'))
+    const left = await trx.from('sessions')
+    assert.deepEqual(
+      left.map(({ id }) => id),
+      ['open']
+    )
   } finally {
     await trx.rollback()
   }

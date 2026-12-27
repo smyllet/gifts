@@ -5,7 +5,7 @@ Les lots se font dans l'ordre. `scripts/check_criteria.ts` lit ces tableaux : ga
 - **Statut** : `à faire`, `en attente`, `fait`. La PR du lot le passe à `fait`.
 - **Niveau** : [contrôles demandés](protocol.md#contrôles-dun-lot).
 - Chaque critère appartient à **un seul** lot : celui où il devient entièrement vérifiable. Un lot antérieur construit déjà ce qu'il peut.
-- **Un lot étend les tests existants** quand il ajoute un chemin : nouvelle route dans le registre anti-spoil, nouveau lecteur, nouvelle page dans SEC-2, SEC-3, SEC-8 et SEC-9. Le lecteur « lien de partage » de SEC-2 arrive avec L13.
+- **Un lot étend les tests existants** quand il ajoute un chemin : nouvelle route dans le registre anti-spoil, nouveau lecteur, nouvelle page dans SEC-2, SEC-3, SEC-8 et SEC-9. Le lecteur « lien de partage » de SEC-2 est là depuis L13.
 - Un état dont l'écran vient plus tard (Souhait reçu, Liste archivée) est posé directement en base par les tests.
 - Une table est créée avec toutes ses colonnes par le premier lot qui l'utilise.
 
@@ -49,7 +49,7 @@ Consignes :
 ## Jalon 3 — v1
 | Lot | Contenu | Niveau | Dépend de | Critères | Statut |
 |---|---|---|---|---|---|
-| L13 | Liens de partage | sensible | L12 | SHR-1, SHR-2, SHR-3, SHR-4, SHR-5, SHR-6, SHR-7, SHR-8, SHR-9, SHR-10, SHR-11, SUR-8, LST-10, SEC-4 | à faire |
+| L13 | Liens de partage | sensible | L12 | SHR-1, SHR-2, SHR-3, SHR-4, SHR-5, SHR-6, SHR-7, SHR-8, SHR-9, SHR-10, SHR-11, SUR-8, LST-10, SEC-4 | fait |
 | L14 | Après l'occasion | ordinaire | L12 | END-1, END-2, END-3, END-4, END-5, END-6, END-7, END-8, END-9 | à faire |
 | L15 | Pré-remplissage depuis un lien | surveillé | L12 | PRE-1, PRE-2, PRE-3, PRE-4, PRE-5, PRE-6, PRE-7, PRE-8, PRE-9 | à faire |
 | L16 | Application installable | ordinaire | L12 | PWA-1, PWA-2, PWA-3, PWA-4, PWA-5 | fait |
@@ -61,7 +61,6 @@ _Aucune._
 
 ## Constats reportés
 - **I3** → L17 (Notifications) : en Vue neutre, ni nombre ni indication de nouveauté, pas même une pastille. L'écrire dans `docs/features/13-notifications.md` et étendre le scénario SEC-4 à un membre qui a une Notification non lue.
-- **B4** → L13, par une PR de portes au début du jalon 3 : un accord dont la raison remet à plus tard sous d'autres mots (« accord en attente », « accord à venir », « plus tard ») passe encore, alors que le protocole promet de le refuser.
 - **A140** → L14 : après l'archivage d'une Liste, celui qui offre lit encore son nom et sa date actuels ; aucune route n'archive encore.
 - **R101** → L18, par décision du propriétaire : si la réponse à la création d'un Souhait se perd, valider de nouveau en crée un second. Le défaut existe depuis L08.
 - **R106** → L18 : si l'application est mise à jour entre l'ouverture de « Saisir un code » et l'envoi, puis que le réseau coupe, le code saisi est perdu et reste dans l'adresse.

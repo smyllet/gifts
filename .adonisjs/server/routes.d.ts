@@ -17,6 +17,9 @@ export type ScannedRoutes = {
     'devices.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'one_time_links.options': { paramsTuple: [ParamValue,ParamValue]; params: {'kind': ParamValue,'token': ParamValue} }
     'one_time_links.accept': { paramsTuple: [ParamValue,ParamValue]; params: {'kind': ParamValue,'token': ParamValue} }
+    'shared_lists.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'shared_lists.answer': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'shared_images.show': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'token': ParamValue,'id': ParamValue,'size': ParamValue} }
     'home': { paramsTuple?: []; params?: {} }
     'my_lists.index': { paramsTuple?: []; params?: {} }
     'lists.store': { paramsTuple?: []; params?: {} }
@@ -24,6 +27,8 @@ export type ScannedRoutes = {
     'lists.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'lists.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'list_orders.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'share_links.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'share_links.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'wishes.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'surprises.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'wishes.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -83,6 +88,8 @@ export type ScannedRoutes = {
     'recoveries.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'devices.create': { paramsTuple?: []; params?: {} }
     'devices.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'shared_lists.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'shared_images.show': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'token': ParamValue,'id': ParamValue,'size': ParamValue} }
     'home': { paramsTuple?: []; params?: {} }
     'my_lists.index': { paramsTuple?: []; params?: {} }
     'lists.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -108,6 +115,8 @@ export type ScannedRoutes = {
     'recoveries.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'devices.create': { paramsTuple?: []; params?: {} }
     'devices.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'shared_lists.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'shared_images.show': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'token': ParamValue,'id': ParamValue,'size': ParamValue} }
     'home': { paramsTuple?: []; params?: {} }
     'my_lists.index': { paramsTuple?: []; params?: {} }
     'lists.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -128,7 +137,9 @@ export type ScannedRoutes = {
     'sessions.store': { paramsTuple?: []; params?: {} }
     'one_time_links.options': { paramsTuple: [ParamValue,ParamValue]; params: {'kind': ParamValue,'token': ParamValue} }
     'one_time_links.accept': { paramsTuple: [ParamValue,ParamValue]; params: {'kind': ParamValue,'token': ParamValue} }
+    'shared_lists.answer': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'lists.store': { paramsTuple?: []; params?: {} }
+    'share_links.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'wishes.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'surprises.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'wish_reservations.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -160,6 +171,7 @@ export type ScannedRoutes = {
   }
   DELETE: {
     'lists.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'share_links.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'wishes.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'surprises.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'reservations.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
