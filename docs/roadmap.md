@@ -63,6 +63,8 @@ _Aucune._
 - **I3** → L17 (Notifications) : en Vue neutre, ni nombre ni indication de nouveauté, pas même une pastille. L'écrire dans `docs/features/13-notifications.md` et étendre le scénario SEC-4 à un membre qui a une Notification non lue.
 - **B4** → L13, par une PR de portes au début du jalon 3 : un accord dont la raison remet à plus tard sous d'autres mots (« accord en attente », « accord à venir », « plus tard ») passe encore, alors que le protocole promet de le refuser.
 - **A140** → L14 : après l'archivage d'une Liste, celui qui offre lit encore son nom et sa date actuels ; aucune route n'archive encore.
+- **R101** → L18, par décision du propriétaire : si la réponse à la création d'un Souhait se perd, valider de nouveau en crée un second. Le défaut existe depuis L08.
+- **R106** → L18 : si l'application est mise à jour entre l'ouverture de « Saisir un code » et l'envoi, puis que le réseau coupe, le code saisi est perdu et reste dans l'adresse.
 
 ## Bilan des lots
 | Lot | PR | Allers-retours | Bloquants trouvés | Remarque |

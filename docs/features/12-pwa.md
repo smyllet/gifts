@@ -5,6 +5,9 @@ Ouvrir Gifts depuis l'écran d'accueil, comme une application. Sur iPhone, c'est
 
 ## Règles métier
 - Mêmes pages et même Compte. **Rien n'est consultable hors ligne.**
+  - Cela vaut pour toute page demandée : ouverture, rechargement, lien. Dans un onglet déjà ouvert, « Précédent » et « Suivant » peuvent réafficher sans réseau une page déjà vue pendant la session, tirée de l'historique chiffré d'Inertia.
+  - Se déconnecter et entrer en [Vue neutre](05-lists.md#vue-neutre) effacent cet historique dans l'onglet. Dans les autres onglets du navigateur, la garde du `<head>` refuse, même sans réseau, les pages de l'ancienne session et les pages ordinaires qui portent des Secrets.
+  - Une session expirée ou fermée à distance n'est connue du navigateur qu'à sa [requête suivante](02-auth.md#session) : tant qu'il reste sans réseau, ces pages peuvent encore être réaffichées.
 - **Manifest** servi par une route, car le nom vient de `APP_NAME`. `display: standalone`, `start_url` et `scope` : `/`. Icônes 192 et 512, et une 512 `maskable`, dessinées à partir de `assets/icon.svg`. Plus une `apple-touch-icon` de 180.
 - **Service worker** écrit à la main, servi sur `/sw.js` avec `Cache-Control: no-cache`, enregistré partout sauf avec le serveur de développement. Les tests navigateur utilisent les fichiers construits, donc un vrai service worker. Son cache porte la version de l'application. Il ne contient **que** les fichiers `/assets/*` et la page hors ligne : jamais une page, une réponse Inertia ni une image de cadeau. Une nouvelle version remplace l'ancienne sans question, supprime les caches de l'ancienne et ne recharge aucun onglet ouvert.
   - Il ne répond qu'aux `GET` de même origine : les pages, toujours demandées au réseau, et `/assets/*` sans paramètre. Tout le reste passe à côté de lui. Il ne garde ni erreur, ni redirection, ni adresse de page.

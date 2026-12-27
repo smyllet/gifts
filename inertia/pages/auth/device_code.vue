@@ -12,6 +12,7 @@ const props = defineProps<{
   instructions: string
   codeLabel: string
   submitLabel: string
+  failure: string
   action: string
 }>()
 const alert = ref<HTMLElement>()
@@ -47,7 +48,7 @@ function submit(event: Event) {
       onHttpException: ({ headers, data }) => {
         // A refused code has its own page.
         if (headers['x-inertia']) return
-        refuse(messageIn(data) ?? page.props.networkFailure)
+        refuse(messageIn(data) ?? props.failure)
         return false
       },
     }

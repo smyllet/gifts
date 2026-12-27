@@ -423,6 +423,26 @@ test('AUTH-13 « Saisir un code » keeps the code when too many were tried', asy
   assert.deepEqual(errors, [])
 })
 
+test('PWA-5 « Saisir un code » does not call an error of the server a cut network', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, errors, code, submit, alert } = await codeForm(browserContext)
+  await code.fill('ABCDE FGHJK')
+  // What a proxy answers when the application behind it does not.
+  await browserContext.route(carriesCode, (route) =>
+    route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>502 Bad Gateway</h1>' })
+  )
+  await submit.click()
+  await alert.getByText('Un problème est survenu', { exact: true }).waitFor()
+  await page.assertVisible(alert.and(page.locator(':focus')))
+  assert.equal(await page.getByText('Pas de connexion').count(), 0)
+  assert.equal(await page.getByText('Bad Gateway').count(), 0)
+  assert.equal(await code.inputValue(), 'ABCDE FGHJK')
+  assert.equal(new URL(page.url()).pathname, '/device')
+  assert.deepEqual(errors, [])
+})
+
 test('AUTH-10 a code typed while connected to another Account offers to sign out', async ({
   assert,
   browserContext,
