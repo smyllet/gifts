@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from '@japa/runner'
 import { parse } from 'yaml'
-import { planRelease, versionFromTag } from '../../../scripts/gates/image_release.ts'
+import { planRelease, readGitTags, versionFromTag } from '../../../scripts/gates/image_release.ts'
 
 const SCRIPT = fileURLToPath(new URL('../../../scripts/gates/image_release.ts', import.meta.url))
 const CREDENTIALS = { user: 'someone', token: 'fictional-token' }
@@ -35,6 +35,8 @@ interface FakeRegistry {
   /** Answers to the successive pages; the last one repeats. */
   pages?: Answer[]
   manifest?: Answer
+  /** Tags of the Git repository; by default, only the one being published. */
+  gitTags?: string[]
 }
 
 /** Answers like ghcr.io: a token, the pages of the tag list, then the manifest of the version. */
@@ -68,7 +70,12 @@ function fakeRegistry(registry: FakeRegistry, requests: string[] = []): typeof f
 }
 
 const plan = (version: string, registry: FakeRegistry, requests?: string[]) =>
-  planRelease(version, CREDENTIALS, fakeRegistry(registry, requests))
+  planRelease(
+    version,
+    CREDENTIALS,
+    fakeRegistry(registry, requests),
+    () => registry.gitTags ?? [`v${version}`]
+  )
 
 test.group('Image release', () => {
   test('accepts only a vX.Y.Z tag equal to the package version', ({ assert }) => {
@@ -112,6 +119,52 @@ test.group('Image release', () => {
       { body: { name: NAME, tags: ['2.0.0'] } },
     ]
     assert.deepEqual(await plan('1.9.1', { pages }), { version: '1.9.1', latest: false })
+  })
+
+  test('keeps latest when Git knows a newer version that the registry does not list', async ({
+    assert,
+  }) => {
+    // The list is out of date: 2.0.0 is published
+    const tags = ['1.0.0', 'latest']
+    const cases = [
+      [['v1.0.0', 'v1.1.0', 'v2.0.0'], false],
+      [['v1.1.0', 'v9007199254740993.0.0'], false],
+      [['v1.0.0', 'v1.1.0'], true],
+      [['v1.1.0', 'v2.0.0-rc.1', '2.0.0', 'v2', 'x2.0.0', 'notes'], true],
+    ] as const
+    for (const [gitTags, latest] of cases) {
+      const release = await plan('1.1.0', { tags, gitTags: [...gitTags] })
+      assert.deepEqual(release, { version: '1.1.0', latest }, gitTags.join())
+    }
+    const absent = { pages: [UNKNOWN_NAME], gitTags: ['v1.1.0', 'v2.0.0'] }
+    assert.deepEqual(await plan('1.1.0', absent), { version: '1.1.0', latest: false })
+
+    // The tag being published is always there: without it, the list is wrong
+    for (const gitTags of [[], ['v1.0.0']])
+      await assert.rejects(() => plan('1.1.0', { tags, gitTags }), /tags du dépôt/)
+  })
+
+  test('reads the tags from the remote, and refuses when it cannot', ({ assert, cleanup }) => {
+    const directory = mkdtempSync(join(tmpdir(), 'gifts-release-'))
+    cleanup(() => rmSync(directory, { recursive: true, force: true }))
+    const remote = join(directory, 'remote')
+    const local = join(directory, 'local')
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', ...args], {
+        cwd,
+        stdio: 'pipe',
+      })
+    git(directory, 'init', '-q', remote)
+    git(remote, 'commit', '-q', '--no-gpg-sign', '--allow-empty', '-m', 'first')
+    git(directory, 'clone', '-q', remote, local)
+    // Added after the clone, like a tag pushed while the CI was running
+    git(remote, 'tag', '--no-sign', 'v1.0.0')
+    git(remote, 'tag', '--no-sign', '-a', '-m', 'annotated', 'v2.0.0')
+    git(local, 'tag', '--no-sign', 'v3.0.0')
+    assert.deepEqual(readGitTags(local), ['v1.0.0', 'v2.0.0'])
+
+    rmSync(remote, { recursive: true })
+    assert.throws(() => readGitTags(local), /tags du dépôt/)
   })
 
   test('never replaces a published version', async ({ assert }) => {
@@ -282,7 +335,10 @@ test.group('Image release', () => {
         'needs': 'check',
         'runs-on': 'ubuntu-latest',
         'permissions': read,
-        'outputs': { sha256: '${{ steps.image.outputs.sha256 }}' },
+        'outputs': {
+          'artifact-id': '${{ steps.upload.outputs.artifact-id }}',
+          'sha256': '${{ steps.image.outputs.sha256 }}',
+        },
       },
       try: {
         'name': 'try image',
@@ -367,10 +423,24 @@ test.group('Image release', () => {
       run: 'pnpm test docker',
     })
     for (const job of [jobs.try, jobs.publish]) {
-      const download = job.steps.find((step: Step) => step.uses?.includes('download-artifact'))
-      assert.deepEqual(download.with, { name: 'image', path: '${{ runner.temp }}/image' })
+      const downloads = job.steps.filter((step: Step) => step.uses?.includes('download-artifact'))
+      // By id: an artifact put in its place under the same name has another one.
+      // v8.0.2: older versions let an entry such as `x/../../file` out of the folder.
+      assert.deepEqual(
+        downloads.map(({ uses, with: options }: Step) => ({ uses, options })),
+        [
+          {
+            uses: 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333',
+            options: {
+              'artifact-ids': '${{ needs.build.outputs.artifact-id }}',
+              'path': '${{ runner.temp }}/image',
+            },
+          },
+        ]
+      )
     }
     const upload = jobs.build.steps.at(-1)
+    assert.equal(upload.id, 'upload')
     assert.equal(upload.with.name, 'image')
     assert.equal(upload.with.path, '${{ runner.temp }}/image.tar')
     assert.notInclude(JSON.stringify(jobs.build.steps), 'pnpm')

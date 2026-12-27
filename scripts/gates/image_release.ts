@@ -19,7 +19,7 @@ interface Credentials {
 
 export interface ReleasePlan {
   version: string
-  /** False when a newer version is already published: `latest` never moves back. */
+  /** False when a newer version is published or tagged: `latest` never moves back. */
   latest: boolean
 }
 
@@ -117,10 +117,26 @@ async function fetchPublishedTags(
   return { tags, absent: false }
 }
 
+/** Tags of the remote as they are now: the clone may be older than the last tag. */
+export function readGitTags(directory = '.'): string[] {
+  try {
+    const refs = execFileSync('git', ['ls-remote', '--tags', '--refs', 'origin'], {
+      cwd: directory,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 30_000,
+    })
+    return Array.from(refs.matchAll(/\trefs\/tags\/(.+)$/gm), ([, tag]) => tag)
+  } catch {
+    throw new Error('lecture impossible des tags du dépôt')
+  }
+}
+
 export async function planRelease(
   version: string,
   credentials: Credentials,
-  fetcher: typeof fetch = fetch
+  fetcher: typeof fetch = fetch,
+  gitTags: () => string[] = readGitTags
 ): Promise<ReleasePlan> {
   const alreadyPublished = new Error(
     `version ${version} déjà publiée : elle n'est jamais remplacée`
@@ -137,8 +153,13 @@ export async function planRelease(
     throw unexpected(`version ${version}, HTTP ${manifest.status}`)
   }
 
-  const published = tags.filter((tag) => VERSION_RE.test(tag))
-  return { version, latest: published.every((other) => isNewer(version, other)) }
+  // The list of the registry can be late, and miss the version that `latest` points to.
+  // Any published version had a Git tag.
+  const inGit = gitTags()
+  if (!inGit.includes(`v${version}`)) throw new Error(`tags du dépôt : v${version} est absent`)
+  const tagged = inGit.filter((tag) => tag.startsWith('v')).map((tag) => tag.slice(1))
+  const others = [...tags, ...tagged].filter((tag) => VERSION_RE.test(tag) && tag !== version)
+  return { version, latest: others.every((other) => isNewer(version, other)) }
 }
 
 /** One line whatever the message holds: a line starting with `::` is a command for GitHub Actions. */

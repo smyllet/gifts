@@ -55,6 +55,8 @@ Un tag `vX.Y.Z` égal à la version de `package.json` relance la CI, construit l
 
 **L'image est publique, comme le dépôt** : chacun peut la télécharger sans compte. Elle ne contient ni secret ni donnée d'une instance.
 
+**Un artefact n'est pas une version publiée.** L'image passe entre les jobs dans l'artefact `image` du workflow. Toute personne connectée à GitHub peut le télécharger dès la fin de la construction, avant la fin de la CI et de l'essai, et même s'ils échouent ensuite. N'installer que l'image de `ghcr.io`.
+
 ### Qui peut publier
 **Tout droit d'écriture sur le dépôt vaut droit de publier.** Une personne qui peut pousser une branche peut y écrire son propre workflow et envoyer une image, sans tag et sans passer par les contrôles ci-dessous. Ne donner ce droit qu'à une personne à qui l'on confierait la publication.
 
@@ -88,9 +90,12 @@ Rien n'est envoyé dans ces cas :
 - CI en échec, ou image qui ne démarre pas ;
 - image reçue différente de l'image construite ;
 - version déjà publiée ;
+- tags du dépôt impossibles à lire, ou sans celui de la version ;
 - réponse inattendue du registre. Seule une réponse qui dit que le paquet n'existe pas vaut première publication.
 
-`latest` ne recule pas : une version plus ancienne que la plus haute déjà publiée est envoyée sans le déplacer. Les publications passent une par une.
+`latest` ne recule pas : il n'est déplacé que si la version est plus récente que toutes celles du registre **et** que tous les autres tags `vX.Y.Z` du dépôt, relus juste avant l'envoi. Les publications passent une par une.
+
+Un tag plus récent compte donc même si sa version n'a jamais été publiée : tant qu'il existe, une version plus ancienne est envoyée sans déplacer `latest`. Si cette version ne doit plus sortir, supprimer son tag **avant** de publier l'autre. Ne jamais supprimer le tag d'une version publiée.
 
 Après un refus dû au tag, supprimer le tag et en poser un juste. Après une panne, relancer le workflow. Si la version est partie mais pas `latest`, la relance est refusée : publier la version suivante, qui déplacera `latest`.
 
