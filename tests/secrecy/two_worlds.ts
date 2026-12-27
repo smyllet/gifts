@@ -1,3 +1,4 @@
+import { mock } from 'node:test'
 import type { Assert } from '@japa/assert'
 import type { ApiClient } from '@japa/api-client'
 import { withFixedDraws } from '#tests/helpers/fixed_draws'
@@ -79,4 +80,14 @@ export function observer(assert: Assert) {
     })
   }
   return { observations, inspect }
+}
+
+/** Freezes the clock of both worlds, so that no date can differ on its own. */
+export async function withFrozenClock<T>(run: () => Promise<T>) {
+  mock.timers.enable({ apis: ['Date'], now: new Date() })
+  try {
+    return await run()
+  } finally {
+    mock.timers.reset()
+  }
 }

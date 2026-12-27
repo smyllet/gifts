@@ -30,7 +30,8 @@ export async function formRefusals<T>(ctx: HttpContext, run: () => Promise<T>) {
 
 /**
  * Runs a change on a List: 404 when the Account does not see it, 403 when it can only read it, 409
- * from the neutral view, which the Recipient does not have, or when it is archived. Everything is checked again inside the transaction.
+ * from the neutral view, which the Recipient does not have, or when it is archived. Everything is
+ * checked again inside the transaction.
  */
 export function changeList<T>(
   ctx: HttpContext,

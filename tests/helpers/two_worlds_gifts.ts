@@ -4,6 +4,7 @@ import db from '@adonisjs/lucid/services/db'
 import { demoPeople } from '#services/demo_account'
 import { appoint, joinGroup, makeList, openAccount } from './lists.js'
 import { makeReservation } from './reservations.js'
+import { makeShareLink } from './shares.js'
 import { makeSurprise } from './surprises.js'
 import { makeImage, makeVariants, makeWish } from './wishes.js'
 
@@ -58,6 +59,10 @@ export type GiftIds = Record<(typeof names)[number], UUID>
 /** The same identifiers serve both worlds. */
 export const giftIds = () =>
   Object.fromEntries(names.map((name) => [name, randomUUIDv7()])) as GiftIds
+
+/** The address by which a List is shared, the same in both worlds. */
+export const linkOf = (listId: UUID) => `/p/${tokenOf(listId)}`
+const tokenOf = (listId: UUID) => listId.replaceAll('-', '').padEnd(43, 'x')
 
 /** The Surprises of the Lists of the Recipient, which only exist in world B. */
 export const surpriseIds = (ids: GiftIds) => [
@@ -161,6 +166,7 @@ export async function prepareGifts(
     occasionOn: '2020-06-21',
   })
   await makeList(ids.giver, [ids.group], { id: ids.theirList, name: 'Autre fête' })
+  for (const id of [ids.list, ids.archived]) await makeShareLink(id, tokenOf(id))
   await makeWish(ids.list, 'Libre', { id: ids.free })
   await makeWish(ids.list, 'Théière', {
     id: ids.reserved,

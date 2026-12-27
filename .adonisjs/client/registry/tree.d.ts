@@ -25,6 +25,13 @@ export interface ApiDefinition {
     options: typeof routes['one_time_links.options']
     accept: typeof routes['one_time_links.accept']
   }
+  sharedLists: {
+    show: typeof routes['shared_lists.show']
+    answer: typeof routes['shared_lists.answer']
+  }
+  sharedImages: {
+    show: typeof routes['shared_images.show']
+  }
   home: typeof routes['home']
   myLists: {
     index: typeof routes['my_lists.index']
@@ -43,6 +50,10 @@ export interface ApiDefinition {
   listCopies: {
     create: typeof routes['list_copies.create']
     store: typeof routes['list_copies.store']
+  }
+  shareLinks: {
+    store: typeof routes['share_links.store']
+    destroy: typeof routes['share_links.destroy']
   }
   wishes: {
     store: typeof routes['wishes.store']

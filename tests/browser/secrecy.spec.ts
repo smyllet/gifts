@@ -150,6 +150,21 @@ test('SEC-8 nothing D receives or reads on a whole journey holds a witness', asy
     assert.equal((await page.goto(address))!.status(), 404)
     await read()
   }
+  // Their own sharing link leads back to the List, like any address they are given.
+  await page.goto(list)
+  await page.getByRole('button', { name: 'Actions de la liste' }).click()
+  await page.getByRole('menuitem', { name: 'Lien de partage' }).click()
+  await dialog.getByRole('button', { name: 'Créer le lien' }).click()
+  const own = await dialog.locator('.linkbox').getAttribute('href')
+  await read()
+  for (const query of ['', '?view=neutral']) {
+    await page.goto(own! + query)
+    await page.waitForURL(list + query)
+    await page.getByRole('link', { name: 'Lanterne', exact: true }).waitFor()
+    await read()
+  }
+  const opened = answers.filter((answer) => answer.startsWith(`GET ${new URL(own!).pathname}`))
+  assert.lengthOf(opened, 2)
   await page.goto(lantern)
   await read()
   await act('Lanterne', 'Modifier')

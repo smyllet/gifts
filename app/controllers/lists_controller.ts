@@ -11,6 +11,7 @@ import { managersFor } from '#services/managers'
 import { neutralView, readPage, strays, toNeutral } from '#services/neutral_view'
 import { pageShell } from '#services/page_shell'
 import { giftContext, giftSecrets } from '#services/reservation_presenter'
+import { shareLink } from '#services/share_links'
 import { surpriseSection } from '#services/surprise_presenter'
 import { wishCards, wishLabels, wishWarning } from '#services/wish_presenter'
 import { archiveListValidator, createListValidator, updateListValidator } from '#validators/list'
@@ -73,6 +74,7 @@ export default class ListsController {
             selectedGroups: groups.map((group) => group.id),
           }
         : null,
+      share: editable ? await shareLink(ctx, trx, list) : null,
       removal: changes
         ? {
             url: url.urlFor('lists.destroy', { id: list.id }),

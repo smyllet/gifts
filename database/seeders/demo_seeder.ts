@@ -10,6 +10,7 @@ import router from '@adonisjs/core/services/router'
 import { convertImage, storeImage } from '#services/images'
 import { today } from '#services/list_presenter'
 import env from '#start/env'
+import { createShareLink } from '#services/share_links'
 import { SecrecyService } from '#secrecy/secrecy_service'
 import { personViewer } from '#secrecy/viewer'
 import {
@@ -198,6 +199,8 @@ export default class DemoSeeder extends BaseSeeder {
           .select('group_id')
         for (const { group_id: groupId } of memberships)
           await trx.table('list_groups').insert({ list_id: id, group_id: groupId })
+        // The first List is also open to whoever holds its link.
+        if (id === demoLists()[0]!.id) await createShareLink(trx, id)
       }
       return person ? createInvitation(trx, person.id, false) : null
     })

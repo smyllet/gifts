@@ -74,6 +74,26 @@ export class SecrecyService {
   }
 
   /**
+   * All a Guest who is not the Recipient learns: which Wishes of a List are taken, in its order. A
+   * list of identifiers has no room for a name, a status, a Variant or a Surprise. `null` for
+   * everyone else, whatever the state.
+   */
+  static async takenWishes(
+    client: QueryClientContract,
+    viewer: Viewer,
+    listId: string
+  ): Promise<string[] | null> {
+    if (viewer.kind !== 'guest' || !viewer.confirmedNotRecipient) return null
+    const wishes = await client
+      .from('wishes')
+      .where('list_id', listId)
+      .whereIn('id', client.from('reservations').whereNotNull('wish_id').select('wish_id'))
+      .orderBy(['position', 'id'])
+      .select('id')
+    return wishes.map(({ id }) => id)
+  }
+
+  /**
    * A List whose Secrets this reader may know, before any look at its state. Never one of their
    * own, nor one where who manages its Recipient acts in their name: `actorId` is what the request
    * says, not checked yet. Someone who does not manage the Recipient is refused later, like for
@@ -685,7 +705,7 @@ export class SecrecyService {
     return new Set(people.map(({ id }) => id))
   }
 
-  /** Guests come with the sharing links: until then they learn nothing. */
+  /** A Guest is nobody here: `takenWishes` is all they can read. */
   private static person(viewer: Viewer) {
     return viewer.kind === 'person' ? viewer.personId : null
   }
