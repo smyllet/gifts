@@ -2,12 +2,13 @@ import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import { demoPeople } from '#services/demo_account'
-import { giftScene, giftsPage } from '#tests/helpers/gifts'
-import { appoint, makeList, makePerson, pageProps } from '#tests/helpers/lists'
-import { clearPeople, onlyReservation } from '#tests/helpers/reservations'
+import { giftCards, giftScene, giftsPage, onlyCard } from '#tests/helpers/gifts'
+import { appoint, leaveGroup, makeList, makePerson, pageProps } from '#tests/helpers/lists'
+import { clearPeople, makeReservation, onlyReservation } from '#tests/helpers/reservations'
+import { makeSurprise } from '#tests/helpers/surprises'
 import { makeWish } from '#tests/helpers/wishes'
 
-const [, lea] = demoPeople
+const [, lea, paul, zoe] = demoPeople
 
 test.group('A gift of an archived List', (group) => {
   group.each.setup(async () => {
@@ -108,6 +109,57 @@ test.group('A gift of an archived List', (group) => {
     for (const recent of ['Aurore', '2032', '6 mai', 'Basile', list, wish])
       assert.notInclude(archived.text, recent)
   })
+
+  test(
+    'Without access to the List, a gift stays to offer and tells nothing of an archiving: {0}, {1}'
+  )
+    .with([
+      ['a Wish', 'archived before'],
+      ['a Wish', 'archived after'],
+      ['a Surprise', 'archived before'],
+      ['a Surprise', 'archived after'],
+    ] as const)
+    .run(async ({ assert, client }, [kind, moment]) => {
+      const { owner, giver, group: rives, list } = await giftScene(client)
+      if (kind === 'a Wish') {
+        const wish = await makeWish(list, 'Lanterne')
+        await makeReservation(paul.id, wish, {}, { recipientName: lea.name })
+      } else {
+        const surprise = await makeSurprise(list, zoe.id, 'Lanterne')
+        const response = await giver.send('post', `/surprises/${surprise}/reservation`, {})
+        response.assertStatus(201)
+      }
+      const archive = async (isArchived: boolean) => {
+        const response = await owner.send('put', `/lists/${list}/archive`, { isArchived })
+        response.assertStatus(200)
+      }
+      const read = async () => {
+        const card = await onlyCard(client, giver)
+        assert.lengthOf(await giftCards(client, giver, '?tab=past'), 0)
+        return { card, detail: await pageProps(client, giver.cookies, card.href) }
+      }
+      if (moment === 'archived before') {
+        await archive(true)
+        assert.lengthOf(await giftCards(client, giver, '?tab=past'), 1)
+      }
+      await leaveGroup(paul.id, rives)
+      const left = await read()
+      assert.equal(
+        left.card.access,
+        'Tu n’as plus accès à cette liste. Voici ce que tu avais réservé.'
+      )
+      assert.isNull(left.card.archived)
+      assert.isNull(left.card.origin)
+      // Neither an archiving nor a reopening moves or changes anything.
+      for (const isArchived of [moment === 'archived after', moment === 'archived before']) {
+        await archive(isArchived)
+        assert.deepEqual(await read(), left)
+      }
+      const released = await giver.send('delete', left.card.gift.change!.url)
+      released.assertStatus(200)
+      assert.lengthOf(await giftCards(client, giver), 0)
+      assert.lengthOf(await db.from('reservations'), 0)
+    })
 
   test('END-5 the past still offers to change the state of a gift of an archived List', async ({
     assert,

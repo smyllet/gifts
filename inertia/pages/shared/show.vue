@@ -7,6 +7,7 @@ import { Button } from '~/components/ui/button'
 import Card from '~/components/ui/card.vue'
 import DialogContent from '~/components/ui/dialog/dialog_content.vue'
 import DialogTitle from '~/components/ui/dialog/dialog_title.vue'
+import ReceivedStatus from '~/components/received_status.vue'
 import WishVisit from '~/components/wish_visit.vue'
 import { jsonRequest } from '~/composables/json_request'
 import { endSharedView } from '~/shared_view'
@@ -209,7 +210,7 @@ onUnmounted(() => window.removeEventListener('pagehide', onPageHide))
           v-for="wish in wishes"
           :key="wish.id"
           class="wish-card"
-          :class="{ 'no-photo': !wish.image, 'is-taken': taken.has(wish.id) }"
+          :class="{ 'no-photo': !wish.image, 'is-taken': taken.has(wish.id) && !wish.received }"
         >
           <div v-if="wish.image" class="wish-media">
             <img :src="wish.image" alt="" loading="lazy" />
@@ -227,7 +228,8 @@ onUnmounted(() => window.removeEventListener('pagehide', onPageHide))
               </h3>
               <p v-if="wish.price" class="wish-price">{{ wish.price }}</p>
             </div>
-            <p v-if="taken.has(wish.id)" class="status-note">
+            <ReceivedStatus v-if="wish.received" :label="wishLabels.received!" />
+            <p v-else-if="taken.has(wish.id)" class="status-note">
               <span class="status-text">{{ notice?.taken }}</span>
             </p>
           </div>

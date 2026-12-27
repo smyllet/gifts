@@ -385,6 +385,43 @@ test('SHR-11 a link that died leaves nothing revealed behind it', async ({
   assert.deepEqual(sightings.slice(0, 1), [])
 })
 
+test('END-3 a page already revealed shows nothing more once its List is archived, then asks again', async ({
+  assert,
+  browserContext,
+}) => {
+  const { link, listId } = sharedList('901c')
+  const change = (sql: string) => {
+    using fixture = new DatabaseSync(production.databasePath)
+    fixture.prepare(sql).run(listId)
+  }
+  const { page, errors } = await visitor(browserContext, link)
+  await reveal(page)
+  // « Reçu » takes the place of the Reservation.
+  change("UPDATE wishes SET received_at = '2026-01-01' WHERE title = 'Lanterne' AND list_id = ?")
+  await page.reload()
+  await card(page, 'Lanterne').getByText('Reçu', { exact: true }).waitFor()
+  assert.equal(await taken(page).count(), 0)
+  change('UPDATE wishes SET received_at = NULL WHERE list_id = ?')
+  await page.reload()
+  await taken(page).waitFor()
+  assert.deepEqual(errors, [])
+
+  await page.goto(`${production.httpsUrl}/login`)
+  change("UPDATE lists SET archived_at = '2026-01-01' WHERE id = ?")
+  const { page: dead } = await visitor(browserContext, `${production.httpsUrl}/login`, null)
+  await dead.goto(link)
+  await dead.getByText('Page introuvable').waitFor()
+  await dead.waitForLoadState('networkidle')
+  const sightings = await watchForGifts(page)
+  await page.goBack()
+  await page.getByText('Page introuvable').waitFor()
+
+  change('UPDATE lists SET archived_at = NULL WHERE id = ?')
+  await page.goto(link)
+  await no(page).waitFor()
+  assert.deepEqual(sightings.slice(0, 1), [])
+})
+
 test('A picture taken off the List hides nothing of a link that still works', async ({
   assert,
   browserContext,

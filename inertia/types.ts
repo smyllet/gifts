@@ -183,6 +183,7 @@ export type SharedWish = {
   title: string
   price: string | null
   favorite: boolean
+  received: boolean
   image: string | null
   largeImage: string | null
   note: string | null

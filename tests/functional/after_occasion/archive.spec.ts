@@ -18,6 +18,7 @@ import {
 } from '#tests/helpers/lists'
 import { managerApi, managerSession } from '#tests/helpers/managers'
 import { clearPeople, makeReservation, reservationOf } from '#tests/helpers/reservations'
+import { makeShareLink } from '#tests/helpers/shares'
 import { makeSurprise, surpriseForm, surprisesOf } from '#tests/helpers/surprises'
 import {
   imageStatus,
@@ -41,6 +42,7 @@ async function everything() {
     'surprises',
     'reservations',
     'images',
+    'share_links',
   ]
   const rows: Record<string, unknown[]> = {}
   for (const table of tables) rows[table] = await db.from(table).orderByRaw('rowid')
@@ -334,6 +336,7 @@ test.group('Changing a List from the neutral view', (group) => {
     const wish = await makeWish(list, 'Lanterne')
     const got = await makeWish(list, 'Écharpe', { received_at: new Date().toISOString() })
     const past = await makeWish(old, 'Ancien')
+    for (const id of [target, old]) await makeShareLink(id)
     const cookies = await enterNeutralView(client, giver.cookies, `/lists/${list}`)
     const send = managerApi(client, cookies)
     const writes = [
@@ -349,7 +352,11 @@ test.group('Changing a List from the neutral view', (group) => {
       ['post', `/lists/${list}/wishes`, wishForm()],
       ['put', `/wishes/${wish}`, wishForm({ title: 'Neuf' })],
       ['put', `/wishes/${wish}/favorite`, { isFavorite: true }],
+      ['post', `/lists/${list}/share-link`, {}],
+      ['delete', `/lists/${target}/share-link`, {}],
       // Refused before the state of an archived List is told.
+      ['post', `/lists/${old}/share-link`, {}],
+      ['delete', `/lists/${old}/share-link`, {}],
       ['put', `/wishes/${past}/received`, { isReceived: true }],
       ['put', `/lists/${old}/reminder`, {}],
       ['delete', `/wishes/${wish}`, {}],
