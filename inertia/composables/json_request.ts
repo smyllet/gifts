@@ -1,14 +1,14 @@
 import { usePage } from '@inertiajs/vue3'
 
 /** No whole answer came: the network is cut, whatever the server thinks of the request. */
-class NetworkError extends Error {}
+export class NetworkError extends Error {}
 
 /** What a failed action says: the cut network first, else the words of the action itself. */
 export function failureText(error: unknown, otherwise: string) {
   return error instanceof NetworkError ? usePage().props.networkFailure : otherwise
 }
 
-async function send(method: string, url: string, body: BodyInit, more: RequestInit = {}) {
+async function send(method: string, url: string, body?: BodyInit, more: RequestInit = {}) {
   const xsrf = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/)?.[1]
   try {
     const response = await fetch(url, {
@@ -28,6 +28,11 @@ async function send(method: string, url: string, body: BodyInit, more: RequestIn
     if (more.signal?.aborted) throw error
     throw new NetworkError()
   }
+}
+
+/** Before a form leaves by an ordinary navigation, which would lose what was typed. */
+export async function reachServer(url: string) {
+  await send('HEAD', url)
 }
 
 export async function jsonRequest(method: string, url: string, body: unknown = {}) {

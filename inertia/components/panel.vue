@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3'
 import { DialogDescription } from 'reka-ui'
-import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, provide, ref } from 'vue'
 import { Button } from '~/components/ui/button'
 import DialogContent from '~/components/ui/dialog/dialog_content.vue'
 import DialogTitle from '~/components/ui/dialog/dialog_title.vue'
 import { failureText, jsonRequest } from '~/composables/json_request'
+import { panelFailure, type PanelFailure } from '~/composables/panel_failure'
 import type { FieldError } from '~/types'
 
 /** A form in a panel: what was typed stays there until the server has accepted it. */
@@ -32,7 +33,10 @@ const dialog = ref<InstanceType<typeof DialogContent>>()
 const form = ref<HTMLFormElement>()
 const alert = ref<HTMLElement>()
 const busy = ref(false)
-const error = ref('')
+const failure: PanelFailure['failure'] = ref(null)
+const error = computed(() => (failure.value?.of === 'panel' ? failure.value.text : ''))
+const photos: PanelFailure['photos'] = new Set()
+provide(panelFailure, { failure, photos })
 let opener: HTMLElement | null = null
 let opening = 0
 
@@ -40,13 +44,17 @@ async function open(trigger: HTMLElement | null) {
   opening++
   opener = trigger
   busy.value = false
-  error.value = ''
+  failure.value = null
   props.announce('')
   const current = opening
   await nextTick()
   if (current !== opening) return
   dialog.value?.show()
   form.value?.querySelector<HTMLElement>('[data-first-field]')?.focus()
+}
+
+function fail(text: string) {
+  failure.value = { of: 'panel', text }
 }
 
 function close() {
@@ -83,9 +91,10 @@ async function submit() {
   const current = opening
   const stillOpen = () => current === opening && dialog.value?.element?.open
   busy.value = true
-  error.value = ''
+  failure.value = null
   emit('refused', [])
   try {
+    for (const leaves of photos) if (!(await leaves()) || !stillOpen()) return
     const { method, url, body } = props.request()
     const response = await jsonRequest(method, url, body)
     if (response.redirected) {
@@ -101,11 +110,11 @@ async function submit() {
       router.reload({ onSuccess: () => emit('reloaded') })
     } else if (stillOpen()) {
       if (result.errors) emit('refused', result.errors)
-      else error.value = result.message ?? props.labels.failure
+      else fail(result.message ?? props.labels.failure)
       if (response.status === 409) emit('conflict')
     }
   } catch (reason) {
-    if (stillOpen()) error.value = failureText(reason, props.labels.failure!)
+    if (stillOpen()) fail(failureText(reason, props.labels.failure!))
   } finally {
     if (stillOpen()) {
       busy.value = false

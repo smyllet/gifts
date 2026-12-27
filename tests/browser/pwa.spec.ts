@@ -26,6 +26,14 @@ const whole = { waitUntil: 'networkidle' } as const
 const controlled = (page: Page) =>
   page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated')
 
+const photo = async (name = 'photo.png') => ({
+  name,
+  mimeType: 'image/png',
+  buffer: await sharp({ create: { width: 40, height: 30, channels: 3, background: '#c33' } })
+    .png()
+    .toBuffer(),
+})
+
 const cached = (page: Page) =>
   page.evaluate(async () => {
     const names = await caches.keys()
@@ -247,29 +255,164 @@ test('PWA-5 offline, a form says so and keeps what was typed', async ({
   await page.getByRole('button', { name: 'Ajouter un souhait', exact: true }).click()
   await dialog.getByLabel('Titre').fill('Lanterne')
   await browserContext.setOffline(true)
-  const buffer = await sharp({
-    create: { width: 40, height: 30, channels: 3, background: '#c33' },
-  })
-    .png()
-    .toBuffer()
-  const photo = { name: 'photo.png', mimeType: 'image/png', buffer }
-  await dialog.locator('input[type=file]').first().setInputFiles(photo)
+  await dialog
+    .locator('input[type=file]')
+    .first()
+    .setInputFiles(await photo())
   const refusals = dialog.getByRole('alert').getByText(failure, { exact: true })
   await refusals.waitFor()
   assert.equal(await page.getByText(failure).count(), 1)
   await dialog.getByRole('button', { name: 'Ajouter', exact: true }).click()
-  await refusals.nth(1).waitFor()
+  await dialog.locator('input[type=file]:focus').waitFor()
+  await refusals.waitFor()
+  assert.equal(await page.getByText(failure).count(), 1)
   assert.equal(await dialog.getByLabel('Titre').inputValue(), 'Lanterne')
 
   // The server is there but fails: its own message, not the one of a cut network.
   await browserContext.setOffline(false)
   await page.route('**/images', (route) => route.fulfill({ status: 500, json: {} }))
-  await dialog.locator('input[type=file]').first().setInputFiles(photo)
+  await dialog
+    .locator('input[type=file]')
+    .first()
+    .setInputFiles(await photo())
   await dialog.getByText('La photo n’est pas partie. Réessaie.').waitFor()
-  assert.equal(await refusals.count(), 1)
+  assert.equal(await refusals.count(), 0)
   await dialog.getByRole('button', { name: 'Ajouter', exact: true }).click()
   await page.getByRole('heading', { name: 'Lanterne', level: 3 }).waitFor()
   assert.deepEqual(defects(errors), [])
+})
+
+test('PWA-5 offline, « Saisir un code » says so in the form and keeps the code', async ({
+  assert,
+  browserContext,
+}) => {
+  const page = await browserContext.newPage()
+  page.setDefaultTimeout(8000)
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto(`${production.httpsUrl}/device`, whole)
+  await controlled(page)
+  const code = page.getByLabel('Code d’appareil')
+  await code.fill('ABCDE FGHJK')
+  await browserContext.setOffline(true)
+  await page.keyboard.press('Enter')
+  await page.locator('form').getByRole('alert').getByText(failure, { exact: true }).waitFor()
+  assert.equal(await page.getByText(failure).count(), 1)
+  assert.equal(await code.inputValue(), 'ABCDE FGHJK')
+
+  await browserContext.setOffline(false)
+  await page.getByRole('button', { name: 'Continuer', exact: true }).click()
+  await page.waitForURL('**/device/ABCDEFGHJK')
+  assert.deepEqual(errors, [])
+})
+
+/** The form of a new Wish, in a new List: the network can be cut. */
+async function wishForm(assert: Assert, context: BrowserContext, name: string) {
+  const { page, errors } = await member(assert, context, name)
+  await controlled(page)
+  await page.goto(`${production.httpsUrl}/my-lists`, whole)
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('button', { name: 'Créer une liste', exact: true }).click()
+  await dialog.getByLabel('Nom', { exact: true }).fill('Solstice')
+  await page.keyboard.press('Enter')
+  const add = page.getByRole('button', { name: 'Ajouter un souhait', exact: true })
+  await add.click()
+  await dialog.getByLabel('Titre').fill('Lanterne')
+  await page.waitForLoadState('networkidle')
+  return {
+    page,
+    errors,
+    dialog,
+    add,
+    submit: dialog.getByRole('button', { name: 'Ajouter', exact: true }),
+    files: dialog.locator('input[type=file]'),
+    wish: (title: string) => page.getByRole('heading', { name: title, level: 3 }),
+    /** The panel says this, and nothing else. */
+    async says(text: string) {
+      const alerts = dialog.getByRole('alert')
+      await alerts.getByText(text, { exact: true }).first().waitFor()
+      const texts = await alerts.allInnerTexts()
+      assert.deepEqual(texts.filter(Boolean), [text])
+    },
+  }
+}
+
+test('PWA-5 a photo cut by the network leaves with the form, never forgotten', async ({
+  assert,
+  browserContext,
+}) => {
+  const form = await wishForm(assert, browserContext, 'Doriane-aa0c')
+  const { page, dialog, submit, files, says, wish } = form
+  await browserContext.setOffline(true)
+  await files.first().setInputFiles(await photo())
+  await says(failure)
+
+  // The network is back, but not for the photo: nothing is created without it.
+  await browserContext.setOffline(false)
+  const sent: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent.push(new URL(request.url()).pathname)
+  })
+  await page.route('**/images', (route) => route.abort('internetdisconnected'))
+  await submit.click()
+  await dialog.locator('input[type=file]:focus').or(wish('Lanterne')).waitFor()
+  assert.deepEqual(sent, ['/images'])
+  await says(failure)
+
+  await page.unroute('**/images')
+  await submit.click()
+  await wish('Lanterne').waitFor()
+  assert.deepEqual(sent.slice(0, 2), ['/images', '/images'])
+  assert.lengthOf(sent, 3)
+  await page.locator('main img[src^="/images/"]').first().waitFor()
+
+  // Given up by the person, it no longer holds the form.
+  await form.add.click()
+  await dialog.getByLabel('Titre').fill('Écharpe')
+  await page.waitForLoadState('networkidle')
+  await browserContext.setOffline(true)
+  await files.first().setInputFiles(await photo())
+  await says(failure)
+  await dialog.getByRole('button', { name: 'Retirer la photo', exact: true }).click()
+  assert.equal(await dialog.getByText(failure).count(), 0)
+  await browserContext.setOffline(false)
+  sent.length = 0
+  await submit.click()
+  await wish('Écharpe').waitFor()
+  assert.lengthOf(sent, 1)
+  assert.notEqual(sent[0], '/images')
+  assert.deepEqual(defects(form.errors), [])
+})
+
+test('PWA-5 offline, a panel says so once, whatever failed in it', async ({
+  assert,
+  browserContext,
+}) => {
+  const form = await wishForm(assert, browserContext, 'Doriane-aa0e')
+  const { page, dialog, submit, files, says } = form
+  await dialog.getByRole('button', { name: 'Ajouter une version', exact: true }).click()
+  await dialog.getByLabel('Nom', { exact: true }).first().fill('Rouge')
+  await dialog.getByLabel('Nom', { exact: true }).last().fill('Bleue')
+  await browserContext.setOffline(true)
+  await submit.click()
+  await says(failure)
+  // The last failure takes the place of the former one.
+  for (const rank of [0, 1]) {
+    await files.nth(rank).setInputFiles(await photo())
+    await files.nth(rank).and(page.locator('[aria-invalid=true]')).waitFor()
+    await says(failure)
+  }
+
+  // Both photos leave with the form.
+  await browserContext.setOffline(false)
+  const answers: number[] = []
+  page.on('response', (response) => {
+    if (response.url().endsWith('/images')) answers.push(response.status())
+  })
+  await submit.click()
+  await form.wish('Lanterne').waitFor()
+  assert.lengthOf(answers, 2)
+  assert.deepEqual(defects(form.errors), [])
 })
 
 test('PWA-5 offline, every other action says so once, where it is read', async ({
@@ -394,3 +537,25 @@ test('The help to install is there from the first paint, and never in the instal
     assert.isTrue(await page.getByRole('heading', { name: 'Mes appareils' }).isVisible())
     assert.deepEqual(errors, [])
   })
+
+test('The help to install does not come back with « Précédent »', async ({
+  assert,
+  browserContext,
+}) => {
+  await using context = await browserContext
+    .browser()!
+    .newContext({ ...phone, userAgent: agents.Android })
+  const { page, errors } = await member(assert, context, 'Doriane-aa0d')
+  const help = page.getByRole('region', { name: 'Ajouter Gifts à l’écran d’accueil' })
+  const home = page.getByRole('heading', { name: 'Bonjour Doriane-aa0d' })
+  await page.waitForLoadState('networkidle')
+  // Still there while the page stays open.
+  assert.isTrue(await help.isVisible())
+  await page.getByRole('link', { name: 'Mes cadeaux' }).click()
+  await page.waitForURL('**/gifts')
+  await home.waitFor({ state: 'detached' })
+  await page.goBack()
+  await home.waitFor()
+  assert.equal(await help.count(), 0)
+  assert.deepEqual(errors, [])
+})
