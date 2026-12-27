@@ -49,7 +49,7 @@ test.group('A received Wish', (group) => {
       assert.equal(await receivedAt(wish), first)
       const undone = await actor.send('put', `/wishes/${wish}/received`, { isReceived: false })
       undone.assertStatus(200)
-      assert.deepEqual(undone.body(), { message: 'Le souhait est de nouveau disponible.' })
+      assert.deepEqual(undone.body(), { message: 'Le souhait n’est plus noté comme reçu.' })
       assert.isNull(await receivedAt(wish))
     }
   })

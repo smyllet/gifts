@@ -512,10 +512,20 @@ async function writeEverything(
       await write('post', `${list}/copy`, { wishIds, listId: ids.draft }, 422)
     for (const listId of [ids.list, ids.archived, ids.theirList, unknown])
       await write('post', `${list}/copy`, { wishIds: [ids.reserved], listId }, 422)
-    await write('post', `/lists/${ids.archived}/copy`, { wishIds: [ids.old], listId: null }, 201)
+    /** What a copy creates is read as well, then again after each later write. */
+    const copy = async (from: string, wishIds: string[], listId: string | null) => {
+      const copied = await write('post', `/lists/${from}/copy`, { wishIds, listId }, 201)
+      const target = copied.body().href as string
+      const wishes = await db.from('wishes').where('list_id', target.split('/').at(-1)!)
+      assert.isAtLeast(wishes.length, wishIds.length)
+      for (const path of [target, `${target}/copy`, ...wishes.map(({ id }) => `/wishes/${id}`)]) {
+        pages.set(path, 200)
+        inspect(await visit(client, cookies, path), 200)
+      }
+    }
+    await copy(ids.archived, [ids.old], null)
     // Every Wish, given or not, copied to a List that exists and to a new one.
-    for (const listId of [ids.draft, null])
-      await write('post', `${list}/copy`, { wishIds: gifts, listId }, 201)
+    for (const listId of [ids.draft, null]) await copy(ids.list, gifts, listId)
   }
 
   if (part === 'people') {
@@ -759,14 +769,18 @@ test('A browser in the neutral view gets no Secret at any address, nor in any an
               inspect(refused, 409)
               refusals.push(refused.text())
             }
-          assert.lengthOf(new Set(refusals), 1)
-          // What concerns the List itself answers as usual, and says no more.
-          const own = manages === 'recipient' ? 200 : 403
+          // The Manager of the Recipient changes nothing either, others are still kept out first.
+          const changes = []
           for (const isReceived of [true, false])
             for (const id of gifts)
-              inspect(await send('put', `/wishes/${id}/received`, { isReceived }), own)
+              changes.push(await send('put', `/wishes/${id}/received`, { isReceived }))
           for (const isArchived of [true, false])
-            inspect(await send('put', `${pages[0]}/archive`, { isArchived }), own)
+            changes.push(await send('put', `${pages[0]}/archive`, { isArchived }))
+          for (const refused of changes) {
+            inspect(refused, manages === 'recipient' ? 409 : 403)
+            if (manages === 'recipient') refusals.push(refused.text())
+          }
+          assert.lengthOf(new Set(refusals), 1)
           for (const page of pages) inspect(await send('delete', '/neutral-view', { page }), 303)
           return observations
         },

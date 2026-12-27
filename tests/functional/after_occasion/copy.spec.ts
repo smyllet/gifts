@@ -261,8 +261,26 @@ test.group('Copying Wishes to another List', (group) => {
       [owner, list],
       [giver, his],
     ] as const) {
-      const wish = await makeWish(listId, 'Lanterne')
+      const wish = await makeWish(listId, 'Lanterne', { note: 'En laiton' })
       const before = await copyPage(client, actor.cookies, listId)
+      /** The List and the Wish that a copy creates, whose identifiers alone are new. */
+      const copy = async () => {
+        const copied = await actor.send('post', `/lists/${listId}/copy`, {
+          wishIds: [wish],
+          listId: null,
+        })
+        assert.equal(copied.body().message, '1 souhait repris.')
+        const created = copied.body().href.split('/').at(-1) as string
+        const [{ id }] = await db.from('wishes').where('list_id', created)
+        const pages = []
+        for (const path of [`/lists/${created}`, `/wishes/${id}`]) {
+          const text = JSON.stringify(await pageProps(client, actor.cookies, path))
+          assert.include(text, 'Lanterne')
+          pages.push(text.replaceAll(created, 'list').replaceAll(id, 'wish'))
+        }
+        return { pages, wishes: await described(created) }
+      }
+      const free = await copy()
       await makeReservation(zoe.id, wish, { status: 'bought' })
       await makeSurprise(listId, zoe.id, 'CANARY-kaleidoscope')
       const page = await visit(client, actor.cookies, `/lists/${listId}/copy`)
@@ -271,11 +289,7 @@ test.group('Copying Wishes to another List', (group) => {
       assert.deepEqual(wishes, before.wishes)
       for (const secret of ['CANARY', zoe.name, 'reserv', 'bought'])
         assert.notInclude(page.text(), secret)
-      const copied = await actor.send('post', `/lists/${listId}/copy`, {
-        wishIds: [wish],
-        listId: null,
-      })
-      assert.equal(copied.body().message, '1 souhait repris.')
+      assert.deepEqual(await copy(), free)
     }
   })
 

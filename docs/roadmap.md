@@ -57,7 +57,13 @@ Consignes :
 | L18 | Sauvegarde, entretien, publication, guide d'installation | ordinaire | L17 | DEP-1, DEP-2 | à faire |
 
 ## Questions en attente
-_Aucune._
+- **R151** (L14, « Mes cadeaux ») — où ranger un cadeau dont la Liste est archivée quand celui qui offre a perdu le dernier Groupe de partage ?
+  - Contexte : il passe aujourd'hui de « Passés » à « À offrir », avec « Tu n’as plus accès à cette liste » ; pareil pour une Surprise. [L09](features/09-my-gifts.md) range une Liste archivée dans « Passés », mais veut aussi que, sans accès, rien ne dise que la Liste a changé, hors un retrait. Rien ne note si l'archivage a précédé la perte d'accès.
+  - Possibilité A : suivre l'état actuel de la Liste. Simple, mais celui qui n'a plus accès apprend un archivage ou une réouverture postérieurs à son départ. Le Destinataire, lui, n'apprend rien.
+  - Possibilité B : noter sur la Réservation, à l'archivage et à la réouverture, ce que celui qui offre pouvait voir. Respecte les deux règles, mais demande une donnée de plus.
+  - Possibilité C : garder le comportement actuel et l'écrire dans L09.
+  - Recommandation : B, ou A si le propriétaire accepte que l'archivage soit connu de qui a perdu l'accès, et le précise dans L09.
+  - Bloque : la clôture de R151 sur la PR de L14, rien d'autre.
 
 ## Constats reportés
 - **I3** → L17 (Notifications) : en Vue neutre, ni nombre ni indication de nouveauté, pas même une pastille. L'écrire dans `docs/features/13-notifications.md` et étendre le scénario SEC-4 à un membre qui a une Notification non lue.

@@ -169,7 +169,7 @@ test('The keyboard alone puts a List away and opens it again at 360px and 200% t
   await page.keyboard.press('Shift+Tab')
   await choose(actions, 'Pas encore reçu')
   await received.waitFor({ state: 'detached' })
-  await page.getByText('Le souhait est de nouveau disponible.').waitFor()
+  await page.getByText('Le souhait n’est plus noté comme reçu.').waitFor()
 
   await open(list)
   await tabTo(page.getByRole('button', { name: 'Écarter le rappel' }))
@@ -192,6 +192,7 @@ test('The keyboard alone puts a List away and opens it again at 360px and 200% t
   await tabTo(submit)
   await page.keyboard.press('Enter')
   await page.getByRole('alert').getByText('Choisis au moins un souhait.').waitFor()
+  await focused(page.getByRole('alert'))
   await fits()
   await tabTo(page.getByRole('checkbox', { name: 'Écharpe' }), 'Shift+Tab')
   await page.keyboard.press('Space')

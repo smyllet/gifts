@@ -25,6 +25,7 @@ const chosen = ref(props.wishes.filter(({ checked }) => checked).map(({ id }) =>
 const target = ref(props.targets[0]?.id ?? '')
 const busy = ref(false)
 const error = ref('')
+const alert = ref<HTMLElement>()
 
 async function submit() {
   if (busy.value) return
@@ -50,6 +51,9 @@ async function submit() {
     error.value = props.labels.failure!
   } finally {
     busy.value = false
+    await nextTick()
+    // A group of choices is refused as a whole: the message below them takes the focus.
+    if (error.value) alert.value?.focus()
   }
 }
 </script>
@@ -89,7 +93,7 @@ async function submit() {
           </label>
         </fieldset>
         <p class="device-status" role="status">{{ busy ? labels.busy : '' }}</p>
-        <p class="device-status" role="alert">{{ error }}</p>
+        <p ref="alert" class="device-status" role="alert" tabindex="-1">{{ error }}</p>
         <div v-if="wishes.length" class="device-actions panel-footer">
           <Button as-child variant="secondary">
             <Link :href="back.href">{{ labels.cancel }}</Link>

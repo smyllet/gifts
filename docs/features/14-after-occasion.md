@@ -8,7 +8,7 @@ Ranger une Liste après la fête et réutiliser ce qui n'a pas été offert, san
 - Le Destinataire et ses Managers marquent un Souhait « Reçu », et peuvent revenir en arrière. C'est une information publique pour ceux qui voient la Liste.
 - L'action est la même que le Souhait soit réservé ou non. Celui qui l'offrait est prévenu ([13](13-notifications.md)).
 - Un Souhait reçu ne peut plus être réservé. Une Réservation en cours reste, et passe dans « Passés ».
-- Annuler « Reçu » rend le Souhait disponible, ou de nouveau pris si une Réservation existait. Rien ne l'indique au Destinataire.
+- Annuler « Reçu » rend le Souhait disponible, ou de nouveau pris si une Réservation existait. Rien ne l'indique au Destinataire : le message est le même et ne parle pas de disponibilité.
 - Les Surprises ne se marquent pas reçues : le Destinataire ne doit pas apprendre qu'elles existaient. Celui qui l'a offerte la retrouve dans « Passés » quand la Liste est archivée.
 
 ### Rappel
@@ -18,6 +18,7 @@ Le lendemain de la date d'occasion, la Liste du Destinataire propose « Noël es
 - L'archivage est toujours manuel. La Liste devient en lecture seule, quitte l'accueil des autres (404 pour eux), et son lien de partage ne répond plus.
 - Le Destinataire et ses Managers la retrouvent dans « Archivées » et peuvent la rouvrir : partages, lien et Réservations reviennent tels quels.
 - Les Réservations restent lisibles dans « Passés » de ceux qui offraient. Ils peuvent encore changer l'état et libérer, mais plus choisir une autre Variante, comme pour un Souhait reçu. Ils y lisent leur copie, et non le nom ou la date actuels de la Liste.
+- En Vue neutre, un Manager ne peut ni noter « Reçu », ni archiver ou rouvrir, ni écarter le rappel, ni reprendre ([05](05-lists.md#vue-neutre)).
 - **Le secret reste pour toujours**, archivée ou non.
 
 ### Reprendre les Souhaits

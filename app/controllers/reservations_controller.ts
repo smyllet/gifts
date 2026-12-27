@@ -16,8 +16,8 @@ export default class ReservationsController {
       })
       const refusal =
         variantId && (await SecrecyService.setVariant(trx, viewer, reservation, variantId))
-      if (refusal === 'closed')
-        return response.conflict({ message: i18n.t('reservations.variant_closed') })
+      if (refusal === 'archived' || refusal === 'received')
+        return response.conflict({ message: i18n.t(`reservations.variant_${refusal}`) })
       if (refusal) {
         const message = i18n.t('reservations.choose_variant')
         return response.unprocessableEntity({ errors: [{ field: 'variantId', message }] })

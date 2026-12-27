@@ -228,11 +228,12 @@ export class SecrecyService {
     viewer: Viewer,
     { id, wishId, giverPersonId, variantId: current, snapshot }: Reservation,
     variantId: string
-  ): Promise<'closed' | 'variant' | null> {
+  ): Promise<'archived' | 'received' | 'variant' | null> {
     const found = wishId && (await this.giftable(trx, viewer, wishId))
     const me = this.person(viewer)
     if (!found || !me) return 'variant'
-    if (found.closed) return 'closed'
+    if (found.list.archived_at) return 'archived'
+    if (found.closed) return 'received'
     const givers = await giversFor(trx, me, found.list)
     if (!givers.some((giver) => giver.id === giverPersonId)) return 'variant'
     const variants = await variantsOf(trx, [found.gift.id])
@@ -348,8 +349,13 @@ export class SecrecyService {
           .select('lists.id')
       )
     const listIds = lists.map(({ id }) => id)
-    // Their pages follow the ordinary rule, which leaves out most archived Lists.
-    const rows = await visibleLists(trx, me).whereIn('lists.id', listIds)
+    // Both must still open it by the ordinary rule, which leaves out most archived Lists.
+    const rows = await visibleLists(trx, me)
+      .whereIn('lists.id', listIds)
+      .whereIn(
+        'lists.id',
+        visibleLists(trx, giverId, { alone: true }).clearSelect().select('lists.id')
+      )
     const opened = new Set(rows.map(({ id }) => id))
     const wishIds = reservations.flatMap(({ wishId }) => wishId ?? [])
     const wishes = await trx

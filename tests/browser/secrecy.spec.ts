@@ -161,7 +161,7 @@ test('SEC-8 nothing D receives or reads on a whole journey holds a witness', asy
   // The same after the occasion: received, reminded, copied, put away, then open again.
   for (const [action, message] of [
     ['Noter comme reçu', 'Noté comme reçu.'],
-    ['Pas encore reçu', 'Le souhait est de nouveau disponible.'],
+    ['Pas encore reçu', 'Le souhait n’est plus noté comme reçu.'],
   ] as const) {
     await act('Grande lanterne', action)
     await page.getByText(message).waitFor()

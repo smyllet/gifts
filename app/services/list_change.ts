@@ -2,6 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { accountTransaction } from '#services/account_session'
 import { peopleActedFor, visibleLists, type List } from '#services/lists'
+import { inNeutralView } from '#services/neutral_view'
 import { visibleWishes, WishRefusal, type Wish } from '#services/wishes'
 
 export function actedFor(
@@ -29,7 +30,7 @@ export async function formRefusals<T>(ctx: HttpContext, run: () => Promise<T>) {
 
 /**
  * Runs a change on a List: 404 when the Account does not see it, 403 when it can only read it, 409
- * when it is archived. Everything is checked again inside the transaction.
+ * from the neutral view, which the Recipient does not have, or when it is archived. Everything is checked again inside the transaction.
  */
 export function changeList<T>(
   ctx: HttpContext,
@@ -65,6 +66,8 @@ async function checked<T>(
 ) {
   if (!(await actedFor(trx, me, list.person_id)))
     return ctx.response.forbidden({ message: ctx.i18n.t('lists.forbidden') })
+  if (list.person_id !== me && (await inNeutralView(ctx, trx)))
+    return ctx.response.conflict({ message: ctx.i18n.t('neutral.refused') })
   if (list.archived_at && !archived)
     return ctx.response.conflict({ message: ctx.i18n.t('lists.archived_help') })
   return run()

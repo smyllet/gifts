@@ -4,6 +4,7 @@ import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import { demoPeople } from '#services/demo_account'
 import { sessionCookies } from '#tests/helpers/auth'
+import { enterNeutralView } from '#tests/helpers/browser'
 import { giftScene, onlyCard } from '#tests/helpers/gifts'
 import {
   answers,
@@ -15,7 +16,7 @@ import {
   sharedWith,
   visit,
 } from '#tests/helpers/lists'
-import { managerApi } from '#tests/helpers/managers'
+import { managerApi, managerSession } from '#tests/helpers/managers'
 import { clearPeople, makeReservation, reservationOf } from '#tests/helpers/reservations'
 import { makeSurprise, surpriseForm, surprisesOf } from '#tests/helpers/surprises'
 import {
@@ -282,5 +283,105 @@ test.group('An archived List', (group) => {
     const [first] = past.groups as Array<{ list: string; gifts: Array<{ origin: unknown }> }>
     assert.equal(first!.list, 'Équinoxe')
     assert.isNotNull(first!.gifts[0]!.origin)
+  })
+
+  test('A Variant refused on an archived List never says that the Wish was received', async ({
+    assert,
+    client,
+  }) => {
+    const { owner, giver, papy, group: shared } = await giftScene(client)
+    const list = await makeList(papy, [shared])
+    const wish = await makeWish(list)
+    const [blue, green] = await makeVariants(wish, ['Bleu', 'Vert'])
+    const managed = await makeReservation(paul.id, wish, { variantId: blue })
+    await owner.send('put', `/lists/${list}/archive`, { isArchived: true })
+    // A Manager of the Recipient still sees the List, so the refusal says why.
+    const refused = await giver.send('put', `/reservations/${managed}`, { variantId: green })
+    refused.assertStatus(409)
+    assert.deepEqual(refused.body(), {
+      message: 'Tu ne peux plus changer de version : la liste est archivée.',
+    })
+    // Another giver no longer sees it: as for any Wish out of reach.
+    await db.from('reservations').where('id', managed).update({ giver_person_id: zoe.id })
+    const zoeCookies = await managerSession(client, zoe)
+    const hidden = await managerApi(client, zoeCookies)('put', `/reservations/${managed}`, {
+      variantId: green,
+    })
+    hidden.assertStatus(422)
+    const { variant_id: variantId } = await reservationOf(wish)
+    assert.equal(variantId, blue)
+  })
+})
+
+test.group('Changing a List from the neutral view', (group) => {
+  group.each.setup(async () => {
+    const clear = async () => {
+      await clearPeople()
+      await limiter.clear()
+    }
+    await clear()
+    return clear
+  })
+
+  test('A Manager in the neutral view changes neither a List nor its Wishes, until they leave it', async ({
+    assert,
+    client,
+  }) => {
+    const { owner, giver, member, papy, group: shared, list: hers } = await giftScene(client)
+    const list = await makeList(papy, [shared], { occasionOn: '2020-12-25' })
+    const old = await makeList(papy, [shared], { archived: true })
+    const target = await makeList(papy, [], { name: 'Suite' })
+    const wish = await makeWish(list, 'Lanterne')
+    const got = await makeWish(list, 'Écharpe', { received_at: new Date().toISOString() })
+    const past = await makeWish(old, 'Ancien')
+    const cookies = await enterNeutralView(client, giver.cookies, `/lists/${list}`)
+    const send = managerApi(client, cookies)
+    const writes = [
+      ['put', `/wishes/${wish}/received`, { isReceived: true }],
+      ['put', `/wishes/${got}/received`, { isReceived: false }],
+      ['put', `/lists/${list}/reminder`, {}],
+      ['put', `/lists/${old}/archive`, { isArchived: false }],
+      ['post', `/lists/${list}/copy`, { wishIds: [wish], listId: null }],
+      ['post', `/lists/${list}/copy`, { wishIds: [wish], listId: target }],
+      ['post', `/lists/${old}/copy`, { wishIds: [past], listId: target }],
+      ['put', `/lists/${list}`, { name: 'Neuf', occasionOn: null, groupIds: [shared] }],
+      ['put', `/lists/${list}/order`, { wishIds: [got, wish] }],
+      ['post', `/lists/${list}/wishes`, wishForm()],
+      ['put', `/wishes/${wish}`, wishForm({ title: 'Neuf' })],
+      ['put', `/wishes/${wish}/favorite`, { isFavorite: true }],
+      // Refused before the state of an archived List is told.
+      ['put', `/wishes/${past}/received`, { isReceived: true }],
+      ['put', `/lists/${old}/reminder`, {}],
+      ['delete', `/wishes/${wish}`, {}],
+      ['put', `/lists/${list}/archive`, { isArchived: true }],
+      ['delete', `/lists/${list}`, {}],
+    ] as const
+    const before = await everything()
+    for (const [method, path, body] of writes) {
+      const refused = await send(method, path, body)
+      assert.equal(refused.status(), 409, `${method} ${path}`)
+      assert.deepEqual(refused.body(), {
+        message: 'La vue neutre est activée dans ce navigateur : rien n’a changé.',
+      })
+    }
+    assert.deepEqual(await everything(), before)
+
+    // The access comes first: the refusal says nothing of a List out of reach.
+    const zoeCookies = await enterNeutralView(client, member.cookies, `/lists/${list}`)
+    const other = managerApi(client, zoeCookies)
+    await answers(other('put', `/wishes/${wish}/received`, { isReceived: true }), 403)
+    await answers(other('put', `/lists/${old}/archive`, { isArchived: false }), 404)
+    await answers(send('put', `/lists/${randomUUIDv7()}/reminder`), 404)
+
+    // The Recipient has no neutral view, even after entering the one of someone else.
+    const own = await makeWish(hers, 'Boussole')
+    const leaCookies = await enterNeutralView(client, owner.cookies, `/lists/${list}`)
+    const recipient = managerApi(client, leaCookies)
+    await answers(recipient('put', `/wishes/${own}/received`, { isReceived: true }), 200)
+    await answers(recipient('post', `/lists/${hers}/copy`, { wishIds: [own], listId: null }), 201)
+    await answers(recipient('put', `/lists/${hers}/archive`, { isArchived: true }), 200)
+
+    await answers(send('delete', '/neutral-view', { page: `/lists/${list}` }), 303)
+    await answers(send('put', `/wishes/${wish}/received`, { isReceived: true }), 200)
   })
 })

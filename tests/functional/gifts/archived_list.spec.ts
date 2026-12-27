@@ -76,6 +76,39 @@ test.group('A gift of an archived List', (group) => {
       reopened.assertStatus(404)
     })
 
+  test('A Manager of both the giver and the Recipient reads the copy once the giver lost the List', async ({
+    assert,
+    client,
+  }) => {
+    const { owner, giver, papy, group: rives } = await giftScene(client)
+    const tom = await makePerson('Tom', [rives])
+    await appoint(lea.id, tom)
+    const list = await makeList(tom, [rives], { name: 'Solstice', occasionOn: '2031-03-04' })
+    const wish = await makeWish(list, 'Lanterne')
+    await giver.send('post', `/wishes/${wish}/reservation`, { giverId: papy })
+    const { id } = await onlyReservation()
+    await db.from('lists').where('id', list).update({ name: 'Aurore', occasion_on: '2032-05-06' })
+    await db.from('people').where('id', tom).update({ name: 'Basile', color: 'rose' })
+    const read = async (tab: string) => {
+      const page = await giftsPage(client, owner, `?person=${papy}${tab}`)
+      const detail = await pageProps(client, owner.cookies, `/gifts/${id}`)
+      return { group: page.groups[0]!, text: JSON.stringify([page.groups, detail]) }
+    }
+    const open = await read('')
+    assert.equal(open.group.list, 'Aurore')
+    assert.isNotNull(open.group.gifts[0]!.origin)
+    await owner.send('put', `/lists/${list}/archive`, { isArchived: true })
+    // Léa still opens the archived List, but Papy does not: the List of his gift is the copied one.
+    const page = await pageProps(client, owner.cookies, `/lists/${list}`)
+    assert.equal(page.name, 'Aurore')
+    const archived = await read('&tab=past')
+    assert.equal(archived.group.list, 'Solstice')
+    assert.equal(archived.group.person.name, 'Tom')
+    assert.isNull(archived.group.gifts[0]!.origin)
+    for (const recent of ['Aurore', '2032', '6 mai', 'Basile', list, wish])
+      assert.notInclude(archived.text, recent)
+  })
+
   test('END-5 the past still offers to change the state of a gift of an archived List', async ({
     assert,
     client,
