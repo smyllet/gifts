@@ -38,6 +38,7 @@ Créées par les premiers lots ; tenir cette liste à jour.
 | `pnpm test unit` / `functional` / `docker` / `secrecy` / `browser` | Une suite Japa |
 | `pnpm gates --pr N` | Portes de fusion sur le dernier SHA distant de la PR |
 | `node ace maintenance:run` | Entretien périodique de l'instance |
+| `node ace db:backup` | Archive la base et les images dans `backups/`, pendant que l'application tourne |
 | `pnpm dev:setup` | Prépare `.env`, la base et les données de démo |
 | `node ace admin:invite "Prénom"` | Crée une Personne et affiche son Invitation pour un Compte Admin |
 | `node ace admin:recover --person=<id>` | Affiche un lien de récupération pour un Compte Admin |

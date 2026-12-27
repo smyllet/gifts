@@ -18,6 +18,7 @@ Décrire ce qui ferait plaisir, assez précisément pour qu'on ne se trompe pas 
 - Retirer demande une confirmation au texte fixe : « Si quelqu'un l'avait réservé, il sera prévenu. »
 - Modifier, retirer et réordonner réussissent toujours de la même façon, que le Souhait soit réservé ou non ([ADR 0005](../adr/0005-ne-jamais-bloquer-le-destinataire.md)).
 - Un Manager qui ajoute un Souhait pour une Personne **avec Compte** lit : « Papy verra ce souhait. Pour une surprise, utilise *Proposer une surprise*. »
+- Si la réponse à une création se perd, valider de nouveau le même formulaire ne crée pas de second Souhait, même si les deux envois arrivent ensemble. Un contenu modifié entre-temps est un autre Souhait.
 
 ### Variantes
 - Aucune, ou de 2 à 10. Un nom obligatoire (80) ; prix, lien et image facultatifs ; au plus une préférée.

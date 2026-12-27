@@ -8,6 +8,7 @@ Noter sur la Liste de quelqu'un une idée à laquelle il n'a pas pensé, visible
 ## Règles métier
 - Toute Personne qui voit une Liste peut y proposer une Surprise, sauf le Destinataire. Mêmes conditions que pour réserver : ni le Bénéficiaire de l'action ni l'Acteur ne sont le Destinataire. Un Manager choisit au nom de qui il la propose.
 - Titre obligatoire ; note, lien, prix et image facultatifs, avec les limites d'un Souhait (lien en `https` seulement). Ni Variante, ni coup de cœur, ni ordre : les plus anciennes d'abord.
+- Valider de nouveau après une réponse perdue ne crée pas de seconde Surprise, comme pour un [Souhait](06-wishes.md#règles-métier).
 - Les Surprises sont dans une section à part, après les Souhaits : « Surprises : Léa ne les voit pas ». Chacune indique qui l'a proposée.
 - Une Surprise se réserve comme un Souhait ([07](07-reservations.md)). Le formulaire propose « Je l'offre moi-même », décoché.
 - L'auteur et ses Managers peuvent la modifier et la retirer. Si quelqu'un d'autre l'a réservée, il est prévenu et garde une trace, comme pour un Souhait. Un Admin qui voit la Liste peut la retirer, sauf s'il en est le Destinataire.

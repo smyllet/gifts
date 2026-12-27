@@ -72,6 +72,9 @@ Unique (`kind`, `person_id`) : un nouveau lien remplace le précédent. Un lien 
 - `used_challenges` conserve la valeur (clé primaire) d’un défi utilisé et sa date d’expiration en millisecondes. L’insertion précède la vérification et ne réussit que pour une seule requête.
 - `dev_login_links` conserve le hachage du jeton, l’identifiant du Compte (cascade) et la date d’expiration en millisecondes. Seuls les environnements de développement et de test utilisent ces lignes.
 
+### `sent_forms`
+Formulaires de création déjà enregistrés, pour ne rien créer deux fois quand la réponse s'est perdue. Clé (`account_id`, cascade ; `id`, tiré par le navigateur) et `expires_at` en millisecondes, 7 jours après l'envoi. La ligne ne dit ni ce qui a été créé, ni où.
+
 ### `groups`, `group_people`
 `groups` : `name` (1–60) et `name_key` (**unique**), le nom en minuscules et en forme Unicode NFC, calculé en JavaScript : SQLite ne sait pas rapprocher « Noël » et « NOËL ». `group_people` : (`group_id`, `person_id`) unique, cascade des deux côtés.
 
