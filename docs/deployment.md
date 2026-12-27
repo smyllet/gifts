@@ -42,7 +42,7 @@ Il faut un serveur Linux `amd64` avec Docker et Compose, un nom de domaine qui y
 - Multi-étapes, base `node:26-alpine` épinglée par digest, `linux/amd64`. Le code n'est pas modifiable par l'utilisateur du conteneur (`node`, non root) ; seul `/app/storage` l'est.
 - Si `better-sqlite3` n'a pas de binaire prêt pour cette plateforme, il est compilé dans une étape de construction. Aucun outil de compilation dans l'image finale.
 - L’image contient les migrations, sans seeder de démo. Les montages de test et la route `dev:login` sont absents.
-- Démarrage : refus si une [restauration](#restaurer) est restée inachevée, puis migrations, `maintenance:run`, puis serveur, qui relance l'entretien toutes les 24 heures tant qu'il tourne. Un arrêt (`SIGTERM`) laisse finir les requêtes en cours et ferme la base.
+- Démarrage : refus si une [restauration](#restaurer) est restée inachevée, puis migrations, `maintenance:run`, puis serveur, qui relance l'entretien toutes les 24 heures tant qu'il tourne. Chacune de ces étapes refuse aussi de toucher aux données pendant une restauration, comme toute commande `node ace` qui s'en sert. Un arrêt (`SIGTERM`) laisse finir les requêtes en cours et ferme la base.
 - `HEALTHCHECK` sur `/health/live`.
 - Un seul conteneur à la fois sur un même volume : arrêter l'ancien avant de démarrer le nouveau.
 
@@ -136,7 +136,7 @@ Tout ce qui a été fait après la sauvegarde est perdu. Un appareil retiré ou 
    docker compose run --rm -T --entrypoint node app ace db:restore "$archive" &&
      docker compose up -d
    ```
-   La commande vérifie d'abord toute l'archive : base intègre, aucune image manquante. Elle met ensuite de côté la base et les images actuelles, et les remplace. Si elle répond « Nothing restored », les données actuelles sont en place : `docker compose up -d` redémarre dessus. Si elle est tuée au milieu de l'échange, ou annonce que les données sont encore dans `storage/before-restore-…`, l'application refuse de démarrer : relancer la commande, qui remet d'abord ces données en place.
+   La commande vérifie d'abord toute l'archive : base intègre, aucune image manquante, rien d'autre que la base et des fichiers et dossiers ordinaires. Elle met ensuite de côté la base et les images actuelles, et les remplace. Si elle répond « Nothing restored », les données actuelles sont en place : `docker compose up -d` redémarre dessus. Si elle est tuée au milieu de l'échange, ou annonce que les données sont encore dans `storage/before-restore-…`, l'application refuse de démarrer : relancer la commande, qui remet d'abord ces données en place.
 3. Vérifier l'application, puis supprimer les données mises de côté, qui contiennent aussi des secrets : `docker compose exec app sh -c 'rm -r storage/before-restore-*'`
 
 ## Mise à jour
