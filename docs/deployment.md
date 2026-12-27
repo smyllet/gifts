@@ -9,9 +9,8 @@ Seul l'utilisateur déploie. Un agent prépare l'image et la documentation, mais
 Il faut un serveur Linux `amd64` avec Docker et Compose, un nom de domaine qui y mène, et les ports 80 et 443 ouverts vers le [reverse proxy](#https-et-reverse-proxy). Les commandes de cette page se lancent dans le dossier de `compose.yml`, ici `/opt/gifts`, avec les droits d'utiliser Docker.
 
 1. **Choisir le nom de domaine définitif.** Les passkeys y sont liées : le changer oblige tout le monde à passer par un lien de récupération.
-2. **Donner l'accès à l'image, privée.** Créer un jeton GitHub limité à `read:packages`, puis `docker login ghcr.io`.
-3. **Copier `compose.example.yml`** dans `/opt/gifts/compose.yml`.
-4. **Écrire les réglages** dans `/opt/gifts/.env`, lisible par soi seul. `TRUSTED_PROXIES` reçoit sa vraie valeur à l'étape suivante :
+2. **Copier `compose.example.yml`** dans `/opt/gifts/compose.yml`.
+3. **Écrire les réglages** dans `/opt/gifts/.env`, lisible par soi seul. `TRUSTED_PROXIES` reçoit sa vraie valeur à l'étape suivante :
    ```sh
    umask 077
    cat > .env <<EOF
@@ -23,34 +22,34 @@ Il faut un serveur Linux `amd64` avec Docker et Compose, un nom de domaine qui y
    EOF
    ```
    Garder une copie de ce fichier hors du serveur, à part des sauvegardes.
-5. **Indiquer le relais de confiance.** Un proxy installé sur le serveur arrive au conteneur par la passerelle du réseau de Compose. Créer ce réseau sans rien démarrer, puis lire son adresse et la mettre dans `TRUSTED_PROXIES` :
+4. **Indiquer le relais de confiance.** Un proxy installé sur le serveur arrive au conteneur par la passerelle du réseau de Compose. Créer ce réseau sans rien démarrer, puis lire son adresse et la mettre dans `TRUSTED_PROXIES` :
    ```sh
    docker compose up --no-start
    docker network inspect gifts_default --format '{{(index .IPAM.Config 0).Gateway}}'
    ```
    `docker compose down` supprime ce réseau, et l'adresse peut changer ensuite : employer `stop` et `up -d`.
-6. **Démarrer, et vérifier** que la réponse est `{"status":"ok"}` :
+5. **Démarrer, et vérifier** que la réponse est `{"status":"ok"}` :
    ```sh
    docker compose up -d
    curl --retry 10 --retry-all-errors http://127.0.0.1:3333/health/live
    ```
-7. **Régler le [reverse proxy](#https-et-reverse-proxy)**, puis ouvrir l'adresse publique : la page de connexion s'affiche.
-8. **Créer le [premier Admin](#premier-admin).**
-9. **Planifier la [sauvegarde](#chaque-nuit)**, et essayer une [restauration](#restaurer) avant l'arrivée des proches.
-10. Si on le souhaite, activer les [notifications push](#notifications-push).
+6. **Régler le [reverse proxy](#https-et-reverse-proxy)**, puis ouvrir l'adresse publique : la page de connexion s'affiche.
+7. **Créer le [premier Admin](#premier-admin).**
+8. **Planifier la [sauvegarde](#chaque-nuit)**, et essayer une [restauration](#restaurer) avant l'arrivée des proches.
+9. Si on le souhaite, activer les [notifications push](#notifications-push).
 
 ## L'image
 - Multi-étapes, base `node:26-alpine` épinglée par digest, `linux/amd64`. Le code n'est pas modifiable par l'utilisateur du conteneur (`node`, non root) ; seul `/app/storage` l'est.
 - Si `better-sqlite3` n'a pas de binaire prêt pour cette plateforme, il est compilé dans une étape de construction. Aucun outil de compilation dans l'image finale.
 - L’image contient les migrations, sans seeder de démo. Les montages de test et la route `dev:login` sont absents.
-- Démarrage : migrations, `maintenance:run`, puis serveur, qui relance l'entretien toutes les 24 heures tant qu'il tourne. Un arrêt (`SIGTERM`) laisse finir les requêtes en cours et ferme la base.
+- Démarrage : refus si une [restauration](#restaurer) est restée inachevée, puis migrations, `maintenance:run`, puis serveur, qui relance l'entretien toutes les 24 heures tant qu'il tourne. Un arrêt (`SIGTERM`) laisse finir les requêtes en cours et ferme la base.
 - `HEALTHCHECK` sur `/health/live`.
 - Un seul conteneur à la fois sur un même volume : arrêter l'ancien avant de démarrer le nouveau.
 
 Le dépôt fournit `compose.example.yml`, commenté.
 
 ## HTTPS et reverse proxy
-Le proxy fournit HTTPS aux passkeys et aux cookies. L’exemple Compose exige `TRUSTED_PROXIES` avant le démarrage. En production, sans cette variable, l’application avertit que les limites de débit utilisent l’adresse de la connexion directe. Renseigner `TRUSTED_PROXIES` avec les adresses ou réseaux CIDR des seuls relais maîtrisés, séparés par des virgules : l’adresse du pair telle qu’Adonis la voit dans le conteneur ([étape 5](#installer)). Le proxy de bordure doit écraser `X-Forwarded-For` reçu du client, et le conteneur doit rester inaccessible directement depuis Internet. Laisser passer des corps de 16 Mo.
+Le proxy fournit HTTPS aux passkeys et aux cookies. L’exemple Compose exige `TRUSTED_PROXIES` avant le démarrage. En production, sans cette variable, l’application avertit que les limites de débit utilisent l’adresse de la connexion directe. Renseigner `TRUSTED_PROXIES` avec les adresses ou réseaux CIDR des seuls relais maîtrisés, séparés par des virgules : l’adresse du pair telle qu’Adonis la voit dans le conteneur ([étape 4](#installer)). Le proxy de bordure doit écraser `X-Forwarded-For` reçu du client, et le conteneur doit rester inaccessible directement depuis Internet. Laisser passer des corps de 16 Mo.
 
 Exemple complet avec Caddy, qui obtient le certificat, écrase `X-Forwarded-For` et ne tient pas de journal d'accès. Ses journaux d'erreurs contiendraient les adresses demandées : ils sont coupés aussi.
 ```
@@ -91,21 +90,28 @@ Pour un Compte Admin qui a perdu ses appareils, `docker compose exec app node ac
 `docker compose exec app node ace db:backup` crée `backups/gifts-<date UTC>.tar` dans le volume, pendant que l'application tourne : une copie cohérente de la base (`VACUUM INTO`), dont l'intégrité est vérifiée, et les images. Copier `db.sqlite3` à la main pendant que l'application tourne n'est pas une sauvegarde fiable.
 
 - Les 14 dernières archives sont gardées. Tout autre fichier de `backups/` est laissé en place.
+- Le nom d'une archive suit toujours celui des précédentes. Si l'horloge du serveur recule, la date du nom est celle de la dernière archive, une milliseconde plus tard, jusqu'à ce que l'heure la rattrape.
 - En cas d'échec (disque plein, copie abîmée, image manquante), la commande l'explique et sort avec le code 1 : aucune archive n'apparaît, aucune ancienne n'est supprimée. Si une image manque, la reprendre dans une archive plus ancienne.
+- Une fois l'archive en place, la sauvegarde est réussie. Si une ancienne archive ou un dossier de travail ne peut pas être supprimé, la commande affiche un avertissement et sort avec le code 0 ; la sauvegarde suivante réessaie.
 - Une sauvegarde tuée en cours laisse un dossier `.partial-…`, que la première sauvegarde lancée au moins 12 heures après supprime.
 - **L'archive contient tous les secrets**, qui réserve quoi compris, et les clés des sessions. Seul l'utilisateur du conteneur peut la lire et aucune adresse ne la sert. La copie hors du serveur demande la même protection : un support chiffré, ouvert au seul responsable de l'instance.
 
 ### Chaque nuit
-`/opt/gifts/backup.sh` crée l'archive du jour et l'envoie sur une autre machine. Une copie qui échoue est renvoyée la nuit suivante. Rien ne supprime les anciennes copies sur l'autre machine.
+`/opt/gifts/backup.sh` crée l'archive du jour et l'envoie sur une autre machine. Une archive n'entre dans `outgoing/` qu'une fois sortie entière du conteneur : si l'envoi échoue, elle repart la nuit suivante. Si le script s'arrête avant, l'archive reste dans le volume et n'est pas envoyée : la prendre à la main avec `docker compose cp`. Rien ne supprime les anciennes copies sur l'autre machine.
 ```sh
 #!/bin/sh
 set -eu
 umask 077
 cd /opt/gifts
-docker compose exec -T app node ace db:backup
-latest=$(docker compose exec -T app sh -c 'ls storage/backups/gifts-*.tar | tail -n 1')
-mkdir -p outgoing
-docker compose cp "app:/app/$latest" outgoing/
+said=$(docker compose exec -T app node ace db:backup)
+echo "$said"
+name=$(echo "$said" | sed -n 's/.*Backup created: backups\/\(gifts-[0-9TZ-]*\.tar\).*/\1/p')
+test -n "$name"
+rm -rf receiving
+mkdir -p receiving outgoing
+docker compose cp "app:/app/storage/backups/$name" receiving/
+sync "receiving/$name"
+mv "receiving/$name" outgoing/
 rsync -a --remove-source-files outgoing/ sauvegarde@autre-machine.example.org:gifts/
 ```
 Après `chmod 700 backup.sh`, l'ajouter par `crontab -e`. Cron envoie à `MAILTO` ce que la commande écrit : un message par nuit, dont l'absence se remarque.
@@ -117,31 +123,21 @@ MAILTO=responsable@example.org
 ### Restaurer
 Tout ce qui a été fait après la sauvegarde est perdu. Un appareil retiré ou un lien révoqué depuis redevient valable : le retirer à nouveau. `APP_KEY` et `APP_URL` restent les mêmes.
 
-1. Voir les archives : `docker compose exec app ls storage/backups`. Pour en reprendre une copiée ailleurs, y compris sur un serveur neuf installé jusqu'à l'étape 5 :
+1. Voir les archives : `docker compose exec app ls storage/backups`. Pour en reprendre une copiée ailleurs, y compris sur un serveur neuf installé jusqu'à l'étape 4 :
    ```sh
    archive=gifts-2026-01-31T02-15-00-000Z.tar
-   docker compose run --rm -T --entrypoint sh app -euc 'umask 077; mkdir -p storage/backups; cat > "storage/backups/$0"' "$archive" < "$archive"
+   docker compose run --rm -T --entrypoint node app ace db:import "$archive" < "$archive"
    ```
-2. Arrêter l'application, mettre de côté les données actuelles (la base, ses fichiers `-wal` et `-shm`, les images), les remplacer par celles de l'archive, puis redémarrer :
+   Le fichier garde son nom d'origine. Il n'entre dans `backups/` qu'une fois reçu entier et vérifié, et ne remplace jamais une archive du même nom.
+2. Arrêter l'application, restaurer, puis redémarrer :
    ```sh
    archive=gifts-2026-01-31T02-15-00-000Z.tar
    docker compose stop app
-   docker compose run --rm -T --entrypoint sh app -euc '
-     cd storage
-     new=$(mktemp -d restoring-XXXXXX)
-     trap "rm -rf $new" EXIT
-     tar -xf "backups/$0" -C "$new"
-     aside=$(mktemp -d before-restore-XXXXXX)
-     for item in db.sqlite3 db.sqlite3-wal db.sqlite3-shm images; do
-       if [ -e "$item" ]; then mv "$item" "$aside/"; fi
-     done
-     mv "$new/db.sqlite3" "$new/images" .
-     echo "Restored. Previous data: storage/$aside"
-   ' "$archive"
-   docker compose up -d
+   docker compose run --rm -T --entrypoint node app ace db:restore "$archive" &&
+     docker compose up -d
    ```
-   Une archive absente ou coupée, ou un disque plein, arrête tout avant de toucher aux données. Sans la ligne « Restored », ne rien supprimer.
-3. Vérifier l'application, puis supprimer les données mises de côté : elles contiennent aussi des secrets. `docker compose exec app sh -c 'rm -r storage/before-restore-*'`
+   La commande vérifie d'abord toute l'archive : base intègre, aucune image manquante. Elle met ensuite de côté la base et les images actuelles, et les remplace. Si elle répond « Nothing restored », les données actuelles sont en place : `docker compose up -d` redémarre dessus. Si elle est tuée au milieu de l'échange, ou annonce que les données sont encore dans `storage/before-restore-…`, l'application refuse de démarrer : relancer la commande, qui remet d'abord ces données en place.
+3. Vérifier l'application, puis supprimer les données mises de côté, qui contiennent aussi des secrets : `docker compose exec app sh -c 'rm -r storage/before-restore-*'`
 
 ## Mise à jour
 1. Noter la version en place : `docker compose exec app node -p 'require("./package.json").version'`.

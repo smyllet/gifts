@@ -60,7 +60,7 @@ app/
   validators/
   middleware/
   exceptions/        # une classe par erreur métier, code E_…
-commands/            # admin:invite, admin:recover, db:backup, maintenance:run
+commands/            # admin:invite, admin:recover, db:backup, db:import, db:restore, maintenance:run
 inertia/
   pages/  layouts/  components/ui/  components/  composables/
 database/migrations/  database/factories/  database/seeders/demo_seeder.ts
@@ -114,6 +114,7 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 - Seule `POST /images` lit le multipart. Le fichier est lu **en mémoire**, après le contrôle de la session et du CSRF : rien n'est écrit dans le dossier temporaire, quelle que soit l'issue. `multipart.autoProcess` reste vide dans `config/bodyparser.ts`, car AdonisJS y écrit le fichier avant ces contrôles et ne l'efface pas. Une nouvelle route qui attend un fichier reprend `readUpload`, sans changer cette configuration.
 - Le type est lu dans les premiers octets, jamais dans le nom ni dans le type annoncé. Au-delà de 50 millions de pixels, l'image est refusée d'après son en-tête, avant décodage.
 - `POST /images` accepte 60 envois par Compte en dix minutes (`throttleImages`), puis répond 429.
+- Une photo prend de la mémoire dès le début de l'envoi et jusqu'à la fin de sa conversion. Il y en a 8 au plus pour toute l'application et 3 par Compte (`withPictureRoom`). Au-delà, la réponse est 429, avec un message.
 - Une photo reçue en entier attend une place pour être convertie, dans la même file que les lectures de liens. Si le navigateur est parti entre-temps, elle n'est pas gardée.
 - Une erreur du stockage est notée par ses codes seulement : son message contient l'emplacement du fichier.
 - Les deux WebP sont écrits avant l'insertion de la ligne, hors transaction, et effacés si elle échoue.

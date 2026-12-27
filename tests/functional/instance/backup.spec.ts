@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import {
+import fs, {
   chmod,
   mkdir,
   mkdtemp,
@@ -12,6 +12,7 @@ import {
   utimes,
   writeFile,
 } from 'node:fs/promises'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -156,6 +157,7 @@ test.group('db:backup command', (group) => {
     const foreign = [
       'avant-travaux.tar',
       'gifts-2019-01-01.tar',
+      'gifts-2019-02-31T00-00-00-000Z.tar',
       `${nameOf(days(-1))}.gz`,
       `copie-${nameOf(days(-1))}`,
     ]
@@ -181,11 +183,78 @@ test.group('db:backup command', (group) => {
     } finally {
       mock.timers.reset()
     }
-    assert.equal(name, nameOf(days(-10)))
+    // Named after the latest one, or the next backup would take it for the oldest.
+    assert.equal(name, nameOf(new Date(days(13).getTime() + 1)))
     const left = await archives()
     assert.lengthOf(left, 14)
     assert.include(left, name)
     assert.notInclude(left, nameOf(days(0)))
+  })
+
+  test('Two backups that cross while the clock is late both stay, with the twelve latest', async ({
+    assert,
+  }) => {
+    await mkdir(backups)
+    for (let day = 0; day < 14; day++) await writeFile(join(backups, nameOf(days(day))), '')
+    mock.timers.enable({ apis: ['Date'], now: days(-10) })
+    let names: string[]
+    try {
+      names = await Promise.all([createBackup(), createBackup()])
+    } finally {
+      mock.timers.reset()
+    }
+    const latest = Array.from({ length: 12 }, (_, index) => nameOf(days(index + 2)))
+    assert.deepEqual(await archives(), [...latest, ...[...names].sort()])
+  })
+
+  test('A backup that cannot be made sure of leaves no archive, and deletes none', async ({
+    assert,
+  }) => {
+    await mkdir(backups)
+    for (let day = 0; day < 15; day++) await writeFile(join(backups, nameOf(days(day))), '')
+    await using folder = await open(backups)
+    const handle = Object.getPrototypeOf(folder) as typeof folder
+    const { sync } = handle
+    // A folder is only synced once the archive has its name.
+    const failing = mock.method(handle, 'sync', async function (this: typeof folder) {
+      const entry = await this.stat()
+      if (entry.isDirectory()) throw new Error('broken disk')
+      return sync.call(this)
+    })
+    try {
+      await assertFails(assert)
+    } finally {
+      failing.mock.restore()
+    }
+  })
+
+  test('A backup is done once its archive is there, even when nothing old can be deleted', async ({
+    assert,
+  }) => {
+    await mkdir(backups)
+    for (let day = 0; day < 14; day++) await writeFile(join(backups, nameOf(days(day))), '')
+    const failing = mock.method(fs, 'rm', async () => {
+      throw new Error('broken disk')
+    })
+    syncBuiltinESMExports()
+    const warnings: string[] = []
+    let name: string
+    let exitCode: number | undefined
+    try {
+      name = await createBackup((message) => warnings.push(message))
+      exitCode = await run()
+    } finally {
+      failing.mock.restore()
+      syncBuiltinESMExports()
+    }
+    assert.equal(exitCode, 0)
+    assert.lengthOf(warnings, 2)
+    for (const warning of warnings) assert.include(warning, 'broken disk')
+    assert.lengthOf(await archives(), 16)
+    const { check } = await opened(name)
+    assert.deepEqual(check, [['ok']])
+    assert.equal(await run(), 0)
+    assert.lengthOf(await archives(), 14)
   })
 
   test('Two backups at the same instant are both whole, and neither replaces the other', async ({

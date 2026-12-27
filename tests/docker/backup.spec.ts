@@ -125,14 +125,32 @@ test.group('Backup in the Docker image', () => {
       // The copy kept on another machine.
       docker(['cp', `${container}:/app/storage/backups/${archive}`, folder])
 
-      // An archive cut short changes nothing.
-      const cut = 'gifts-2020-01-31T02-15-00-000Z.tar'
-      shell(container, `head -c 20000 storage/backups/${archive} > storage/backups/${cut}`)
-      const refused = run(await documented('before-restore-', cut))
-      assert.notInclude(refused, 'Restored')
+      // Nothing moves under an application that runs, even one that nobody has opened yet.
+      run('docker compose restart app')
       await waitForHealth(url, container)
+      const early = await documented('db:restore', archive)
+      const running = run(`(${early.replace('docker compose stop app', '')}) 2>&1 || true`)
+      assert.include(running, 'stop it first')
       assert.deepEqual(await read(), before)
-      assert.equal(shell(container, 'ls -d storage/*restor* || true'), '')
+
+      // An archive cut short changes nothing, not even one that `tar` finds whole.
+      const cut = 'gifts-2020-01-31T02-15-00-000Z.tar'
+      for (const cutting of [
+        `head -c 20000 storage/backups/${archive} > storage/backups/${cut}`,
+        `rm storage/backups/${cut}
+          mkdir /tmp/cut
+          tar -xf storage/backups/${archive} -C /tmp/cut db.sqlite3
+          tar -cf storage/backups/${cut} -C /tmp/cut db.sqlite3`,
+      ]) {
+        shell(container, cutting)
+        const refused = run(`(${await documented('db:restore', cut)}) 2>&1 || true`)
+        assert.include(refused, 'Nothing restored')
+        assert.equal(docker(['inspect', '-f', '{{.State.Running}}', container]), 'false')
+        run('docker compose up -d')
+        await waitForHealth(url, container)
+        assert.deepEqual(await read(), before)
+        assert.equal(shell(container, 'ls -d storage/*restor* || true'), '')
+      }
 
       inside(container, `db.prepare('DELETE FROM wishes').run()`)
       shell(container, 'rm storage/images/*')
@@ -143,7 +161,7 @@ test.group('Backup in the Docker image', () => {
         [404, 404]
       )
 
-      const restored = run(await documented('before-restore-', archive))
+      const restored = run(await documented('db:restore', archive))
       assert.include(restored, 'Restored')
       await waitForHealth(url, container)
       assert.deepEqual(await read(), before)
@@ -151,14 +169,22 @@ test.group('Backup in the Docker image', () => {
       // A new server only has the copy.
       run('docker compose down --volumes')
       run('docker compose up --no-start')
-      run(await documented('umask 077; mkdir', archive))
-      run(await documented('before-restore-', archive))
+      run(await documented('db:import', archive))
+      run(await documented('db:restore', archive))
       await waitForHealth(url, container)
       assert.deepEqual(await read(), before)
       assert.equal(
         shell(container, `stat -c '%U %a' storage/backups storage/backups/${archive}`),
         'node 700\nnode 600'
       )
+
+      // A restoration killed halfway: the container does not start on what it left.
+      shell(container, 'echo "{}" > storage/restore-unfinished')
+      run('docker compose stop app')
+      docker(['start', container])
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+      assert.include(run('docker compose logs --tail 5 app 2>&1'), 'A restoration was interrupted')
+      await assert.rejects(() => fetch(`${url}/health/live`))
     } finally {
       run('docker compose down --volumes --remove-orphans')
       await rm(folder, { recursive: true, force: true })

@@ -12,7 +12,8 @@ export default class DbBackup extends BaseCommand {
   async run() {
     const { createBackup } = await import('#services/backup')
     try {
-      this.logger.info(`Backup created: backups/${await createBackup()}`)
+      const name = await createBackup((message) => this.logger.warning(message))
+      this.logger.info(`Backup created: backups/${name}`)
     } catch (error) {
       this.logger.error(`Backup failed: ${error instanceof Error ? error.message : error}`)
       this.exitCode = 1

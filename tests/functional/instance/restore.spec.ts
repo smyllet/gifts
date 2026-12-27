@@ -1,0 +1,321 @@
+import { execFile, execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { existsSync } from 'node:fs'
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { text } from 'node:stream/consumers'
+import app from '@adonisjs/core/services/app'
+import { test } from '@japa/runner'
+
+const name = 'gifts-2026-01-31T02-15-00-000Z.tar'
+const absent = 'gifts-2020-01-31T02-15-00-000Z.tar'
+const items = ['db.sqlite3', 'db.sqlite3-shm', 'db.sqlite3-wal', 'images']
+const files = ['lampe-400.webp', 'lampe-1200.webp']
+
+/** The folders of the running test. */
+const here = { folder: '', storage: '' }
+
+/** Runs a command on this storage as the container does: alone in its process. */
+async function command(args: string[], input = '', preload?: string) {
+  const child = spawn(process.execPath, ['ace', ...args], {
+    cwd: app.makePath(),
+    env: {
+      ...process.env,
+      STORAGE_PATH: here.storage,
+      ...(preload && { NODE_OPTIONS: `--import=${preload}` }),
+    },
+  })
+  child.stdin.on('error', () => {})
+  child.stdin.end(input && (await readFile(input)))
+  const [[code, signal], out, error] = await Promise.all([
+    once(child, 'close') as Promise<[number | null, string | null]>,
+    text(child.stdout),
+    text(child.stderr),
+  ])
+  return { code, signal, said: out + error }
+}
+
+async function makeData(directory: string, note: string, content = note) {
+  await mkdir(join(directory, 'images'), { recursive: true })
+  const database = new DatabaseSync(join(directory, 'db.sqlite3'))
+  database.exec(`CREATE TABLE images (id TEXT); INSERT INTO images VALUES ('lampe');
+    CREATE TABLE notes (content TEXT); INSERT INTO notes VALUES ('${note}')`)
+  database.close()
+  for (const file of files) await writeFile(join(directory, 'images', file), `${file} ${content}`)
+}
+
+/** What a dying disk may leave, with journals: the restoration is the way out of it. */
+async function damage() {
+  for (const item of items.slice(0, 3)) await writeFile(join(here.storage, item), `damaged ${item}`)
+}
+
+const pack = (path: string, content: string[]) =>
+  execFileSync('tar', ['-cf', path, '-C', join(here.folder, 'archived'), ...content])
+
+/** Every file that the application reads, and what it holds. */
+async function data() {
+  const found: Record<string, string> = {}
+  for (const item of await readdir(here.storage, { recursive: true, withFileTypes: true })) {
+    const path = join(item.parentPath, item.name)
+    const relative = path.slice(here.storage.length + 1)
+    if (!item.isFile() || !items.includes(relative.split('/')[0]!)) continue
+    found[relative] = await readFile(path, 'base64')
+  }
+  return found
+}
+
+const isArchived = async () => {
+  const { 'images/lampe-400.webp': image, 'db.sqlite3-wal': journal } = await data()
+  const database = new DatabaseSync(join(here.storage, 'db.sqlite3'), { readOnly: true })
+  const { content } = database.prepare('SELECT content FROM notes').get()!
+  database.close()
+  return (
+    content === 'archived' && image === btoa('lampe-400.webp archived') && journal === undefined
+  )
+}
+
+async function leftovers() {
+  const entries = await readdir(here.storage)
+  return entries.filter((entry) => /^(before-|restoring|restore-)/.test(entry))
+}
+
+/** Starts the container without the application itself, and tells what it launches. */
+async function start() {
+  const tools = join(here.folder, 'tools')
+  await mkdir(tools, { recursive: true })
+  await writeFile(join(tools, 'node'), '#!/bin/sh\necho "$@"\n')
+  await chmod(join(tools, 'node'), 0o755)
+  const child = execFile('sh', [app.makePath('docker/entrypoint.sh')], {
+    env: { ...process.env, STORAGE_PATH: here.storage, PATH: `${tools}:${process.env.PATH}` },
+  })
+  const [[code], said] = await Promise.all([once(child, 'close'), text(child.stdout!)])
+  return { code, said }
+}
+
+/** Stops the data from moving: at its `at`th step, by a failure or a power cut. */
+async function preloadStop(at: number, how: string) {
+  const path = join(here.folder, 'stop.mjs')
+  await writeFile(
+    path,
+    `import fs from 'node:fs/promises'
+    import { syncBuiltinESMExports } from 'node:module'
+    const { rename } = fs
+    let step = 0
+    fs.rename = async (from, to) => {
+      if (String(from).startsWith(${JSON.stringify(here.storage)})) step++
+      if (${how === 'fails for good' ? `step >= ${at}` : `step === ${at}`}) {
+        ${how === 'is killed' ? `process.kill(process.pid, 'SIGKILL')` : `throw new Error('broken disk')`}
+      }
+      return rename(from, to)
+    }
+    syncBuiltinESMExports()`
+  )
+  return path
+}
+
+test.group('db:restore and db:import commands', (group) => {
+  group.each.setup(async () => {
+    here.folder = await mkdtemp(join(tmpdir(), 'gifts-restore-'))
+    here.storage = join(here.folder, 'storage')
+    await makeData(join(here.folder, 'archived'), 'archived')
+    await makeData(here.storage, 'current')
+    await mkdir(join(here.storage, 'backups'), { mode: 0o700 })
+    return () => rm(here.folder, { recursive: true, force: true })
+  })
+
+  test('A restoration replaces the data, and keeps the previous one aside: {state}')
+    .with([{ state: 'sound' }, { state: 'damaged' }, { state: 'absent' }])
+    .run(async ({ assert }, { state }) => {
+      pack(join(here.storage, 'backups', name), ['db.sqlite3', 'images'])
+      if (state === 'damaged') await damage()
+      if (state === 'absent') {
+        for (const item of items)
+          await rm(join(here.storage, item), { recursive: true, force: true })
+      }
+      const before = await data()
+      const { code, said } = await command(['db:restore', name])
+      assert.equal(code, 0, said)
+      assert.isTrue(await isArchived())
+      const [aside, ...others] = await leftovers()
+      assert.deepEqual(others, [])
+      assert.include(said, `Restored. Previous data: storage/${aside}`)
+      const kept = await readdir(join(here.storage, aside!))
+      assert.sameMembers(kept, [...new Set(Object.keys(before).map((path) => path.split('/')[0]!))])
+      const { code: started } = await start()
+      assert.equal(started, 0)
+    })
+
+  test('An archive that is not whole changes nothing: {flaw}')
+    .with([
+      { flaw: 'cut right after the database' },
+      { flaw: 'cut between two images' },
+      { flaw: 'cut inside a file' },
+      { flaw: 'a damaged database' },
+      { flaw: 'another database' },
+      { flaw: 'absent' },
+      { flaw: 'a name that leaves the folder' },
+    ])
+    .run(async ({ assert }, { flaw }) => {
+      const archive = join(here.storage, 'backups', name)
+      const archived = join(here.folder, 'archived', 'db.sqlite3')
+      if (flaw === 'a damaged database') {
+        const content = await readFile(archived)
+        await writeFile(archived, content.fill(7, 4096 + 100, 8192))
+      }
+      if (flaw === 'another database') await writeFile(archived, '')
+      const content = {
+        'cut right after the database': ['db.sqlite3'],
+        'cut between two images': ['db.sqlite3', 'images/lampe-400.webp'],
+      }[flaw]
+      pack(archive, content ?? ['db.sqlite3', 'images'])
+      if (flaw === 'cut inside a file') {
+        const whole = await readFile(archive)
+        await writeFile(archive, whole.subarray(0, 6000))
+      }
+      if (flaw === 'absent') await rm(archive)
+      const asked = flaw === 'a name that leaves the folder' ? `../backups/${name}` : name
+      const before = await data()
+      const { code, said } = await command(['db:restore', asked])
+      assert.equal(code, 1)
+      assert.include(said, 'Nothing restored')
+      assert.deepEqual(await data(), before)
+      assert.deepEqual(await leftovers(), [])
+      const { code: started } = await start()
+      assert.equal(started, 0)
+    })
+
+  test(
+    'A restoration that {how} at step {step} loses nothing, and the application never starts between two states'
+  )
+    .with([
+      { step: 1, how: 'fails' },
+      { step: 1, how: 'is killed' },
+      { step: 2, how: 'fails' },
+      { step: 2, how: 'is killed' },
+      { step: 3, how: 'fails' },
+      { step: 3, how: 'is killed' },
+      { step: 4, how: 'fails' },
+      { step: 4, how: 'is killed' },
+      { step: 5, how: 'fails' },
+      { step: 5, how: 'is killed' },
+      { step: 6, how: 'fails' },
+      { step: 6, how: 'is killed' },
+      { step: 7, how: 'fails' },
+      { step: 7, how: 'is killed' },
+    ])
+    .run(async ({ assert }, { step, how }) => {
+      pack(join(here.storage, 'backups', name), ['db.sqlite3', 'images'])
+      await damage()
+      const before = await data()
+      const stopped = await command(['db:restore', name], '', await preloadStop(step, how))
+      if (how === 'fails') {
+        assert.equal(stopped.code, 1)
+        assert.include(stopped.said, 'broken disk')
+      } else {
+        assert.equal(stopped.signal, 'SIGKILL')
+        const { code, said } = await start()
+        const isMoving = existsSync(join(here.storage, 'restore-unfinished'))
+        assert.equal(isMoving, step > 1)
+        assert.equal(code, isMoving ? 1 : 0)
+        assert.equal(said === '', isMoving)
+        const { code: next } = await command(['db:restore', absent])
+        assert.equal(next, 1)
+      }
+      assert.deepEqual(await data(), before)
+      const { code: started } = await start()
+      assert.equal(started, 0)
+      const { code } = await command(['db:restore', name])
+      assert.equal(code, 0)
+      assert.isTrue(await isArchived())
+    })
+
+  test('When the previous data cannot be put back either, the application waits for the next try', async ({
+    assert,
+  }) => {
+    pack(join(here.storage, 'backups', name), ['db.sqlite3', 'images'])
+    const before = await data()
+    const broken = await command(['db:restore', name], '', await preloadStop(4, 'fails for good'))
+    assert.equal(broken.code, 1)
+    assert.match(broken.said, /still in storage\/before-restore-\w+/)
+    const { code: refused } = await start()
+    assert.equal(refused, 1)
+    const { code } = await command(['db:restore', absent])
+    assert.equal(code, 1)
+    assert.deepEqual(await data(), before)
+    assert.deepEqual(await leftovers(), [])
+  })
+
+  test('A restoration is refused while another process uses the data: {who}')
+    .with([
+      { who: 'the application', sql: 'BEGIN; SELECT * FROM sqlite_schema' },
+      { who: 'another restoration', sql: 'BEGIN EXCLUSIVE' },
+    ])
+    .run(async ({ assert }, { sql }) => {
+      pack(join(here.storage, 'backups', name), ['db.sqlite3', 'images'])
+      const before = await data()
+      const other = new DatabaseSync(join(here.storage, '.lock'))
+      let refused
+      try {
+        other.exec(sql)
+        refused = await command(['db:restore', name])
+      } finally {
+        other.close()
+      }
+      assert.equal(refused.code, 1)
+      assert.include(refused.said, 'stop it first')
+      assert.deepEqual(await data(), before)
+      assert.deepEqual(await leftovers(), [])
+    })
+
+  test('An archive kept elsewhere comes back whole, for the user of the container only', async ({
+    assert,
+  }) => {
+    await rm(join(here.storage, 'backups'), { recursive: true })
+    const copy = join(here.folder, name)
+    pack(copy, ['db.sqlite3', 'images'])
+    const { code, said } = await command(['db:import', name], copy)
+    assert.equal(code, 0, said)
+    assert.deepEqual(await readdir(join(here.storage, 'backups')), [name])
+    const imported = join(here.storage, 'backups', name)
+    assert.deepEqual(await readFile(imported), await readFile(copy))
+    const { mode } = await stat(imported)
+    assert.equal(mode & 0o777, 0o600)
+    const { mode: folderMode } = await stat(join(here.storage, 'backups'))
+    assert.equal(folderMode & 0o777, 0o700)
+  })
+
+  test('A refused import leaves the folder as it was: {cause}')
+    .with([
+      { cause: 'the name is taken' },
+      { cause: 'the transfer stops inside a file' },
+      { cause: 'the transfer stops after the database' },
+      { cause: 'nothing is received' },
+      { cause: 'the name is not one of an archive' },
+      { cause: 'the date does not exist' },
+    ])
+    .run(async ({ assert }, { cause }) => {
+      const copy = join(here.folder, name)
+      const isShort = cause === 'the transfer stops after the database'
+      pack(copy, isShort ? ['db.sqlite3'] : ['db.sqlite3', 'images'])
+      const whole = await readFile(copy)
+      if (cause === 'the name is taken')
+        await writeFile(join(here.storage, 'backups', name), 'first')
+      if (cause === 'the transfer stops inside a file')
+        await writeFile(copy, whole.subarray(0, 6000))
+      if (cause === 'nothing is received') await writeFile(copy, '')
+      let asked = name
+      if (cause === 'the name is not one of an archive') asked = '../db.sqlite3'
+      if (cause === 'the date does not exist') asked = name.replace('01-31', '02-31')
+      const before = await data()
+      const { code, said } = await command(['db:import', asked], copy)
+      assert.equal(code, 1)
+      assert.include(said, 'Nothing imported')
+      assert.deepEqual(await data(), before)
+      const isTaken = cause === 'the name is taken'
+      assert.deepEqual(await readdir(join(here.storage, 'backups')), isTaken ? [name] : [])
+      if (isTaken)
+        assert.equal(await readFile(join(here.storage, 'backups', name), 'utf8'), 'first')
+    })
+})

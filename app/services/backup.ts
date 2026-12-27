@@ -1,39 +1,42 @@
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
-import { link, mkdir, mkdtemp, open, readdir, rename, rm, stat } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
-import { text } from 'node:stream/consumers'
-import config from '@adonisjs/core/services/config'
+import { link, mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import db from '@adonisjs/lucid/services/db'
+import {
+  archiveNameAt,
+  archiveTime,
+  checkedImages,
+  isMissing,
+  openWorkFolder,
+  publishAs,
+  runTar,
+  storageFolder,
+} from '#services/archives'
 import { imageFiles } from '#services/images'
 
 const kept = 14
-/** Sorting these names sorts the dates. Nothing else in the folder is ours to delete. */
-const archiveName = /^gifts-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z\.tar$/
 const workName = /^\.partial-[A-Za-z0-9]{6}$/
-
-const isMissing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT'
 
 /**
  * Makes an archive of the database and its images while the application runs, and returns its name.
  * It gets that name once whole: whatever stops this earlier leaves no archive, and deletes none.
+ * Afterwards the backup is done, and what cannot be tidied up is only told to `warn`.
  */
-export async function createBackup() {
-  const storage = dirname(config.get<string>('database.connections.sqlite.connection.filename'))
+export async function createBackup(warn: (message: string) => void = () => {}) {
+  const tidy = (action: Promise<void>) =>
+    action.catch((error: Error) => warn(`Unable to tidy up backups/: ${error.message}`))
+  const storage = storageFolder()
   const backups = join(storage, 'backups')
-  await mkdir(backups, { recursive: true, mode: 0o700 })
-  await deleteAbandonedWork(backups)
-  const work = await mkdtemp(join(backups, '.partial-'))
+  const work = await openWorkFolder(backups)
   try {
     await gather(storage, work)
     const archive = join(work, 'archive.tar')
     await pack(join(work, 'content'), archive)
     const name = await publish(archive, backups)
-    await deleteOldest(backups, name)
+    await tidy(deleteOldest(backups))
+    await tidy(deleteAbandonedWork(backups))
     return name
   } finally {
-    await rm(work, { recursive: true, force: true })
+    await tidy(rm(work, { recursive: true, force: true }))
   }
 }
 
@@ -69,56 +72,47 @@ async function gather(storage: string, work: string) {
   }
 }
 
-/** The images this copy of the database knows, once it is found sound. */
-function checkedImages(path: string) {
-  const copy = new DatabaseSync(path, { readOnly: true })
-  try {
-    const found = copy.prepare('PRAGMA integrity_check').get()?.integrity_check
-    if (found !== 'ok') throw new Error(`The copy of the database is damaged: ${found}`)
-    return copy
-      .prepare('SELECT id FROM images')
-      .all()
-      .map(({ id }) => String(id))
-  } finally {
-    copy.close()
-  }
-}
-
 /** The archive reveals every Secret: only the user of the process can read it. */
 async function pack(content: string, archive: string) {
   await using file = await open(archive, 'wx', 0o600)
-  const tar = spawn('tar', ['-cf', '-', '-C', content, 'db.sqlite3', 'images'], {
-    stdio: ['ignore', file.fd, 'pipe'],
-  })
-  const [[code], said] = await Promise.all([once(tar, 'close'), text(tar.stderr!)])
-  if (code !== 0) throw new Error(`Unable to write the archive: ${said.trim()}`)
+  try {
+    await runTar(['-cf', '-', '-C', content, 'db.sqlite3', 'images'], file.fd)
+  } catch (cause) {
+    throw new Error(`Unable to write the archive: ${(cause as Error).message}`, { cause })
+  }
   await file.sync()
 }
 
-/** Names the archive without ever replacing one: another backup can end at the same instant. */
+async function archiveTimes(backups: string) {
+  const entries = await readdir(backups, { withFileTypes: true })
+  return entries
+    .map((entry) => (entry.isFile() ? archiveTime(entry.name) : undefined))
+    .filter((time) => time !== undefined)
+    .sort((one, other) => one - other)
+}
+
+/**
+ * The name comes after every other, even when the clock went back: the oldest names are then the
+ * oldest archives, and two backups that cross never delete each other's.
+ */
 async function publish(archive: string, backups: string) {
-  for (let at = Date.now(); ; at++) {
-    const name = `gifts-${new Date(at).toISOString().replace(/[:.]/g, '-')}.tar`
+  const times = await archiveTimes(backups)
+  for (let at = Math.max(Date.now(), (times.at(-1) ?? 0) + 1); ; at++) {
+    const name = archiveNameAt(at)
     try {
-      await link(archive, join(backups, name))
+      await publishAs(archive, backups, name)
+      return name
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST') continue
-      throw error
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
     }
-    await using folder = await open(backups)
-    await folder.sync()
-    return name
   }
 }
 
-/** `latest` stays even when the clock went back and makes it look like the oldest. */
-async function deleteOldest(backups: string, latest: string) {
-  const entries = await readdir(backups, { withFileTypes: true })
-  const others = entries
-    .filter((entry) => entry.isFile() && archiveName.test(entry.name) && entry.name !== latest)
-    .map(({ name }) => name)
-    .sort()
-  for (const name of others.slice(0, 1 - kept)) await rm(join(backups, name), { force: true })
+async function deleteOldest(backups: string) {
+  const times = await archiveTimes(backups)
+  for (const time of times.slice(0, -kept)) {
+    await rm(join(backups, archiveNameAt(time)), { force: true })
+  }
 }
 
 /** A killed backup leaves its folder. A recent one may still be at work. */
