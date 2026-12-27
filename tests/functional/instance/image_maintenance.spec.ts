@@ -289,6 +289,7 @@ test.group('Maintenance of the whole instance', (group) => {
       await clearPeople()
       await limiter.clear()
       await db.from('used_challenges').delete()
+      await db.from('rate_limits').delete()
       await rm(app.makePath(env.get('STORAGE_PATH')!, 'images'), { recursive: true, force: true })
     }
     await clear()

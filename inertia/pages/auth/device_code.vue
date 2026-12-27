@@ -50,9 +50,9 @@ async function follow(url: URL) {
 function submit(event: Event) {
   const code = new FormData(event.target as HTMLFormElement).get('code')
   error.value = ''
-  const stopFollowing = router.on('location', (event) => {
-    event.preventDefault()
-    void follow(event.detail.url)
+  const stopFollowing = router.on('location', (leaving) => {
+    leaving.preventDefault()
+    void follow(leaving.detail.url)
   })
   router.get(
     props.action,

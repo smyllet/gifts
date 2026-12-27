@@ -32,9 +32,24 @@ import { makeImage, makeWish } from '#tests/helpers/wishes'
 const [, lea] = demoPeople
 const storage = app.makePath(env.get('STORAGE_PATH')!)
 const backups = join(storage, 'backups')
-const run = () => ace.exec('db:backup', [])
+/** Makes a backup, and returns the exit code. */
+async function run() {
+  const { exitCode } = await ace.exec('db:backup', [])
+  return exitCode
+}
+async function entriesOf(folder: string) {
+  const entries = await readdir(folder)
+  return entries.sort()
+}
+async function modeOf(path: string) {
+  const { mode } = await stat(path)
+  return mode & 0o777
+}
 const files = (id: string) => [`images/${id}-1200.webp`, `images/${id}-400.webp`]
-const archives = async () => (await readdir(backups)).filter((name) => name.endsWith('.tar')).sort()
+async function archives() {
+  const entries = await entriesOf(backups)
+  return entries.filter((name) => name.endsWith('.tar'))
+}
 const days = (count: number) => new Date(Date.UTC(2020, 0, 1 + count))
 const nameOf = (date: Date) => `gifts-${date.toISOString().replace(/[:.]/g, '-')}.tar`
 
@@ -45,18 +60,17 @@ async function opened(name: string) {
     execFileSync('tar', ['-xf', join(backups, name), '-C', directory])
     const copy = new DatabaseSync(join(directory, 'db.sqlite3'))
     try {
+      const images = await entriesOf(join(directory, 'images'))
       return {
-        entries: (await readdir(directory)).sort(),
-        images: (await readdir(join(directory, 'images'))).map((file) => `images/${file}`).sort(),
+        entries: await entriesOf(directory),
+        images: images.map((file) => `images/${file}`),
         check: copy.prepare('PRAGMA integrity_check').all().map(Object.values),
         wishes: copy
           .prepare('SELECT title FROM wishes ORDER BY title')
           .all()
           .map((row) => row.title),
         contents: await Promise.all(
-          (await readdir(join(directory, 'images'))).map((file) =>
-            readFile(join(directory, 'images', file))
-          )
+          images.map((file) => readFile(join(directory, 'images', file)))
         ),
       }
     } finally {
@@ -93,10 +107,9 @@ async function erasePage(path: string) {
 
 /** A failed run says so, and leaves the folder as it was. */
 async function assertFails(assert: Assert) {
-  const before = (await readdir(backups)).sort()
-  const { exitCode } = await run()
-  assert.equal(exitCode, 1)
-  assert.deepEqual((await readdir(backups)).sort(), before)
+  const before = await entriesOf(backups)
+  assert.equal(await run(), 1)
+  assert.deepEqual(await entriesOf(backups), before)
 }
 
 test.group('db:backup command', (group) => {
@@ -119,7 +132,7 @@ test.group('db:backup command', (group) => {
     await makeWish(await makeList(lea.id), 'Théière', { image_id: image })
     // A file without a row, as an interrupted sending leaves it.
     await writeFile(join(storage, 'images', 'lost-400.webp'), 'lost')
-    const { exitCode } = await run()
+    const exitCode = await run()
     assert.equal(exitCode, 0)
     const [name, ...others] = await archives()
     assert.deepEqual(others, [])
@@ -130,12 +143,8 @@ test.group('db:backup command', (group) => {
     assert.deepEqual(archive.check, [['ok']])
     assert.deepEqual(archive.wishes, ['Théière'])
     assert.deepEqual(archive.images, files(image))
-    assert.deepEqual(
-      archive.contents.map((content) => content.length).sort(),
-      (await Promise.all(files(image).map((file) => readFile(join(storage, file)))))
-        .map((content) => content.length)
-        .sort()
-    )
+    const originals = await Promise.all(files(image).map((file) => readFile(join(storage, file))))
+    assert.deepEqual(archive.contents, originals)
   })
 
   test('DEP-1 the fifteenth backup deletes the oldest, and nothing it did not make', async ({
@@ -155,7 +164,7 @@ test.group('db:backup command', (group) => {
     await mkdir(join(backups, nameOf(days(-2))))
     await symlink(old[5]!, join(backups, nameOf(days(-3))))
     const kept = [...foreign, nameOf(days(-2)), nameOf(days(-3))]
-    assert.equal((await run()).exitCode, 0)
+    assert.equal(await run(), 0)
     const left = await readdir(backups)
     assert.lengthOf(left, 14 + kept.length)
     assert.includeMembers(left, [...kept, ...old.slice(1)])
@@ -192,9 +201,12 @@ test.group('db:backup command', (group) => {
     } finally {
       mock.timers.reset()
     }
-    assert.deepEqual((await readdir(backups)).sort(), [...names].sort())
+    assert.deepEqual(await entriesOf(backups), [...names].sort())
     assert.lengthOf(new Set(names), 2)
-    for (const name of names) assert.deepEqual((await opened(name)).images, files(image))
+    for (const name of names) {
+      const { images } = await opened(name)
+      assert.deepEqual(images, files(image))
+    }
   })
 
   test('Only the user of the container reads an archive, and no address serves it', async ({
@@ -208,8 +220,8 @@ test.group('db:backup command', (group) => {
       process.umask(mask)
     }
     const [name] = await archives()
-    assert.equal((await stat(join(backups, name!))).mode & 0o777, 0o600)
-    assert.equal((await stat(backups)).mode & 0o777, 0o700)
+    assert.equal(await modeOf(join(backups, name!)), 0o600)
+    assert.equal(await modeOf(backups), 0o700)
     for (const path of [
       `/backups/${name}`,
       `/storage/backups/${name}`,
@@ -239,7 +251,8 @@ test.group('db:backup command', (group) => {
     } finally {
       restore()
     }
-    assert.deepEqual((await opened(name)).images, [...files(kept), ...files(leaving)].sort())
+    const { images } = await opened(name)
+    assert.deepEqual(images, [...files(kept), ...files(leaving)].sort())
   })
 
   test('A failed backup leaves no archive, deletes none, and says so: {cause}')
@@ -283,7 +296,7 @@ test.group('db:backup command', (group) => {
     }
     const yesterday = new Date(Date.now() - 13 * 3_600_000)
     for (const name of [stale, foreign]) await utimes(join(backups, name), yesterday, yesterday)
-    assert.equal((await run()).exitCode, 0)
+    assert.equal(await run(), 0)
     const left = await readdir(backups)
     assert.notInclude(left, stale)
     assert.includeMembers(left, [running, foreign])
@@ -292,7 +305,7 @@ test.group('db:backup command', (group) => {
 
   test('A folder that cannot be written fails without touching the data', async ({ assert }) => {
     await writeFile(backups, 'not a folder')
-    assert.equal((await run()).exitCode, 1)
+    assert.equal(await run(), 1)
     assert.equal(await readFile(backups, 'utf8'), 'not a folder')
   })
 })
