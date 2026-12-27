@@ -67,9 +67,9 @@ async function read() {
 </script>
 
 <template>
-  <div class="link-fill">
+  <!-- Hidden as a whole: empty, it would still take a gap of the form. -->
+  <div class="link-fill" :hidden="!link.trim()">
     <Button
-      v-if="link.trim()"
       type="button"
       variant="secondary"
       :disabled="disabled"

@@ -231,6 +231,49 @@ test('A Surprise is filled from its link, and its recipient reads nothing about 
   assert.deepEqual([...errors, ...owner.errors], [])
 })
 
+/** What parts the neighbours of the button from each other while it is absent, in pixels. */
+async function gapWithoutButton(scope: Locator) {
+  const part = scope.locator('.link-fill')
+  await part.waitFor({ state: 'attached' })
+  return part.evaluate((element) => {
+    const above = element.previousElementSibling!.getBoundingClientRect()
+    const below = element.nextElementSibling!.getBoundingClientRect()
+    const { rowGap } = getComputedStyle(element.parentElement!)
+    return {
+      found: Math.round(below.top - above.bottom),
+      wanted: Math.round(Number.parseFloat(rowGap)),
+    }
+  })
+}
+
+test('Without a link, the absent button leaves no second gap in any of the three forms', async ({
+  assert,
+  browserContext,
+}) => {
+  const { panel, errors } = await openForm(assert, browserContext, '7a07', 'Verveine')
+  const wish = await gapWithoutButton(panel)
+  assert.isAbove(wish.wanted, 0)
+  assert.equal(wish.found, wish.wanted)
+  await panel.getByRole('button', { name: 'Ajouter une version' }).click()
+  const second = panel.getByRole('group', { name: 'Version 2', exact: true })
+  const variant = await gapWithoutButton(second)
+  assert.isAbove(variant.wanted, 0)
+  assert.equal(variant.found, variant.wanted)
+  await second.getByLabel('Lien').fill(link)
+  await second.getByRole('button', { name: /^Remplir depuis le lien/ }).waitFor()
+
+  await using authorContext = await browserContext.browser()!.newContext(phone)
+  const author = await member(assert, authorContext, 'Angelique')
+  await author.page.goto(shareList('7a08', 'Verveine', ['Angelique']).list)
+  await author.page.getByRole('button', { name: 'Proposer une surprise' }).click()
+  const form = author.page.getByRole('dialog')
+  await form.getByLabel('Titre').waitFor()
+  const surprise = await gapWithoutButton(form)
+  assert.isAbove(surprise.wanted, 0)
+  assert.equal(surprise.found, surprise.wanted)
+  assert.deepEqual([...errors, ...author.errors], [])
+})
+
 test('A cut network and too many links are both said, and the form can still be typed', async ({
   assert,
   browserContext,
