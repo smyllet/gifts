@@ -55,7 +55,7 @@ La seconde crée un **angle mort** : si Marie est la seule Manager de Papy, pers
 | Lien copié dans une messagerie | L'aperçu ne contient que le nom de la Liste et celui de D |
 | Historique du navigateur | Chiffré, et vidé à la déconnexion et par chaque page neutre d'une Liste ou d'un Souhait, donc dès l'entrée en Vue neutre (Inertia `encryptHistory` et `clearHistory`). Un navigateur en Vue neutre ne **reçoit** plus aucune page ordinaire d'une Liste ou d'un Souhait avant « Quitter » : le serveur le sait par sa session et n'en calcule pas. Une page ordinaire faite avant l'entrée (réponse en retard, historique, onglet voisin) n'est pas affichée ([Vue neutre](features/05-lists.md#vue-neutre)). Chaque page porte le repère de sa session : un onglet resté ouvert sous un autre Compte vide son historique avant de rien afficher, et n'affiche pas une réponse arrivée trop tard ([Session](features/02-auth.md#session)) |
 | Image | Lisible par qui voit ce qui la porte. Celle d'une Surprise ou d'une copie passe par `SecrecyService` : 404 pour D, et pour tous en Vue neutre |
-| Cache | Toutes les pages et les images protégées répondent `Cache-Control: private, no-store`. Le service worker ne garde aucune page |
+| Cache | Toutes les pages et les images protégées répondent `Cache-Control: private, no-store`. Le service worker ne garde que `/assets/*` et `/offline`, aucune page |
 | Journaux du serveur | Ni titre, ni nom, ni contenu de Réservation ou de Surprise |
 
 Les mesures de temps de réponse ne sont pas couvertes : elles relèvent de la triche volontaire.

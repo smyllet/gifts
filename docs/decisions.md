@@ -296,3 +296,15 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 ## 2026-12-26 — AUTH-16 couvre tous les onglets
 
 - Le critère le dit désormais pour le bouton « précédent » de chaque onglet, et non du seul onglet qui se déconnecte : la règle de la spec et le code le garantissaient déjà.
+
+## L16 — Application installable
+
+- « Déjà vue », pour l'aide à l'installation, est retenu dans un cookie du navigateur (`gifts-install-help`, 400 jours, illisible par les scripts) et non dans la base : l'installation concerne un téléphone, pas un Compte. Le serveur décide donc avant le rendu, sans clignotement. Il ne contient que `1`.
+- Le téléphone est reconnu par `User-Agent`. Un iPad qui se présente comme un Mac n'a pas de carte : mieux vaut aucune aide que celle d'un autre appareil. Dans l'application installée, c'est une règle CSS qui masque la carte, car le serveur ne peut pas le savoir.
+- Le cache du service worker suit la version d'Inertia, déjà utilisée pour recharger une page dépassée, et une empreinte de la page hors ligne, qui dépend de `APP_NAME`. Deux constructions différentes n'ont pas le même cache.
+- La nouvelle version prend la main sans recharger les onglets : Inertia le fait déjà à la visite suivante quand les fichiers ont changé.
+- `/sw.js` est le seul à répondre `no-cache` ; `/offline` et le manifest gardent `private, no-store`, que le service worker peut ignorer car il écrit lui-même son cache. La CSP des pages n'a pas changé : `default-src 'self'` autorise déjà le manifest et le service worker. Celle de `/offline` est plus stricte, par empreintes, car un nonce gardé dans un cache ne servirait à rien.
+- Le message « Pas de connexion » vient d'un seul endroit pour les requêtes des panneaux, des images et des passkeys (`json_request.ts`), et d'un seul pour les liens (`network_notice.vue`). Une réponse coupée en route compte comme une absence de réseau ; une erreur du serveur, non.
+- Les icônes sont tirées de `assets/icon.svg` par `node scripts/icons.ts` et gardées dans le dépôt : la construction n'a rien à dessiner, et sharp est déjà une dépendance.
+- Les tests navigateur ont un vrai service worker. Chromium refuse d'en enregistrer un avec le certificat des tests : il est lancé avec `--ignore-certificate-errors`. Les requêtes du service worker ne se voient que depuis le contexte du navigateur ; les tests qui retardent ou coupent une page ou un script l'interceptent donc là.
+- Chromium piloté ne sait pas jouer l'application installée : le test applique à la page ordinaire les règles CSS écrites pour elle.

@@ -6,10 +6,13 @@ Ouvrir Gifts depuis l'écran d'accueil, comme une application. Sur iPhone, c'est
 ## Règles métier
 - Mêmes pages et même Compte. **Rien n'est consultable hors ligne.**
 - **Manifest** servi par une route, car le nom vient de `APP_NAME`. `display: standalone`, `start_url` et `scope` : `/`. Icônes 192 et 512, et une 512 `maskable`, dessinées à partir de `assets/icon.svg`. Plus une `apple-touch-icon` de 180.
-- **Service worker** écrit à la main, servi sur `/sw.js` avec `Cache-Control: no-cache`, enregistré partout sauf avec le serveur de développement. Les tests navigateur utilisent les fichiers construits, donc un vrai service worker. Son cache porte la version de l'application. Il ne contient **que** les fichiers `/assets/*` et la page hors ligne : jamais une page, une réponse Inertia ni une image de cadeau. Une nouvelle version remplace l'ancienne sans question.
-- **Page hors ligne** : autonome, « Pas de connexion », bouton « Réessayer ».
-- Une action qui échoue faute de réseau affiche « Pas de connexion. Réessaie dans un instant » et garde la saisie.
-- **Aide à l'installation** : dans Moi, une carte explique comment ajouter l'application à l'écran d'accueil, selon le téléphone. Elle apparaît aussi une fois après la première connexion, et disparaît si l'on est déjà dans l'application installée. Sur iPhone, la session de l'application installée est distincte de Safari : on se reconnecte une fois avec sa passkey, et la carte le dit.
+- **Service worker** écrit à la main, servi sur `/sw.js` avec `Cache-Control: no-cache`, enregistré partout sauf avec le serveur de développement. Les tests navigateur utilisent les fichiers construits, donc un vrai service worker. Son cache porte la version de l'application. Il ne contient **que** les fichiers `/assets/*` et la page hors ligne : jamais une page, une réponse Inertia ni une image de cadeau. Une nouvelle version remplace l'ancienne sans question, supprime les caches de l'ancienne et ne recharge aucun onglet ouvert.
+  - Il ne répond qu'aux `GET` de même origine : les pages, toujours demandées au réseau, et `/assets/*` sans paramètre. Tout le reste passe à côté de lui. Il ne garde ni erreur, ni redirection, ni adresse de page.
+  - Le nom du cache réunit la version d'Inertia, qui change avec les fichiers construits, et une empreinte de la page hors ligne.
+- Ces trois routes répondent sans lire ni ouvrir de session, et sans cookie.
+- **Page hors ligne** : autonome, « Pas de connexion », bouton « Réessayer ». Elle prend la place de toute page demandée sans réseau, à la même adresse, y compris par « précédent » quand la garde du `<head>` recharge. Sa CSP n'autorise que son style et son script, par leur empreinte.
+- Une action qui échoue faute de réseau affiche « Pas de connexion. Réessaie dans un instant » et garde la saisie. Le message est au même endroit que les autres erreurs de l'action ; pour un lien, il est en bas de l'écran. Une erreur du serveur garde son propre message.
+- **Aide à l'installation** : dans Moi, une carte explique comment ajouter l'application à l'écran d'accueil, selon le téléphone. Elle apparaît aussi une fois après la première connexion, et disparaît si l'on est déjà dans l'application installée. Sur iPhone, la session de l'application installée est distincte de Safari : on se reconnecte une fois avec sa passkey, et la carte le dit. Sur ordinateur, pas de carte. « Déjà vue » est retenu par le navigateur, dans le cookie `gifts-install-help`.
 
 ## Routes et pages
 | Méthode | Route | Action | Page |
