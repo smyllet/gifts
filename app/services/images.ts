@@ -10,6 +10,7 @@ import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybu
 import sharp from 'sharp'
 import { SecrecyService } from '#secrecy/secrecy_service'
 import { personViewer } from '#secrecy/viewer'
+import { errorCodes } from '#services/error_codes'
 import { visibleWishes } from '#services/wishes'
 
 // Its cache keeps whole decoded pictures, up to several hundred MiB each, and none is read twice.
@@ -223,7 +224,7 @@ export async function readImage(id: string, size: string) {
   try {
     return Buffer.from(await drive.use().getBytes(file(id, known)))
   } catch (error) {
-    logger.error({ err: error }, 'Unable to read an image file')
+    logger.error(errorCodes(error), 'Unable to read an image file')
     return null
   }
 }

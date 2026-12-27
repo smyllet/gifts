@@ -230,7 +230,8 @@ export class LinkReader {
     try {
       // Without a connection, the answer is the failure.
       await Promise.race([connected, answer])
-      if (!(await isStillWanted())) return null
+      // The answer may come after the time limit, which has closed the connection by then.
+      if (!(await until(signal, isStillWanted()))) return null
       // Node writes nothing before this, not even the headers.
       request.end(body)
       const { statusCode } = await answer

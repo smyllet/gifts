@@ -664,4 +664,66 @@ test.group('Push', (group) => {
       process.off('unhandledRejection', note)
     }
   })
+
+  test('A push that waits for the database gives its place back at the time limit, and never leaves: {when}')
+    .with([{ when: 'before it is sent' as const }, { when: 'once refused' as const }])
+    .run(async ({ assert, client }, { when }) => {
+      const { owner, giver, list } = await giftScene(client)
+      // The only connection of the application to its database, busy until the test ends it.
+      let busy: Awaited<ReturnType<typeof db.transaction>> | undefined
+      let held = false
+      const hold = async () => {
+        if (held && !busy) busy = await db.transaction()
+      }
+      const site = await open(
+        async (_, response) => {
+          if (when === 'once refused') await hold()
+          response.writeHead(410).end()
+        },
+        {
+          hosts: {
+            'boutique.test': async () => {
+              if (when === 'before it is sent') await hold()
+              return [siteAddress]
+            },
+          },
+        }
+      )
+      await subscribe(giver)
+      await subscribe(await deviceOf(client, paul))
+      const wish = await makeWish(list, 'Écharpe')
+      await makeReservation(paul.id, wish)
+      await answers(200, owner.send('put', `/wishes/${wish}`, wishForm({ title: 'Rouge' })))
+      site.lookups.length = 0
+      held = true
+      const failures: unknown[] = []
+      const note = (error: unknown) => failures.push(error)
+      process.on('unhandledRejection', note)
+      const deadlines = holdDeadlines()
+      const sent = when === 'once refused' ? 1 : 0
+      try {
+        const delivery = deliverPushes()
+        const deadline = Date.now() + 1500
+        while (site.connections.length <= sent - 1 || !busy) {
+          if (Date.now() > deadline) throw new Error('The push never got there')
+          await pause(5)
+        }
+        await pause(100)
+        assert.lengthOf(site.lookups, 1)
+        deadlines.expire(0)
+        // The other device of the same Account has its turn, though the database still answers nothing.
+        while (site.lookups.length < 2 && Date.now() < deadline + 1500) await pause(5)
+        assert.lengthOf(site.lookups, 2)
+        await pause(100)
+        deadlines.expire(1)
+        await busy.rollback()
+        await delivery
+        await pause(50)
+        assert.lengthOf(site.requests, sent)
+        assert.isEmpty(failures)
+      } finally {
+        if (busy && !busy.isCompleted) await busy.rollback()
+        process.off('unhandledRejection', note)
+      }
+    })
 })

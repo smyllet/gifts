@@ -4,7 +4,9 @@ import { accountTransaction } from '#services/account_session'
 import { storeImage, type ConvertedImage } from '#services/images'
 import { previewLink } from '#services/link_preview'
 import { LinkReader, LinkRefusal } from '#services/link_reader'
+import { errorCodes } from '#services/error_codes'
 import { inNeutralView } from '#services/neutral_view'
+import { abandonment } from '#services/reading_places'
 import { fieldValues } from '#services/wish_presenter'
 import { readLink } from '#validators/wish'
 
@@ -26,9 +28,8 @@ export default class LinkPreviewsController {
       // Neither the link nor the Account: who runs the instance may be the one to surprise. The
       // message of an error can name the site, or a file of the server.
       const reason = error instanceof LinkRefusal ? error.reason : undefined
-      const { code, name, cause } = error as { code?: unknown; name?: unknown; cause?: unknown }
-      const origin = cause instanceof Error && 'code' in cause ? cause.code : undefined
-      ctx.logger.warn({ reason, code, name, cause: origin }, 'Unable to read a link')
+      const { name } = error as { name?: unknown }
+      ctx.logger.warn({ reason, name, ...errorCodes(error) }, 'Unable to read a link')
       // One answer, whatever failed: a precise one would describe the network of the server.
       return ctx.response.unprocessableEntity({ message: ctx.i18n.t('wishes.fill_unreadable') })
     }
@@ -39,11 +40,10 @@ export default class LinkPreviewsController {
     const link = typeof typed === 'string' ? readLink(typed) : { issue: 'link' }
     if ('issue' in link) throw new LinkRefusal('link')
     // Nobody waits for the answer any more: the place goes to another reading.
-    const abandoned = new AbortController()
-    response.response.once('close', () => abandoned.abort())
+    const abandoned = abandonment(response.response)
     return previewLink(await containerResolver.make(LinkReader), link.url, {
       accountId: auth.user!.id,
-      abandoned: abandoned.signal,
+      abandoned,
     })
   }
 

@@ -1,3 +1,4 @@
+import { errorCodes } from '#services/error_codes'
 import { instanceBrand } from '#services/instance_brand'
 import { isPrivateLinkPath } from '#services/private_link_path'
 import type { HttpError } from '@adonisjs/core/types/http'
@@ -15,6 +16,11 @@ export default class HttpExceptionHandler extends ExceptionHandler {
     if (typeof code === 'string' && code.startsWith('SQLITE_')) {
       // The message of a database error repeats the values of the query: names, titles, notes.
       ctx.logger.error({ code, route: ctx.route?.name }, 'Database request failed')
+      return
+    }
+    if (typeof code === 'string' && code.startsWith('E_CANNOT_')) {
+      // The message of a storage error names the file, and where the server keeps it.
+      ctx.logger.error({ ...errorCodes(error), route: ctx.route?.name }, 'Storage request failed')
       return
     }
     if (!isPrivateLinkPath(ctx.request.url())) return super.report(error, ctx)
