@@ -22,7 +22,7 @@ import {
   signIn,
 } from '#tests/helpers/link_previews'
 import { shopPage } from '#tests/helpers/link_site'
-import { beginImage, picture, sendImage } from '#tests/helpers/wishes'
+import { beginImage, followPicture, onPictures, picture, sendImage } from '#tests/helpers/wishes'
 
 const [admin, lea, paul, zoe, noe] = demoPeople
 const html = { 'Content-Type': 'text/html' }
@@ -223,7 +223,8 @@ test.group('Reading places', (group) => {
           if (!slow) deadlines.expire()
           if (when === 'the thread stops') failed.resolve()
           else
-            setImmediate(() => {
+            // Before its end, that nothing follows: Node drops the listeners there.
+            process.nextTick(() => {
               failed.resolve()
               this.emit('error', new Error('Late failure of the thread'))
             })
@@ -490,13 +491,18 @@ test.group('Reading places', (group) => {
     const ended = beforeController(async (response) => {
       left = once(response, 'close')
     })
+    const received = Promise.withResolvers<void>()
+    const stop = onPictures((ctx) => {
+      stop()
+      void followPicture(ctx).whole.then(received.resolve)
+    })
     const second = sendImage(client, cookies, content)
     const given = second.then(
       () => 'answered',
       () => 'given up'
     )
-    // Its content is whole on the server by then: it waits for the place of its Account.
-    await pause(300)
+    // Whole on the server, it waits for the place of its Account.
+    await received.promise
     second.request.abort()
     await left
     const late = lateErrors()
@@ -530,6 +536,11 @@ test.group('Reading places', (group) => {
       const { started, release } = holdEnd('conversion')
       const statuses: number[] = []
       const sendings: Promise<unknown>[] = []
+      const received: Promise<void>[] = []
+      const allReceived = Promise.withResolvers<void>()
+      const stop = onPictures((ctx) => {
+        if (received.push(followPicture(ctx).whole) === held.length) allReceived.resolve()
+      })
       const held = senders.flatMap((person) => [person, person, person]).slice(0, 8)
       for (const { id } of held)
         sendings.push(
@@ -537,8 +548,9 @@ test.group('Reading places', (group) => {
             statuses.push(response.status())
           )
         )
-      await started
-      await pause(300)
+      await Promise.all([started, allReceived.promise])
+      stop()
+      await Promise.all(received)
       assert.deepEqual(statuses, [])
       // A picture wrongly let in would wait for the end of the others.
       const refused = await Promise.race([
@@ -569,7 +581,6 @@ test.group('Reading places', (group) => {
     const uploads: Awaited<ReturnType<typeof beginImage>>[] = []
     try {
       for (let count = 0; count < 3; count++) uploads.push(await beginImage(cookies, content))
-      await pause(300)
       for (const upload of uploads) assert.isUndefined(upload.refusal())
       const refused = await sendImage(client, cookies, content)
       refused.assertStatus(429)

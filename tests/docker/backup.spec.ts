@@ -182,7 +182,12 @@ test.group('Backup in the Docker image', () => {
       shell(container, 'echo "{}" > storage/restore-unfinished')
       run('docker compose stop app')
       docker(['start', container])
-      await new Promise((resolve) => setTimeout(resolve, 2000))
+      const restarts = () => docker(['inspect', '-f', '{{.RestartCount}}', container])
+      const deadline = Date.now() + 30_000
+      while (restarts() === '0' && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 250))
+      }
+      assert.notEqual(restarts(), '0')
       assert.include(run('docker compose logs --tail 5 app 2>&1'), 'A restoration was interrupted')
       await assert.rejects(() => fetch(`${url}/health/live`))
     } finally {

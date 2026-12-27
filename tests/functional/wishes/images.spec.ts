@@ -3,7 +3,6 @@ import { mkdtemp, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mock } from 'node:test'
-import { setTimeout as pause } from 'node:timers/promises'
 import { test } from '@japa/runner'
 import type { ApiClient } from '@japa/api-client'
 import db from '@adonisjs/lucid/services/db'
@@ -269,7 +268,6 @@ test.group('Images', (group) => {
     const temporary = await watchTemporaryFolder()
     try {
       const upload = await beginImage(cookies, await picture(600, 400))
-      await pause(100)
       assert.isUndefined(upload.refusal())
       await upload.giveUp()
       const next = await sendImage(client, cookies, await picture())
