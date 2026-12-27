@@ -22,13 +22,13 @@ const inside = (container: string, script: string) =>
 const shell = (container: string, script: string) =>
   docker(['exec', container, 'sh', '-euc', script])
 
-/** The commands of the guide that contain `mark`, for this archive. */
+/** The commands of the guide that contain `mark`, for this archive or folder. */
 async function documented(mark: string, archive: string) {
   const guide = await readFile(join(projectRoot, 'docs/deployment.md'), 'utf8')
   const blocks = [...guide.matchAll(/^ *```sh\n(.*?)^ *```$/gms)].map(([, commands]) => commands!)
   const found = blocks.filter((commands) => commands.includes(mark))
   if (found.length !== 1) throw new Error(`${found.length} blocks of the guide contain ${mark}`)
-  return found[0]!.replace(/^ *archive=.*$/m, `archive=${archive}`)
+  return found[0]!.replace(/^ *(archive|aside)=.*$/m, (_, given) => `${given}=${archive}`)
 }
 
 /** The image of the CI, or one built for this run. */
@@ -165,6 +165,12 @@ test.group('Backup in the Docker image', () => {
       assert.include(restored, 'Restored')
       await waitForHealth(url, container)
       assert.deepEqual(await read(), before)
+
+      // The data that the restoration replaced can come back, before anyone deletes it.
+      const aside = /before-restore-\w+/.exec(restored)![0]
+      run(await documented('aside=', aside))
+      await waitForHealth(url, container)
+      assert.deepEqual(await read(), lost)
 
       // A new server only has the copy.
       run('docker compose down --volumes')

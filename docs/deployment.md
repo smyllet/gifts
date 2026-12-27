@@ -137,7 +137,22 @@ Tout ce qui a été fait après la sauvegarde est perdu. Un appareil retiré ou 
      docker compose up -d
    ```
    La commande vérifie d'abord toute l'archive : base intègre, aucune image manquante, rien d'autre que ce que `db:backup` y met. Elle met ensuite de côté la base et les images actuelles, et les remplace. Si elle répond « Nothing restored », les données actuelles sont en place : `docker compose up -d` redémarre dessus. Si elle est tuée au milieu de l'échange, ou annonce que les données sont encore dans `storage/before-restore-…`, l'application refuse de démarrer : relancer la commande, qui remet d'abord ces données en place.
-3. Vérifier l'application, puis supprimer les données mises de côté, qui contiennent aussi des secrets : `docker compose exec app sh -c 'rm -r storage/before-restore-*'`
+3. Vérifier l'application : se connecter, ouvrir une liste et ses images. Si les données restaurées ne conviennent pas, revenir à celles d'avant, dans le dossier que la commande a annoncé. Les données restaurées passent dans son sous-dossier `restored` :
+   ```sh
+   aside=before-restore-AbC123
+   docker compose stop app
+   docker compose run --rm -T --entrypoint sh app -euc '
+     cd "storage/${1:?}"
+     test -e db.sqlite3
+     mkdir restored
+     for item in images db.sqlite3 db.sqlite3-wal db.sqlite3-shm; do
+       if [ -e "../$item" ]; then mv "../$item" restored/; fi
+       if [ -e "$item" ]; then mv "$item" ..; fi
+     done
+     sync' sh "$aside" &&
+     docker compose up -d
+   ```
+4. Une fois l'application vérifiée, et seulement alors, supprimer les données mises de côté, qui contiennent aussi des secrets : `docker compose exec app sh -c 'rm -r storage/before-restore-*'`
 
 ## Mise à jour
 1. Noter la version en place : `docker compose exec app node -p 'require("./package.json").version'`.
