@@ -119,7 +119,7 @@ test('SEC-8 nothing D receives or reads on a whole journey holds a witness')
     leaveGroup(key, ward)
     const given: string[] = []
     {
-      using fixture = new DatabaseSync(production.databasePath)
+      using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
       fixture
         .prepare("UPDATE lists SET occasion_on = '2020-06-21' WHERE id = ?")
         .run(list.split('/').at(-1)!)

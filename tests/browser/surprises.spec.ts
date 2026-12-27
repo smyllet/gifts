@@ -234,7 +234,7 @@ test('A Surprise whose answer is lost is proposed once, though the form is sent 
   const { page } = await member(assert, browserContext, 'Tisserine-902c')
   const owner = 'Oursonne-902c'
   {
-    using fixture = new DatabaseSync(production.databasePath)
+    using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
     fixture.prepare('INSERT INTO people (id, name) VALUES (?, ?)').run(randomUUIDv7(), owner)
   }
   const { list } = shareList('902c', owner, ['Tisserine-902c'])
