@@ -50,7 +50,8 @@ export type PageShell = {
 export type NotificationsLink = {
   href: string
   label: string
-  unread?: PageShell['unread']
+  /** `shown` is short, to leave room for the bell; `label` always says the exact number. */
+  unread?: { shown: string; label: string }
   current: boolean
 }
 

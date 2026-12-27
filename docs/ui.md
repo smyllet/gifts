@@ -20,7 +20,7 @@ Conçue pour le téléphone d'abord, puis composée pour l'ordinateur : pas une 
 
 - **Téléphone** : barre du bas avec **Accueil**, **Mes listes**, **Mes cadeaux**, **Moi**. Les quatre onglets tiennent sur une ligne à 360 px. Avec un texte agrandi à 200 %, elle passe sur deux lignes et ne reste plus collée en bas.
 - **Ordinateur**, à partir de 48 rem : barre latérale de 16,5 rem avec les mêmes pages, **Notifications** et son compteur, puis **Administration** (Personnes, Groupes) pour les Admins.
-- **Notifications** : la cloche et le lien portent le nombre des non lues, et rien quand il n'y en a pas. En **Vue neutre**, il n'est ni affiché ni envoyé, car une Notification peut venir d'une Réservation.
+- **Notifications** : la cloche et le lien portent le nombre des non lues, « 99+ » au-delà de 99, et rien quand il n'y en a pas. En **Vue neutre**, il n'est ni affiché ni envoyé, car une Notification peut venir d'une Réservation.
 - **Push** : une carte « Être prévenu sur cet appareil ? » dans Moi et dans le centre, seulement si l'instance et le navigateur le permettent. Elle dit le texte exact du message.
 - **En-tête** : titre, retour si nécessaire, action de la page, et `⋯` pour les actions secondaires. La cloche y est sur téléphone seulement, avant les actions, sauf sur les pages d'administration, où la place manque.
 - **Administration sur téléphone** : la liste s’ouvre depuis Moi, qui reste repéré dans la barre du bas. Les onglets Personnes et Groupes restent sur les listes. Chaque fiche revient à sa liste.

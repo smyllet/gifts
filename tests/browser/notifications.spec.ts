@@ -183,6 +183,111 @@ test('The bell and its number stay readable at {width}px, at {zoom} times the si
     assert.deepEqual(errors, [])
   })
 
+test('The bell of a phone stays whole next to a large number, and answers like the other buttons', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, errors, giverName, list } = await givenGift(assert, browserContext, '7b0a')
+  notify(giverName, 105)
+  for (const width of [360, 390])
+    for (const zoom of [1, 2])
+      for (const address of [at('/'), list, at('/me')]) {
+        await page.setViewportSize({ width, height: 800 })
+        await page.goto(address)
+        await page.evaluate(
+          (size) => (document.documentElement.style.fontSize = size),
+          `${16 * zoom}px`
+        )
+        const where = `${address} ${width}px x${zoom}`
+        assert.equal(await bell(page).innerText(), '99+', where)
+        assert.equal(
+          await bell(page).getAttribute('aria-label'),
+          'Notifications, 105 nouvelles',
+          where
+        )
+        const { button, icon, count, scrolls } = await bell(page).evaluate((link) => {
+          const box = (element: Element) => {
+            const { left, right, top, bottom } = element.getBoundingClientRect()
+            return { left, right, top, bottom }
+          }
+          return {
+            button: box(link),
+            icon: box(link.querySelector('svg')!),
+            count: box(link.querySelector('.news-count')!),
+            scrolls: document.documentElement.scrollWidth - innerWidth,
+          }
+        })
+        // Three quarters of the bell at least are always seen.
+        assert.isAtLeast(count.left, icon.left + (icon.right - icon.left) * 0.75, where)
+        assert.isAtMost(count.right, button.right, where)
+        assert.isAtLeast(count.top, button.top, where)
+        assert.isAtMost(count.bottom, button.bottom, where)
+        assert.isAtMost(button.right, width, where)
+        assert.isAtLeast(button.right - button.left, 48, where)
+        assert.isAtMost(scrolls, 0, where)
+      }
+
+  await page.goto(at('/'), { waitUntil: 'networkidle' })
+  const painted = (color: string) =>
+    page.waitForFunction(
+      (expected) =>
+        getComputedStyle(document.querySelector('.topbar-bell')!).backgroundColor === expected,
+      color
+    )
+  await painted('rgba(0, 0, 0, 0)')
+  await bell(page).hover()
+  await painted('rgb(239, 246, 255)')
+  await page.mouse.down()
+  const accent = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('i'))
+    probe.style.background = 'var(--color-accent)'
+    const { backgroundColor } = getComputedStyle(probe)
+    probe.remove()
+    return backgroundColor
+  })
+  assert.notEqual(accent, 'rgb(239, 246, 255)')
+  await painted(accent)
+  await page.mouse.move(5, 400)
+  await page.mouse.up()
+  assert.equal(
+    await page
+      .locator('.topbar-bell .news-count')
+      .evaluate((el) => getComputedStyle(el).userSelect),
+    'none'
+  )
+  assert.deepEqual(errors, [])
+})
+
+test('A page without news that offers the push, left open, is asked again in the neutral view', async ({
+  assert,
+  browserContext,
+}) => {
+  await subscribeLocally(browserContext, '7b09')
+  const { page, errors, list } = await givenGift(assert, browserContext, '7b09')
+  const tabs = await Promise.all(
+    [at('/me'), center()].map(async (address) => {
+      const tab = await browserContext.newPage()
+      tab.setDefaultTimeout(8000)
+      await tab.goto(address)
+      await tab.getByRole('button', { name: 'Activer', exact: true }).waitFor()
+      assert.equal(await tab.locator('.news-count').count(), 0)
+      return tab
+    })
+  )
+  await page.goto(list)
+  await page.getByRole('button', { name: 'Actions de la liste' }).click()
+  await page.getByRole('menuitem', { name: 'Vue neutre' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Vue neutre', exact: true }).click()
+  await banner(page).waitFor()
+  for (const tab of tabs) {
+    await tab.evaluate(() => dispatchEvent(new Event('focus')))
+    await tab.getByRole('button', { name: 'Activer', exact: true }).waitFor({ state: 'detached' })
+    await tab.locator('.topbar').first().waitFor()
+    assert.isFalse(await tab.evaluate(() => document.documentElement.hidden))
+  }
+  assert.deepEqual(errors, [])
+})
+
 test('The neutral view shows no news on any page, nor on those left before it', async ({
   assert,
   browserContext,

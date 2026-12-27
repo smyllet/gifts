@@ -17,6 +17,8 @@ export default class extends BaseSchema {
         ])
       table.uuid('about_person_id').references('people.id').onDelete('CASCADE').index()
       table.uuid('reservation_id').references('reservations.id').onDelete('SET NULL').index()
+      // A Wish or a Surprise, and what is still told of it once it is gone: no foreign key.
+      table.uuid('gift_id')
       table.uuid('recipient_person_id').references('people.id').onDelete('SET NULL').index()
       table.uuid('list_id').references('lists.id').onDelete('SET NULL').index()
       table.json('data').notNullable()

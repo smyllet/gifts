@@ -14,7 +14,10 @@ export function appShell(page: PageShell, current?: Section) {
     notifications: {
       href: page.notificationsUrl,
       label: page.notificationsLabel,
-      unread: page.unread,
+      unread: page.unread && {
+        label: page.unread.label,
+        shown: page.unread.count > 99 ? '99+' : String(page.unread.count),
+      },
       current: current === 'notifications',
     },
     items: [

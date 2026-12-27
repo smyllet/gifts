@@ -3,13 +3,14 @@ import { setTimeout as pause } from 'node:timers/promises'
 import app from '@adonisjs/core/services/app'
 import limiter from '@adonisjs/limiter/services/main'
 import db from '@adonisjs/lucid/services/db'
-import type { ApiResponse } from '@japa/api-client'
+import type { ApiClient, ApiResponse } from '@japa/api-client'
 import { test } from '@japa/runner'
 import { demoPeople } from '#services/demo_account'
 import { LinkReader } from '#services/link_reader'
 import { deliverPushes, pushAfterCommit, stopPushes } from '#services/push'
+import { enterNeutralView } from '#tests/helpers/browser'
 import { giftScene } from '#tests/helpers/gifts'
-import { pageProps, visit } from '#tests/helpers/lists'
+import { appoint, makePerson, openAccount, pageProps, visit } from '#tests/helpers/lists'
 import { clearPreviews, current, holdDeadlines, logged, open } from '#tests/helpers/link_previews'
 import { siteAddress } from '#tests/helpers/link_site'
 import {
@@ -38,6 +39,12 @@ function pushService(status = 201) {
     response.writeHead(status).end()
   }
   return { received, answer }
+}
+
+/** One more session of this Person. */
+async function deviceOf(client: ApiClient, person: (typeof demoPeople)[number]) {
+  const cookies = await managerSession(client, person)
+  return { cookies, send: managerApi(client, cookies) }
 }
 
 /** Waits for the first request to reach the site. */
@@ -173,17 +180,24 @@ test.group('Push', (group) => {
   })
 
   test('Only a few pushes are sent at once', async ({ assert, client }) => {
-    const { owner, papy, list } = await giftScene(client)
+    const { owner, papy, group: rives, list } = await giftScene(client)
     const waiting: (() => void)[] = []
     let most = 0
     await open((_, response) => {
       waiting.push(() => response.writeHead(201).end())
       most = Math.max(most, waiting.length)
     })
-    // Six devices of the same Account: each one is a session.
-    for (let device = 0; device < 6; device++) {
-      const cookies = await managerSession(client, paul)
-      await subscribe({ cookies, send: managerApi(client, cookies) })
+    for (let rank = 0; rank < 6; rank++) {
+      const managerId = await makePerson(`Proche ${rank}`, [rives])
+      await openAccount(managerId)
+      await appoint(managerId, papy)
+      // Only the demo People sign in here: each of these gets the session of one of them.
+      const { endpoint } = await subscribe(await deviceOf(client, paul))
+      const accountId = await accountOf(managerId)
+      const device = db.from('push_subscriptions').where({ endpoint })
+      const { session_id: id } = await device.clone().select('session_id').firstOrFail()
+      await db.from('sessions').where({ id }).update({ user_id: accountId })
+      await device.update({ account_id: accountId })
     }
     const wish = await makeWish(list, 'Loupe')
     await makeReservation(papy, wish)
@@ -202,6 +216,103 @@ test.group('Push', (group) => {
     await delivery
     assert.equal(sent, 6)
     assert.equal(most, 4)
+  })
+
+  test('An Account whose devices never answer delays no one else', async ({ assert, client }) => {
+    const { owner, giver, member, list } = await giftScene(client)
+    const arrived: string[] = []
+    await open((request, response) => {
+      arrived.push(request.url!)
+      if (request.url === quick.path) response.writeHead(201).end()
+    })
+    const quick = await subscribe(member)
+    const slow = [await subscribe(giver)]
+    for (let device = 0; device < 5; device++)
+      slow.push(await subscribe(await deviceOf(client, paul)))
+    for (const giverId of [paul.id, zoe.id]) {
+      const wish = await makeWish(list, 'Écharpe')
+      await makeReservation(giverId, wish)
+      await owner.send('put', `/wishes/${wish}`, wishForm({ title: 'Rouge' }))
+    }
+    const delivery = deliverPushes()
+    // Far less than the ten seconds after which a device is given up.
+    const deadline = Date.now() + 3000
+    while (!arrived.includes(quick.path) && Date.now() < deadline) await pause(5)
+    await pause(100)
+    assert.include(arrived, quick.path)
+    assert.lengthOf(
+      arrived.filter((path) => slow.some((browser) => browser.path === path)),
+      1
+    )
+    await stopPushes()
+    await delivery
+  })
+
+  test('NTF-7 a push that waited for its turn is not sent to a device {what} in the meantime')
+    .with([
+      { what: 'in the neutral view' },
+      { what: 'signed out' },
+      { what: 'that said no' },
+      { what: 'that changed Account' },
+    ])
+    .run(async ({ assert, client }, { what }) => {
+      const { owner, giver, member, list } = await giftScene(client)
+      const arrived: string[] = []
+      const waiting: (() => void)[] = []
+      const site = await open((request, response) => {
+        arrived.push(request.url!)
+        waiting.push(() => response.writeHead(201).end())
+      })
+      const devices = [giver, await deviceOf(client, paul)]
+      const browsers = [await subscribe(devices[0]!), await subscribe(devices[1]!)]
+      const wish = await makeWish(list, 'Écharpe')
+      await makeReservation(paul.id, wish)
+      await owner.send('put', `/wishes/${wish}`, wishForm({ title: 'Rouge' }))
+      const delivery = deliverPushes()
+      await reached(site)
+      await pause(50)
+      assert.lengthOf(arrived, 1)
+
+      // The first one is slow to answer: the other one waits.
+      const rank = browsers.findIndex(({ path }) => path !== arrived[0])
+      const [device, browser] = [devices[rank]!, browsers[rank]!]
+      if (what === 'in the neutral view')
+        await enterNeutralView(client, device.cookies, `/lists/${list}`)
+      else if (what === 'signed out') await answers(303, device.send('post', '/logout'))
+      else if (what === 'that said no')
+        await answers(200, device.send('delete', '/push-subscriptions'))
+      else await subscribe(member, browser)
+      waiting[0]!()
+      await delivery
+      assert.lengthOf(arrived, 1)
+    })
+
+  test('A device in the neutral view when it happens never gets that push, even once out of it', async ({
+    assert,
+    client,
+  }) => {
+    const { received, answer } = pushService()
+    await open(answer)
+    const { owner, giver, list } = await giftScene(client)
+    const [neutral, other] = [await subscribe(giver), await deviceOf(client, paul)]
+    const ordinary = await subscribe(other)
+    const change = async () => {
+      const wish = await makeWish(list, 'Écharpe')
+      await makeReservation(paul.id, wish)
+      await owner.send('put', `/wishes/${wish}`, wishForm({ title: 'Rouge' }))
+    }
+    const paths = () => received.map(({ path }) => path)
+    const cookies = await enterNeutralView(client, giver.cookies, `/lists/${list}`)
+    await change()
+    await answers(303, managerApi(client, cookies)('delete', '/neutral-view', { page: '/' }))
+    await deliverPushes()
+    assert.deepEqual(paths(), [ordinary.path])
+
+    // The next one is for both.
+    await limiter.clear()
+    await change()
+    await deliverPushes()
+    assert.sameMembers(paths(), [ordinary.path, ordinary.path, neutral.path])
   })
 
   test('An Account gets one push every ten minutes at most', async ({ assert, client }) => {
@@ -235,7 +346,7 @@ test.group('Push', (group) => {
     const [undone, done] = [await subscribe(giver), await subscribe(owner)]
     const [givers, owners] = [await accountOf(paul.id), await accountOf(lea.id)]
     const trx = await db.transaction()
-    pushAfterCommit(trx, [givers])
+    await pushAfterCommit(trx, [givers])
     await trx.rollback()
     await db.transaction(async (next) => pushAfterCommit(next, [owners]))
     await deliverPushes()
@@ -269,10 +380,7 @@ test.group('Push', (group) => {
   }) => {
     await open(pushService().answer)
     const { boss, giver } = await giftScene(client)
-    const device = async () => {
-      const cookies = await managerSession(client, paul)
-      return { cookies, send: managerApi(client, cookies) }
-    }
+    const device = () => deviceOf(client, paul)
     const kept = await subscribe(giver)
     const second = await device()
     const left = await subscribe(second)

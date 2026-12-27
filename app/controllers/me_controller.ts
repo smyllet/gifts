@@ -77,6 +77,8 @@ export default class MeController {
     return inertia.render('me/show', {
       ...pageShell(ctx),
       push,
+      // Only made in the ordinary view: the guard of the `<head>` then takes the card away as well.
+      ...(push && { neutral: { active: false } }),
       managers: managers.map((manager) => ({
         ...manager,
         deleteUrl: url.urlFor('me.managers.destroy', { managerId: manager.id }),

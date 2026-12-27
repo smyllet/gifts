@@ -37,7 +37,7 @@
 
         /**
          * `false` for an ordinary page of a List, whose Secrets the neutral view takes away, and for
-         * any page that tells what is new.
+         * any page that tells what is new or offers to be told.
          */
         let neutral = {{{ js.stringify(page.props.neutral?.active ?? (page.props.unread ? false : null)) }}}
 

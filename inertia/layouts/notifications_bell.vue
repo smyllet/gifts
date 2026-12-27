@@ -15,6 +15,6 @@ defineProps<{ notifications: NotificationsLink }>()
     :aria-label="[notifications.label, notifications.unread?.label].filter(Boolean).join(', ')"
   >
     <Bell aria-hidden="true" />
-    <span v-if="notifications.unread" class="news-count">{{ notifications.unread.count }}</span>
+    <span v-if="notifications.unread" class="news-count">{{ notifications.unread.shown }}</span>
   </Link>
 </template>

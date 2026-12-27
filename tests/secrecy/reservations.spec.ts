@@ -971,14 +971,35 @@ test(
     const ids = giftIds()
     await managerSession(client, memberPerson)
     await managerSession(client, person)
-    const pages = [
-      ...['/', '/my-lists', '/me', '/device', '/gifts', '/notifications'],
-      ...[`/lists/${ids.list}`, `/wishes/${ids.reserved}`, linkOf(ids.list), '/no-such-page'],
+    // Each status is written here, not taken from the answer: a page refused in both worlds would
+    // otherwise go unseen.
+    const open = [
+      ...['/', '/my-lists', '/me', '/device'],
       ...(reader.admin
         ? ['people', `people/${person.id}`, 'groups', `groups/${ids.group}`].map(
             (path) => `/admin/${path}`
           )
         : []),
+    ]
+    // The ordinary address of these only leads to the neutral one.
+    const redirected = ['/gifts', '/notifications', `/lists/${ids.list}`, `/wishes/${ids.reserved}`]
+    const pages: { page: string; status: number; location?: string }[] = [
+      ...open.flatMap((page) => [
+        { page, status: 200 },
+        { page: `${page}?view=neutral`, status: 200 },
+      ]),
+      ...redirected.flatMap((page) => [
+        { page, status: 302, location: `${page}?view=neutral` },
+        { page: `${page}?view=neutral`, status: 200 },
+      ]),
+      // The sharing link leads a member to the List itself.
+      ...['', '?view=neutral'].map((view) => ({
+        page: `${linkOf(ids.list)}${view}`,
+        status: 302,
+        location: `/lists/${ids.list}${view}`,
+      })),
+      { page: '/no-such-page', status: 404 },
+      { page: '/no-such-page?view=neutral', status: 404 },
     ]
     const worlds = await withFrozenClock(() =>
       observeTwoWorlds(
@@ -998,16 +1019,17 @@ test(
           }
           const session = await managerSession(client, person)
           const browser = await enterNeutralView(client, session, `/lists/${ids.list}`)
-          for (const path of pages)
-            for (const page of [path, `${path}?view=neutral`]) {
-              const loaded = await client.get(page).cookies(browser).redirects(0).accept('html')
-              inspect(loaded, loaded.status())
-              const visited = await visit(client, browser, page)
-              inspect(visited, visited.status())
-              const text = loaded.text() + visited.text()
-              assert.notInclude(text, 'CANARY-NOTICE', page)
-              assert.notInclude(text, '"unread"', page)
-            }
+          for (const { page, status, location } of pages) {
+            const loaded = await client.get(page).cookies(browser).redirects(0).accept('html')
+            inspect(loaded, status)
+            const visited = await visit(client, browser, page)
+            inspect(visited, status)
+            for (const answer of [loaded, visited])
+              assert.equal(answer.header('location'), location, page)
+            const text = loaded.text() + visited.text()
+            assert.notInclude(text, 'CANARY-NOTICE', page)
+            assert.notInclude(text, '"unread"', page)
+          }
           return observations
         },
         { fixedDraws: true }

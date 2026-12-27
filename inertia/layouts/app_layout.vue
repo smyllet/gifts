@@ -68,7 +68,7 @@ defineProps<{
           <Bell aria-hidden="true" />
           {{ notifications.label }}
           <template v-if="notifications.unread">
-            <span class="news-count" aria-hidden="true">{{ notifications.unread.count }}</span>
+            <span class="news-count" aria-hidden="true">{{ notifications.unread.shown }}</span>
             <span class="sr-only">{{ notifications.unread.label }}</span>
           </template>
         </Link>

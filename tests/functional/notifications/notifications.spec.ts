@@ -1,4 +1,5 @@
 import { randomUUIDv7 } from 'node:crypto'
+import emitter from '@adonisjs/core/services/emitter'
 import limiter from '@adonisjs/limiter/services/main'
 import db from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
@@ -247,6 +248,91 @@ test.group('Notifications', (group) => {
     assert.equal(await bell(client, giver), 2)
   })
 
+  test(
+    'NTF-4 a gift given back then reserved again keeps one unread notification, which leads to the new Reservation: {what}'
+  )
+    .with([{ what: 'a Wish' }, { what: 'a Surprise' }])
+    .run(async ({ assert, client }, { what }) => {
+      const { owner, giver, member, list } = await giftScene(client)
+      const isWish = what === 'a Wish'
+      const gift = await (isWish
+        ? makeWish(list, 'Écharpe')
+        : makeSurprise(list, zoe.id, 'Écharpe'))
+      const change = async (title: string) => {
+        const [author, path, form] = isWish
+          ? [owner, 'wishes', wishForm({ title })]
+          : [member, 'surprises', surpriseForm({ title })]
+        await answers(200, author.send('put', `/${path}/${gift}`, form))
+      }
+      const first = await makeReservation(paul.id, gift)
+      await change('Écharpe 1')
+      await answers(200, giver.send('delete', `/reservations/${first}`))
+      const second = await makeReservation(paul.id, gift)
+      await change('Écharpe 2')
+      await change('Écharpe 3')
+
+      assert.lengthOf(await rows(), 1)
+      assert.equal(await bell(client, giver), 1)
+      const [item] = await itemsOf(client, giver)
+      const opened = await giver.send('post', item!.openUrl)
+      opened.assertBody({ href: `/gifts/${second}` })
+
+      // Nothing has changed since the next one: what was already told still leads to it.
+      await change('Écharpe 4')
+      await answers(200, giver.send('delete', `/reservations/${second}`))
+      const third = await makeReservation(paul.id, gift)
+      const [last] = await itemsOf(client, giver)
+      const reopened = await giver.send('post', last!.openUrl)
+      reopened.assertBody({ href: `/gifts/${third}` })
+    })
+
+  test('The same gift reserved by a reader, then by each Person they manage, is told for each of them', async ({
+    assert,
+    client,
+  }) => {
+    const { owner, giver, group: rives, papy, list } = await giftScene(client)
+    const mamie = await makePerson('Mamie', [rives])
+    await appoint(paul.id, mamie)
+    const wish = await makeWish(list, 'Loupe')
+    for (const giverId of [paul.id, papy, mamie]) {
+      const id = await makeReservation(giverId, wish)
+      await answers(200, owner.send('put', `/wishes/${wish}`, wishForm({ title: giverId })))
+      await db.from('reservations').where({ id }).delete()
+    }
+    const items = await itemsOf(client, giver)
+    assert.deepEqual(
+      items.map(({ about }) => about),
+      ['Réservé par Mamie', 'Réservé par Papy', null]
+    )
+  })
+
+  test('A change is looked into the same way whether someone is to be told, no one, or the Recipient only', async ({
+    assert,
+    client,
+  }) => {
+    const { owner, papy, group: rives, list } = await giftScene(client)
+    const mamie = await makePerson('Mamie', [rives])
+    await appoint(lea.id, mamie)
+    const givers = { nobody: null, an_account: paul.id, managers: papy, recipient_only: mamie }
+    const actions = {
+      changed: (id: string) => owner.send('put', `/wishes/${id}`, wishForm({ title: 'Rouge' })),
+      received: (id: string) => owner.send('put', `/wishes/${id}/received`, { isReceived: true }),
+      withdrawn: (id: string) => owner.send('delete', `/wishes/${id}`),
+    }
+    for (const [action, act] of Object.entries(actions)) {
+      const seen: Record<string, string[]> = {}
+      for (const [giver, giverId] of Object.entries(givers)) {
+        const wish = await makeWish(list, 'Écharpe')
+        if (giverId) await makeReservation(giverId, wish)
+        seen[giver] = await statementsOf(() => answers(200, act(wish)))
+      }
+      assert.isTrue(seen.nobody!.some((sql) => sql.includes('INSERT INTO notifications')))
+      for (const giver of Object.keys(givers))
+        assert.deepEqual(seen[giver], seen.nobody, `${action}: ${giver}`)
+    }
+    assert.isNotEmpty(await rows())
+  })
+
   test('Saving a Wish as it was tells no one, even when an older change is still to be seen', async ({
     assert,
     client,
@@ -313,6 +399,18 @@ test.group('Notifications', (group) => {
     const opened = await member.send('post', toZoe!.openUrl)
     opened.assertBody({ href: '/me' })
 
+    // Whoever stops managing Papy no longer reads that they did.
+    await db.from('notifications').update({ read_at: null })
+    assert.equal(await bell(client, member), 1)
+    const left = await member.send('delete', `/me/managed/${papy}`)
+    left.assertStatus(200)
+    assert.isEmpty(await itemsOf(client, member))
+    assert.equal(await bell(client, member), 0)
+    await answers(404, member.send('post', toZoe!.openUrl))
+    await answers(200, member.send('post', '/notifications/read'))
+    const [unseen] = await rows()
+    assert.isNull(unseen!.read_at)
+
     await db.from('notifications').delete()
     await boss.send('post', `/admin/people/${lea.id}/managers`, { personIds: [paul.id, admin.id] })
     assert.sameMembers(await told(), [
@@ -366,17 +464,22 @@ test.group('Notifications', (group) => {
     const before = await pageProps(client, owner.cookies, '/notifications')
     const wish = await makeWish(list, 'Écharpe')
     const reservationId = await makeReservation(papy, wish)
-    const id = await makeNotification(lea.id, {
-      reservation_id: reservationId,
-      recipient_person_id: lea.id,
-      about_person_id: papy,
-    })
-    assert.deepEqual(await pageProps(client, owner.cookies, '/notifications'), before)
-    assert.equal(await bell(client, owner), 0)
-    await answers(404, owner.send('post', `/notifications/${id}/open`))
-    await answers(200, owner.send('post', '/notifications/read'))
-    const [row] = await rows()
-    assert.isNull(row!.read_at)
+    // Each reference is enough by itself.
+    for (const reference of [
+      { reservation_id: reservationId, recipient_person_id: lea.id },
+      { reservation_id: reservationId },
+      { recipient_person_id: lea.id },
+    ]) {
+      await db.from('notifications').delete()
+      const id = await makeNotification(lea.id, { ...reference, about_person_id: papy })
+      const names = Object.keys(reference).join()
+      assert.deepEqual(await pageProps(client, owner.cookies, '/notifications'), before, names)
+      assert.equal(await bell(client, owner), 0, names)
+      await answers(404, owner.send('post', `/notifications/${id}/open`))
+      await answers(200, owner.send('post', '/notifications/read'))
+      const [row] = await rows()
+      assert.isNull(row!.read_at, names)
+    }
   })
 
   test('NTF-13 deleting a List or a Person tells who had reserved, and their notification stays readable', async ({
@@ -535,6 +638,24 @@ test.group('Notifications', (group) => {
     )
   })
 })
+
+/** Every statement sent to the database while `run` lasts. */
+async function statementsOf(run: () => Promise<unknown>) {
+  const { config } = db.getRawConnection('sqlite')!.connection!
+  const originalDebug = config.debug
+  const statements: string[] = []
+  config.debug = true
+  const unsubscribe = emitter.on('db:query', ({ sql }: { sql: string }) => {
+    statements.push(sql)
+  })
+  try {
+    await run()
+  } finally {
+    unsubscribe()
+    config.debug = originalDebug
+  }
+  return statements
+}
 
 /** What the bell of an Account says, straight from the rule. */
 function unreadOf(personId: string) {

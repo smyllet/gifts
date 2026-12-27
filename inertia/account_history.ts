@@ -26,7 +26,8 @@ function shownPage({ accountMarker, neutral, revealed, unread }: Page['props']) 
   const { active } = (neutral as Pick<NeutralView, 'active'> | null | undefined) ?? {}
   return [
     accountMarker as Marker,
-    // A page that tells what is new is an ordinary one, whatever it is about.
+    // A page that tells what is new is an ordinary one, whatever it is about. One that only offers
+    // to be told says it itself.
     active ?? (unread ? false : undefined),
     revealed as string | null | undefined,
   ] as const

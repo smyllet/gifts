@@ -13,16 +13,24 @@ import { ReadingPlaces } from '#services/reading_places'
 import env from '#start/env'
 
 export type BrowserSubscription = { endpoint: string; keys: { p256dh: string; auth: string } }
-type Subscription = { id: string; endpoint: string; p256dh: string; auth: string }
+type Subscription = {
+  id: string
+  account_id: string
+  endpoint: string
+  p256dh: string
+  auth: string
+}
 
 /** Long enough for the answer to the action to be gone: it must not wait for the encryption. */
 const delay = 1000
 const longest = 10_000
 /** The message is worth nothing days later: the center says it all. In seconds. */
 const lifetime = 24 * 60 * 60
+/** Shared out by Account: one whose devices are slow holds a single place. */
 const places = new ReadingPlaces(4)
 
-const toTell = new Set<string>()
+/** The subscriptions to tell, each with its Account. */
+const toTell = new Map<string, string>()
 const deliveries = new Set<Promise<void>>()
 let timer: NodeJS.Timeout | undefined
 let stopping = new AbortController()
@@ -43,10 +51,14 @@ export function pushMessage() {
   }
 }
 
-/** Nothing here can fail, nor delay the action: only the accounts to tell are noted. */
-export function pushAfterCommit(trx: TransactionClientContract, accountIds: string[]) {
+/**
+ * Notes the devices of these Accounts, as they are when it happens: one next to a Recipient then
+ * never gets this push. Nothing is sent before the action is over.
+ */
+export async function pushAfterCommit(trx: TransactionClientContract, accountIds: string[]) {
+  const subscriptions = await activeSubscriptions(trx, 'account_id', accountIds)
   trx.after('commit', () => {
-    for (const id of accountIds) toTell.add(id)
+    for (const { id, account_id: accountId } of subscriptions) toTell.set(id, accountId)
     if (timer) return
     timer = setTimeout(() => void deliverPushes(), delay)
     timer.unref()
@@ -57,11 +69,18 @@ export function pushAfterCommit(trx: TransactionClientContract, accountIds: stri
 export function deliverPushes() {
   clearTimeout(timer)
   timer = undefined
-  const accountIds = [...toTell]
+  const byAccount = Map.groupBy(toTell, ([, accountId]) => accountId)
   toTell.clear()
-  const delivery = Promise.all(accountIds.map((id) => quietly(() => tellAccount(id)))).then(
-    () => {}
-  )
+  const delivery = Promise.all(
+    [...byAccount].map(([accountId, noted]) =>
+      quietly(() =>
+        tellAccount(
+          accountId,
+          noted.map(([id]) => id)
+        )
+      )
+    )
+  ).then(() => {})
   deliveries.add(delivery)
   return delivery.finally(() => deliveries.delete(delivery))
 }
@@ -88,32 +107,43 @@ async function quietly(run: () => Promise<unknown>) {
   }
 }
 
-async function tellAccount(accountId: string) {
+async function tellAccount(accountId: string, ids: string[]) {
   const vapidDetails = vapidKeys()
   if (!vapidDetails) return
-  const subscriptions = await activeSubscriptions(accountId)
-  if (!subscriptions.length) return
+  const active = await activeSubscriptions(db, 'id', ids)
+  if (!active.length) return
   const { signal } = stopping
-  const send = (subscription: Subscription) => () =>
-    places.hold(subscription.id, signal, () => sendOne(subscription, vapidDetails, signal))
+  const send = (id: string) => () =>
+    places.hold(accountId, signal, async () => {
+      // The wait can be long: the device may have changed hands, or be next to a Recipient by now.
+      const [subscription] = await activeSubscriptions(db, 'id', [id])
+      if (subscription) await sendOne(subscription, vapidDetails, signal)
+    })
   await limiter
     .use({ requests: 1, duration: '10 minutes' })
-    .attempt(`push:${accountId}`, () =>
-      Promise.all(subscriptions.map((subscription) => quietly(send(subscription))))
-    )
+    .attempt(`push:${accountId}`, () => Promise.all(ids.map((id) => quietly(send(id)))))
 }
 
-/** Those of a session still open for this Account, and not next to a Recipient. */
-function activeSubscriptions(accountId: string): Promise<Subscription[]> {
-  return db
+/**
+ * Those of a session still open for their Account, and not next to a Recipient. Each subscription
+ * made is a new row: the same `id` is the same session, Account and address.
+ */
+function activeSubscriptions(
+  client: Pick<QueryClientContract, 'query'>,
+  column: 'id' | 'account_id',
+  values: string[]
+): Promise<Subscription[]> {
+  return client
     .query<Subscription>()
     .from('push_subscriptions')
     .join('sessions', 'sessions.id', 'push_subscriptions.session_id')
-    .where('push_subscriptions.account_id', accountId)
+    .whereRaw(`push_subscriptions.${column} IN (SELECT value FROM json_each(?))`, [
+      JSON.stringify(values),
+    ])
     .whereColumn('sessions.user_id', 'push_subscriptions.account_id')
     .where('sessions.expires_at', '>', new Date())
     .whereNull('sessions.neutral_entry')
-    .select('push_subscriptions.id', 'endpoint', 'p256dh', 'auth')
+    .select('push_subscriptions.id', 'account_id', 'endpoint', 'p256dh', 'auth')
 }
 
 async function sendOne(

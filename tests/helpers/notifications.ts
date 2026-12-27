@@ -20,6 +20,7 @@ export type Row = {
   type: string
   about_person_id: string | null
   reservation_id: string | null
+  gift_id: string | null
   recipient_person_id: string | null
   list_id: string | null
   data: string

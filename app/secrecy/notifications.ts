@@ -29,6 +29,10 @@ type Notice = Pick<Notification, 'type' | 'reservation_id' | 'list_id' | 'data'>
   /** Who it is for, whether they have an Account or not. */
   personId: string
   recipientId: string | null
+  /** The Wish or the Surprise. */
+  gift_id: string | null
+  /** The managed Person it speaks of, when the notice is not for them. */
+  aboutId?: string
 }
 
 export const pageSize = 30
@@ -37,33 +41,34 @@ export const pageSize = 30
  * Tells the Person each notice is for, or their Managers when they have no Account: never the
  * Recipient of the gift, nor `actorId`, who has just done it.
  *
- * It returns nothing, and runs the same queries whether there is someone to tell or not: the
- * Recipient may be the one waiting for the answer.
+ * It returns nothing, and sends the same statements whether there is someone to tell or not: the
+ * Recipient may be the one waiting for the answer. Their duration is not hidden: see « Limites »
+ * in `docs/secrecy.md`.
  */
 async function tell(
   trx: TransactionClientContract,
   actorId: string,
   notices: Notice[]
 ): Promise<void> {
-  const people = notices.map(({ personId }) => personId)
+  const people = JSON.stringify(notices.map(({ personId }) => personId))
   const accounts = await trx
     .query<{ id: string; person_id: string }>()
     .from('accounts')
-    .whereIn('person_id', people)
+    .whereRaw('person_id IN (SELECT value FROM json_each(?))', [people])
     .select('id', 'person_id')
   const managers = await trx
     .query<{ id: string; person_id: string; managed_id: string; managed_name: string }>()
     .from('managers')
     .join('accounts', 'accounts.person_id', 'managers.manager_person_id')
     .join('people', 'people.id', 'managers.managed_person_id')
-    .whereIn('managers.managed_person_id', people)
+    .whereRaw('managers.managed_person_id IN (SELECT value FROM json_each(?))', [people])
     .select('accounts.id', 'accounts.person_id')
     .select('people.id as managed_id', 'people.name as managed_name')
 
-  const rows = notices.flatMap(({ personId, recipientId, data, ...notice }) => {
+  const rows = notices.flatMap(({ personId, recipientId, aboutId = null, data, ...notice }) => {
     const own = accounts.filter((account) => account.person_id === personId)
     const readers = own.length
-      ? own.map((account) => ({ ...account, about: null, data }))
+      ? own.map((account) => ({ ...account, about: aboutId, data }))
       : managers
           .filter((manager) => manager.managed_id === personId)
           .map((manager) => ({
@@ -83,13 +88,13 @@ async function tell(
       }))
   })
   await write(trx, rows)
-  pushAfterCommit(
+  await pushAfterCommit(
     trx,
     rows.map(({ account_id: id }) => id)
   )
 }
 
-type Row = Omit<Notice, 'personId' | 'recipientId' | 'data'> & {
+type Row = Omit<Notice, 'personId' | 'recipientId' | 'aboutId' | 'data'> & {
   id: string
   account_id: string
   about_person_id: string | null
@@ -97,21 +102,29 @@ type Row = Omit<Notice, 'personId' | 'recipientId' | 'data'> & {
   data: string
 }
 
-/** What is still unread about the same gift is put back on top instead of told twice. */
+/**
+ * What is still unread about the same gift is put back on top instead of told twice, and follows it
+ * to its Reservation of the moment. The same gift given in the name of someone else is another news.
+ */
 async function write(trx: TransactionClientContract, rows: Row[]) {
   const given = JSON.stringify(rows)
   const now = new Date().toISOString()
   await trx.rawQuery(
-    `UPDATE notifications SET data = row.value ->> 'data', updated_at = ?
+    `UPDATE notifications SET
+       ${['reservation_id', 'recipient_person_id', 'list_id', 'data']
+         .map((column) => `${column} = row.value ->> '${column}'`)
+         .join(', ')},
+       updated_at = ?
      FROM json_each(?) AS row
      WHERE notifications.account_id = row.value ->> 'account_id'
        AND notifications.type = row.value ->> 'type'
-       AND notifications.reservation_id = row.value ->> 'reservation_id'
+       AND notifications.gift_id = row.value ->> 'gift_id'
+       AND notifications.about_person_id IS row.value ->> 'about_person_id'
        AND notifications.read_at IS NULL`,
     [now, given]
   )
   const columns = [
-    ...['id', 'account_id', 'type', 'about_person_id', 'reservation_id'],
+    ...['id', 'account_id', 'type', 'about_person_id', 'reservation_id', 'gift_id'],
     ...['recipient_person_id', 'list_id', 'data'],
   ]
   await trx.rawQuery(
@@ -122,7 +135,8 @@ async function write(trx: TransactionClientContract, rows: Row[]) {
        SELECT 1 FROM notifications AS former
        WHERE former.account_id = row.value ->> 'account_id'
          AND former.type = row.value ->> 'type'
-         AND former.reservation_id = row.value ->> 'reservation_id'
+         AND former.gift_id = row.value ->> 'gift_id'
+         AND former.about_person_id IS row.value ->> 'about_person_id'
          AND former.read_at IS NULL
      )`,
     [now, now, given]
@@ -140,6 +154,7 @@ export async function tellGivers(
   const author = await nameOf(trx, actorId)
   const rows = await reservations
     .select('id', 'giver_person_id', 'recipient_person_id', 'list_id')
+    .select(trx.raw('coalesce(wish_id, surprise_id) as gift_id'))
     .select(trx.raw("json_extract(snapshot, '$.title') as title"))
     .orderBy('id')
   // One gift, so one Reservation at most: the query is the same without any.
@@ -149,6 +164,7 @@ export async function tellGivers(
     personId: row.giver_person_id,
     recipientId: row.recipient_person_id,
     reservation_id: row.id,
+    gift_id: row.gift_id,
     list_id: row.list_id,
     data: { author, title: row.title },
   }))
@@ -177,13 +193,19 @@ export async function tellAppointment(
   const common = {
     type: 'manager_added' as const,
     reservation_id: null,
+    gift_id: null,
     list_id: null,
     recipientId: null,
   }
   for (const managerId of managerIds) {
     const manager = await nameOf(trx, managerId)
     if (account) notices.push({ ...common, personId: managedId, data: { author, manager } })
-    notices.push({ ...common, personId: managerId, data: { author, managed } })
+    notices.push({
+      ...common,
+      personId: managerId,
+      aboutId: managedId,
+      data: { author, managed },
+    })
   }
   await tell(trx, actorId, notices)
 }
@@ -198,16 +220,31 @@ async function nameOf(trx: TransactionClientContract, id: string): Promise<strin
  * longer manage. Every reading and every change of a notification starts here.
  */
 function readable(client: QueryClientContract, me: string) {
-  return client
-    .query<Notification>()
-    .from('notifications')
-    .whereIn('account_id', client.from('accounts').where('person_id', me).select('id'))
-    .where((query) => query.whereNull('recipient_person_id').orWhereNot('recipient_person_id', me))
-    .where((query) =>
-      query
-        .whereNull('about_person_id')
-        .orWhereIn('about_person_id', peopleActedFor(client, me).clearSelect().select('people.id'))
-    )
+  return (
+    client
+      .query<Notification>()
+      .from('notifications')
+      .whereIn('account_id', client.from('accounts').where('person_id', me).select('id'))
+      .where((query) =>
+        query.whereNull('recipient_person_id').orWhereNot('recipient_person_id', me)
+      )
+      // The Reservation itself, should the notification not say who receives the gift.
+      .whereNotExists(
+        client
+          .from('reservations')
+          .whereColumn('reservations.id', 'notifications.reservation_id')
+          .where('reservations.recipient_person_id', me)
+          .select('reservations.id')
+      )
+      .where((query) =>
+        query
+          .whereNull('about_person_id')
+          .orWhereIn(
+            'about_person_id',
+            peopleActedFor(client, me).clearSelect().select('people.id')
+          )
+      )
+  )
 }
 
 /** One page, the most recent first, and whether there is another after it. */
@@ -234,9 +271,26 @@ export async function countUnread(client: QueryClientContract, me: string): Prom
   return rows.length
 }
 
-/** Marks as read one notification, or all of them, and returns them. */
+/**
+ * Marks as read one notification, or all of them. The one returned leads to the Reservation of its
+ * gift by the same giver: the one told of may be over, and the gift reserved again since.
+ */
 export async function markRead(trx: TransactionClientContract, me: string, id?: string) {
   const query = () => readable(trx, me).if(id, (one) => one.where('id', id!))
   await query().whereNull('read_at').update({ read_at: new Date().toISOString() })
-  return id ? query().select('type', 'reservation_id', 'list_id').first() : null
+  if (!id) return null
+  return query()
+    .select('type', 'list_id')
+    .select(
+      trx.raw(
+        `coalesce(reservation_id, (
+           SELECT current.id FROM reservations AS current
+           WHERE notifications.gift_id IN (current.wish_id, current.surprise_id)
+             AND current.giver_person_id = coalesce(notifications.about_person_id, ?)
+             AND current.recipient_person_id <> ?
+         )) AS reservation_id`,
+        [me, me]
+      )
+    )
+    .first()
 }

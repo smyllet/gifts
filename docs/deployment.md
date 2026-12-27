@@ -36,7 +36,7 @@ Facultatives. Sans clés, tout le reste fonctionne et l'interface n'en parle pas
 
 La clé privée est un secret : la garder avec `APP_KEY`, hors du dépôt. Changer de clés rend muets les abonnements existants : chaque appareil doit désactiver puis réactiver le push.
 
-Le conteneur doit pouvoir sortir en HTTPS (443) vers les services de push des navigateurs. Sans cela, l'activation est refusée et les envois échouent, sans autre effet. Ces services voient qu'un message part vers un appareil, jamais son contenu, qui est chiffré et toujours le même.
+Le conteneur doit pouvoir sortir en HTTPS (443) vers les services de push des navigateurs. L'activation ne vérifie que l'adresse, par le DNS : si seules les sorties HTTPS sont bloquées, elle réussit, et l'échec n'arrive qu'au premier envoi, dans le journal du serveur (« Unable to send a push »). Sans DNS, l'activation est refusée. Le reste de l'application fonctionne. Ces services voient qu'un message part vers un appareil, jamais son contenu, qui est chiffré et toujours le même.
 
 ## Premier Admin
 `docker compose exec app node ace admin:invite "Prénom"` affiche le lien à ouvrir sur son téléphone ([01](features/01-instance.md)).
