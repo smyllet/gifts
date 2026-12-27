@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { text } from 'node:stream/consumers'
+import { setTimeout } from 'node:timers/promises'
 import app from '@adonisjs/core/services/app'
 import { test } from '@japa/runner'
 
@@ -18,7 +19,7 @@ const files = ['lampe-400.webp', 'lampe-1200.webp']
 const here = { folder: '', storage: '' }
 
 /** Runs a command on this storage as the container does: alone in its process. */
-async function command(args: string[], input = '', preload?: string) {
+async function command(args: string[], input: string | Promise<Buffer> = '', preload?: string) {
   const child = spawn(process.execPath, ['ace', ...args], {
     cwd: app.makePath(),
     env: {
@@ -28,7 +29,7 @@ async function command(args: string[], input = '', preload?: string) {
     },
   })
   child.stdin.on('error', () => {})
-  child.stdin.end(input && (await readFile(input)))
+  child.stdin.end(typeof input === 'string' ? input && (await readFile(input)) : await input)
   const [[code, signal], out, error] = await Promise.all([
     once(child, 'close') as Promise<[number | null, string | null]>,
     text(child.stdout),
@@ -161,8 +162,9 @@ test.group('db:restore and db:import commands', (group) => {
       const archive = join(here.storage, 'backups', name)
       const archived = join(here.folder, 'archived', 'db.sqlite3')
       if (flaw === 'a damaged database') {
+        // In the notes: the list of the images can still be read.
         const content = await readFile(archived)
-        await writeFile(archived, content.fill(7, 4096 + 100, 8192))
+        await writeFile(archived, content.fill(7, 8192 + 100, 12_288))
       }
       if (flaw === 'another database') await writeFile(archived, '')
       const content = {
@@ -286,18 +288,46 @@ test.group('db:restore and db:import commands', (group) => {
     assert.equal(folderMode & 0o777, 0o700)
   })
 
+  test('Of two imports under one name at once, the last to end is refused', async ({ assert }) => {
+    const copy = join(here.folder, name)
+    pack(copy, ['db.sqlite3', 'images'])
+    const backups = join(here.storage, 'backups')
+    const transfer = Promise.withResolvers<Buffer>()
+    const slow = command(['db:import', name], transfer.promise)
+    // Its folder is there: the name was free when it looked.
+    while (!(await readdir(backups)).length) await setTimeout(50)
+    const quick = await command(['db:import', name], copy)
+    const first = await stat(join(backups, name))
+    transfer.resolve(await readFile(copy))
+    const { code, said } = await slow
+    assert.equal(quick.code, 0, quick.said)
+    assert.equal(code, 1)
+    assert.include(said, 'already exists')
+    assert.deepEqual(await readdir(backups), [name])
+    const { ino } = await stat(join(backups, name))
+    assert.equal(ino, first.ino)
+  })
+
   test('A refused import leaves the folder as it was: {cause}')
     .with([
       { cause: 'the name is taken' },
       { cause: 'the transfer stops inside a file' },
       { cause: 'the transfer stops after the database' },
+      { cause: 'the folder of images is missing' },
       { cause: 'nothing is received' },
       { cause: 'the name is not one of an archive' },
       { cause: 'the date does not exist' },
     ])
     .run(async ({ assert }, { cause }) => {
       const copy = join(here.folder, name)
-      const isShort = cause === 'the transfer stops after the database'
+      const isShort =
+        cause === 'the transfer stops after the database' ||
+        cause === 'the folder of images is missing'
+      if (cause === 'the folder of images is missing') {
+        const database = new DatabaseSync(join(here.folder, 'archived', 'db.sqlite3'))
+        database.exec('DELETE FROM images')
+        database.close()
+      }
       pack(copy, isShort ? ['db.sqlite3'] : ['db.sqlite3', 'images'])
       const whole = await readFile(copy)
       if (cause === 'the name is taken')

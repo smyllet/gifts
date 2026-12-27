@@ -158,6 +158,7 @@ test.group('db:backup command', (group) => {
       'avant-travaux.tar',
       'gifts-2019-01-01.tar',
       'gifts-2019-02-31T00-00-00-000Z.tar',
+      'gifts-2099-02-31T00-00-00-000Z.tar',
       `${nameOf(days(-1))}.gz`,
       `copie-${nameOf(days(-1))}`,
     ]

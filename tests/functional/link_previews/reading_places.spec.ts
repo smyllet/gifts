@@ -540,9 +540,14 @@ test.group('Reading places', (group) => {
       await started
       await pause(300)
       assert.deepEqual(statuses, [])
-      const refused = await sendImage(client, signed.get(next.id)!, content)
-      refused.assertStatus(429)
-      refused.assertBody({
+      // A picture wrongly let in would wait for the end of the others.
+      const refused = await Promise.race([
+        sendImage(client, signed.get(next.id)!, content),
+        pause(3000).then(release),
+      ])
+      assert.exists(refused, 'the next picture waits instead of being refused')
+      refused!.assertStatus(429)
+      refused!.assertBody({
         message: 'Trop de photos arrivent en même temps. Réessaie dans un instant.',
       })
       release()
@@ -561,13 +566,16 @@ test.group('Reading places', (group) => {
   }) => {
     const { cookies } = await signIn(client, lea)
     const content = await picture()
-    const uploads = []
-    for (let count = 0; count < 3; count++) uploads.push(await beginImage(cookies, content))
-    await pause(300)
-    for (const upload of uploads) assert.isUndefined(upload.refusal())
-    const refused = await sendImage(client, cookies, content)
-    refused.assertStatus(429)
-    for (const upload of uploads) await upload.giveUp()
+    const uploads: Awaited<ReturnType<typeof beginImage>>[] = []
+    try {
+      for (let count = 0; count < 3; count++) uploads.push(await beginImage(cookies, content))
+      await pause(300)
+      for (const upload of uploads) assert.isUndefined(upload.refusal())
+      const refused = await sendImage(client, cookies, content)
+      refused.assertStatus(429)
+    } finally {
+      for (const upload of uploads) await upload.giveUp()
+    }
     const later = await sendImage(client, cookies, content)
     later.assertStatus(201)
   })
