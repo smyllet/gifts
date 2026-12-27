@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { connect } from 'node:net'
+import { LinkReader } from '#services/link_reader'
+
 router.get('/test/failing-page/:phase', ({ inertia, params }) =>
   inertia.render('failing_page', { phase: params.phase })
 )
@@ -15,3 +19,14 @@ router.get('/test/app-shell', ({ inertia }) =>
 router.get('/invitation/:token/test-failure', ({ params }) => {
   throw new Error(`Fixture failed for ${params.token}`)
 })
+
+// The links of the tests are checked as in real life, then lead to a shop on this machine.
+app.container.bind(
+  LinkReader,
+  () =>
+    new LinkReader({
+      ca: readFileSync(process.env.FIXTURE_SITE_CA!),
+      resolve: async (host) => (host === 'boutique.test' ? ['93.184.215.14'] : []),
+      connect: () => connect(Number(process.env.FIXTURE_SITE_PORT), '127.0.0.1'),
+    })
+)

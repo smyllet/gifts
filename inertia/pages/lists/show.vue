@@ -79,6 +79,7 @@ const props = defineProps<
     neutral: NeutralView | null
     wishActions: { storeUrl: string; orderUrl: string; warning: string | null } | null
     imagesUrl: string
+    previewUrl: string
     labels: Record<string, string>
     wishLabels: Record<string, string>
   }
@@ -238,6 +239,7 @@ function menuTrigger(id: string) {
         :labels="labels"
         :wish-labels="wishLabels"
         :images-url="imagesUrl"
+        :preview-url="previewUrl"
         :announce="announceGift"
       />
     </div>
@@ -264,6 +266,7 @@ function menuTrigger(id: string) {
         :warning="wishActions.warning"
         :store-url="wishActions.storeUrl"
         :images-url="imagesUrl"
+        :preview-url="previewUrl"
         :announce="(message) => (status = message)"
       />
       <WishOrder

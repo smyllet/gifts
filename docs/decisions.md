@@ -355,3 +355,16 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - Décision du propriétaire (R103) : « Précédent » et « Suivant » peuvent réafficher sans réseau une page déjà vue pendant la session. « Rien n'est consultable hors ligne » vaut pour toute page demandée.
 - Décision du propriétaire (R101) : le second Souhait créé quand la réponse à une création se perd est reporté à L18, car le défaut existe depuis L08.
 - Réunion avec L13 : la page d'un lien de partage et le panneau « Lien de partage » disent « Pas de connexion » quand le réseau coupe, comme les autres actions, y compris quand l'action est passée et que seule la relecture de la page échoue. Une erreur du serveur garde « L'action a échoué ».
+
+## L15 — Pré-remplissage depuis un lien
+
+- Le contrôle des adresses est écrit avec `net.BlockList` : une liste de plages refusées en IPv4, et en IPv6 la seule plage publique `2000::/3`, moins celles qui sont réservées ou contiennent une IPv4. Une plage oubliée est ainsi refusée plutôt qu'acceptée. Une seule réponse interdite fait refuser le nom entier.
+- `LinkReader` reçoit en paramètres le résolveur, l'autorité de certification et l'ouverture de la connexion. Ce dernier s'ajoute à la spec : sans lui, un test ne peut pas atteindre un serveur local, puisque le port 443 et `127.0.0.1` sont imposés et refusés. Il reçoit l'adresse déjà contrôlée et ne désactive rien.
+- La page est analysée dans un `Worker`, arrêté à la fin des 8 secondes. Une page de 2 Mo faite de balises imbriquées occupe l'analyseur pendant plus d'une minute, et aurait arrêté l'application entière. Il ne reçoit aucune variable d'environnement et sa mémoire est limitée.
+- Une image refusée, illisible ou trop lourde donne le message général pour tout le remplissage, comme le dit PRE-6 : garder le titre sans l'image dirait à la page si l'adresse de l'image répond.
+- Le journal donne une raison ou un code d'erreur, jamais le lien, l'hôte, le Compte ni le texte de l'erreur : celui d'un certificat refusé nomme le site, et un Admin peut être le Destinataire d'une Surprise.
+- La limite de 30 par heure est propre à chaque Compte et compte aussi les échecs. Rien n'est gardé d'une lecture à l'autre : un cache répondrait plus vite pour un lien déjà lu par quelqu'un d'autre.
+- L'image est rangée comme un envoi du Compte, dans une transaction ouverte après la lecture. Si le formulaire n'est pas enregistré, l'entretien la supprime.
+- « Vide » se juge à l'arrivée de la réponse : ce qui a été saisi pendant l'attente est gardé. Changer le lien, enregistrer ou fermer le formulaire abandonne la lecture.
+- Pour une Variante, le titre de la page remplit le nom, coupé à 80 caractères.
+- Les données de démo ont déjà des liens, vers `exemple.test` qui n'existe pas : elles montrent le bouton et l'échec. Un remplissage réussi demande un vrai site.

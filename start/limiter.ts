@@ -23,3 +23,12 @@ export const throttleSharedLists = limiter.define('shared-lists', () =>
 export const throttleImages = limiter.define('images', ({ auth }) =>
   limiter.allowRequests(60).every('10 minutes').usingKey(auth.user!.id)
 )
+
+// Each one makes the server visit a site. A refused link counts too.
+export const throttleLinkPreviews = limiter.define('link-previews', ({ auth }) =>
+  limiter
+    .allowRequests(30)
+    .every('1 hour')
+    .usingKey(auth.user!.id)
+    .limitExceeded((error) => error.t('wishes.fill_limit'))
+)

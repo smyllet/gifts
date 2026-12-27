@@ -593,6 +593,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/images_controller').default['store']>>>
     }
   }
+  'link_previews.store': {
+    methods: ["POST"]
+    pattern: '/link-preview'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/link_previews_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/link_previews_controller').default['store']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/link_previews_controller').default['store']>>>
+    }
+  }
   'images.show': {
     methods: ["GET","HEAD"]
     pattern: '/images/:id/:size'

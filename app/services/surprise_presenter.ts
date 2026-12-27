@@ -134,6 +134,7 @@ export async function surprisePage(
     formHelp: i18n.t('surprises.form_help', { name }),
     surpriseLabels: surpriseLabels(ctx),
     imagesUrl: router.urlBuilder.urlFor('images.store'),
+    previewUrl: router.urlBuilder.urlFor('link_previews.store'),
     labels: listLabels(ctx),
     wishLabels: wishLabels(ctx),
   }

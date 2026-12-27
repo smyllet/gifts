@@ -49,6 +49,7 @@ export type ScannedRoutes = {
     'wishes.favorite': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'wishes.received': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'images.store': { paramsTuple?: []; params?: {} }
+    'link_previews.store': { paramsTuple?: []; params?: {} }
     'images.show': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'size': ParamValue} }
     'gifts.index': { paramsTuple?: []; params?: {} }
     'gifts.show': { paramsTuple: [ParamValue]; params: {'reservationId': ParamValue} }
@@ -153,6 +154,7 @@ export type ScannedRoutes = {
     'wish_reservations.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'surprise_reservations.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'images.store': { paramsTuple?: []; params?: {} }
+    'link_previews.store': { paramsTuple?: []; params?: {} }
     'gifts.acknowledge': { paramsTuple: [ParamValue]; params: {'reservationId': ParamValue} }
     'me.managers.store': { paramsTuple?: []; params?: {} }
     'me.devices.store': { paramsTuple?: []; params?: {} }

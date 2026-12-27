@@ -39,6 +39,7 @@ On n'écrit pas ce que le framework fournit. Consulter ce tableau avant d'ajoute
 | Protection des formulaires | `@adonisjs/shield` | CSRF, CSP avec nonce, HSTS |
 | Santé | `/health/live` | Répond 200, sans détail |
 | Boutons, menus, panneaux, champs, confirmations brèves | shadcn-vue dans `inertia/components/ui/` | Règles dans [ui.md](ui.md#composants). La CSP de production n'est pas assouplie |
+| Visiter une adresse choisie par quelqu'un | `LinkReader`, `app/services/link_reader.ts` | Seul chemin : tout y est contrôlé. Le résultat est analysé dans un `Worker` ([11](features/11-link-preview.md#sécurité)) |
 | Avatar d'une Personne | `inertia/components/person_avatar.vue`, palette partagée avec le serveur | Une seule liste de couleurs et de formes pour le validator, l'attribution et l'affichage |
 | PWA | Service worker écrit à la main | [12](features/12-pwa.md) |
 

@@ -51,7 +51,7 @@ Consignes :
 |---|---|---|---|---|---|
 | L13 | Liens de partage | sensible | L12 | SHR-1, SHR-2, SHR-3, SHR-4, SHR-5, SHR-6, SHR-7, SHR-8, SHR-9, SHR-10, SHR-11, SUR-8, LST-10, SEC-4 | fait |
 | L14 | Après l'occasion | ordinaire | L12 | END-1, END-2, END-3, END-4, END-5, END-6, END-7, END-8, END-9 | fait |
-| L15 | Pré-remplissage depuis un lien | surveillé | L12 | PRE-1, PRE-2, PRE-3, PRE-4, PRE-5, PRE-6, PRE-7, PRE-8, PRE-9 | à faire |
+| L15 | Pré-remplissage depuis un lien | surveillé | L12 | PRE-1, PRE-2, PRE-3, PRE-4, PRE-5, PRE-6, PRE-7, PRE-8, PRE-9 | fait |
 | L16 | Application installable | ordinaire | L12 | PWA-1, PWA-2, PWA-3, PWA-4, PWA-5 | fait |
 | L17 | Notifications et push | surveillé | L14, L15, L16 | NTF-1, NTF-2, NTF-3, NTF-4, NTF-5, NTF-6, NTF-7, NTF-8, NTF-9, NTF-10, NTF-11, NTF-12, NTF-13, NTF-14 | à faire |
 | L18 | Sauvegarde, entretien, publication, guide d'installation | ordinaire | L17 | DEP-1, DEP-2 | à faire |

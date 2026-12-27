@@ -90,6 +90,7 @@ export default class WishesController {
       neutral,
       secrets: gifts && (await giftSecrets(ctx, trx, list, gifts, wish.id)),
       imagesUrl: router.urlBuilder.urlFor('images.store'),
+      previewUrl: router.urlBuilder.urlFor('link_previews.store'),
       labels: listLabels(ctx),
       wishLabels: wishLabels(ctx),
     }

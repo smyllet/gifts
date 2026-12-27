@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { Eye, Heart, Plus } from 'lucide-vue-next'
 import { computed, nextTick, ref } from 'vue'
+import LinkFill from '~/components/link_fill.vue'
 import Panel from '~/components/panel.vue'
 import PhotoField from '~/components/photo_field.vue'
 import { Button } from '~/components/ui/button'
 import WishField from '~/components/wish_field.vue'
 import WishFields from '~/components/wish_fields.vue'
-import { emptyFields, sentFields } from '~/composables/wish_fields'
+import { emptyFields, fillEmpty, sentFields } from '~/composables/wish_fields'
 import type { FieldError, WishEdit, WishValues } from '~/types'
 
 const props = defineProps<{
@@ -14,6 +15,7 @@ const props = defineProps<{
   wishLabels: Record<string, string>
   warning: string | null
   imagesUrl: string
+  previewUrl: string
   storeUrl?: string
   announce: (message: string) => void
 }>()
@@ -138,6 +140,7 @@ defineExpose({ open })
       v-model="typed"
       :wish-labels="wishLabels"
       :images-url="imagesUrl"
+      :preview-url="previewUrl"
       :errors="errors"
       :busy="busy"
       @sending="sending += $event"
@@ -180,6 +183,15 @@ defineExpose({ open })
               :placeholder="wishLabels.link_placeholder"
             />
           </div>
+          <LinkFill
+            class="variant-wide"
+            :url="previewUrl"
+            :link="variant.url"
+            :labels="wishLabels"
+            :of="variant.name || `${wishLabels.variant} ${index + 1}`"
+            :disabled="busy"
+            :fill="(found) => fillEmpty(variant, 'name', found, 80)"
+          />
           <PhotoField
             v-model="variant.image"
             class="variant-wide"

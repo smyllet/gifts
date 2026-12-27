@@ -70,6 +70,8 @@ export type ManagerChoice = PersonAppearance & { id: string }
 
 export type WishImage = { id: string; url: string }
 export type WishFields = { price: string; url: string; image: WishImage | null }
+/** What the page of a product says. */
+export type FoundFields = { title: string; price: string; image: WishImage | null }
 export type WishValues = SurpriseValues & {
   isFavorite: boolean
   variants: Array<WishFields & { id?: string; name: string; isPreferred: boolean }>
