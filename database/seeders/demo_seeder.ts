@@ -42,10 +42,18 @@ function demoLists() {
   const inDays = (days: number) =>
     new Date(Date.parse(today()) + days * 86_400_000).toISOString().slice(0, 10)
   const year = Number(today().slice(0, 4))
-  const christmas = `${today() > `${year}-12-25` ? year + 1 : year}-12-25`
+  const next = today() > `${year}-12-25` ? year + 1 : year
+  const christmas = `${next}-12-25`
+  const lastChristmas = `${next - 1}-12-25`
   const [first, second, third] = demoPeople
   const { banks, path, clearing, workshop } = demoGroups
-  return [
+  const lists: Array<{
+    person: { id: string }
+    name: string
+    day: string | null
+    groups: string[]
+    archived?: true
+  }> = [
     { person: first, name: 'Noël', day: christmas, groups: [banks, clearing] },
     { person: first, name: 'Anniversaire', day: inDays(45), groups: [clearing] },
     { person: first, name: 'Idées en vrac', day: null, groups: [] },
@@ -57,7 +65,12 @@ function demoLists() {
     // List has left a Group they share, after they had reserved there.
     { person: third, name: 'Crémaillère', day: inDays(30), groups: [workshop] },
     { person: third, name: 'Fête de l’atelier', day: inDays(60), groups: [clearing, workshop] },
-  ].map((list, index) => ({ id: `019b3f42-8500-7010-8000-00000000003${index}`, ...list }))
+    // After the occasion.
+    { person: first, name: 'Fête du jardin', day: inDays(-4), groups: [clearing] },
+    { person: first, name: 'Noël dernier', day: lastChristmas, groups: [clearing], archived: true },
+    { person: second, name: 'Noël dernier', day: lastChristmas, groups: [banks], archived: true },
+  ]
+  return lists.map((list, index) => ({ id: demoId('00', 30 + index), ...list }))
 }
 
 export default class DemoSeeder extends BaseSeeder {
@@ -65,6 +78,7 @@ export default class DemoSeeder extends BaseSeeder {
 
   async run() {
     router.commit()
+    const created: string[] = []
     const token = await db.transaction(async (trx) => {
       const adminExists = await trx.from('accounts').where('person_id', demoPeople[0].id).first()
       for (const person of demoPeople) {
@@ -176,6 +190,7 @@ export default class DemoSeeder extends BaseSeeder {
       for (const { id, person: recipient, name, day, groups: sharedWith } of demoLists()) {
         if (await trx.from('lists').where('id', id).first()) continue
         await trx.table('lists').insert({ id, person_id: recipient.id, name, occasion_on: day })
+        created.push(id)
         const memberships = await trx
           .from('group_people')
           .where('person_id', recipient.id)
@@ -190,6 +205,11 @@ export default class DemoSeeder extends BaseSeeder {
     await db.transaction((trx) => this.addReservations(trx))
     await this.addSurprises()
     await this.addFollowed()
+    // Last: nothing can be given in a List once put away. Once, since a demo reader can open it again.
+    const past = demoLists()
+      .filter(({ id, archived }) => archived && created.includes(id))
+      .map(({ id }) => id)
+    await db.from('lists').whereIn('id', past).update({ archived_at: new Date().toISOString() })
     if (token) {
       const path = router.urlBuilder.urlFor('invitations.show', { token })
       process.stdout.write(`${new URL(path, env.get('APP_URL')).href}\n`)
@@ -214,6 +234,7 @@ export default class DemoSeeder extends BaseSeeder {
         price_cents: wish.price ?? null,
         image_id: imageId,
         is_favorite: wish.favorite ?? false,
+        received_at: wish.received ? new Date().toISOString() : null,
         position: rank,
       })
       for (const [position, variant] of (wish.variants ?? []).entries())
