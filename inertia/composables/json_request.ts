@@ -8,7 +8,7 @@ export function failureText(error: unknown, otherwise: string) {
   return error instanceof NetworkError ? usePage().props.networkFailure : otherwise
 }
 
-async function send(method: string, url: string, body?: BodyInit, more: RequestInit = {}) {
+async function send(method: string, url: string, body: BodyInit, more: RequestInit = {}) {
   const xsrf = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/)?.[1]
   try {
     const response = await fetch(url, {
@@ -28,11 +28,6 @@ async function send(method: string, url: string, body?: BodyInit, more: RequestI
     if (more.signal?.aborted) throw error
     throw new NetworkError()
   }
-}
-
-/** Before a form leaves by an ordinary navigation, which would lose what was typed. */
-export async function reachServer(url: string) {
-  await send('HEAD', url)
 }
 
 export async function jsonRequest(method: string, url: string, body: unknown = {}) {

@@ -31,17 +31,25 @@ export default class InvitationsController {
         ? i18n.t('auth.account_open', { name: current.name })
         : i18n.t('auth.link_invalid')
       const status = current ? 403 : 404
-      if (request.accepts(['html', 'json']) === 'json' || request.header('X-Inertia')) {
-        return response.status(status).send({ message: title })
+      const visit = Boolean(request.header('X-Inertia'))
+      response.status(status)
+      if (!visit && request.accepts(['html', 'json']) === 'json') {
+        return response.send({ message: title })
       }
-      return response.status(status).send(
+      const props = {
+        ...instanceBrand(),
+        title,
+        pageTitle: i18n.t(current ? 'auth.account_open_title' : 'auth.link_invalid'),
+        instructions: i18n.t(current ? 'auth.sign_out_first' : 'auth.link_help'),
+        url: router.urlBuilder.urlFor(current ? 'sessions.destroy' : 'sessions.create'),
+        label: i18n.t(current ? 'auth.sign_out' : 'auth.sign_in'),
+      }
+      if (visit) {
+        return inertia.render('auth/link_refused', { ...props, signsOut: Boolean(current) })
+      }
+      return response.send(
         await view.render('invitation_status', {
-          ...instanceBrand(),
-          title,
-          pageTitle: i18n.t(current ? 'auth.account_open_title' : 'auth.link_invalid'),
-          instructions: i18n.t(current ? 'auth.sign_out_first' : 'auth.link_help'),
-          url: router.urlBuilder.urlFor(current ? 'sessions.destroy' : 'sessions.create'),
-          label: i18n.t(current ? 'auth.sign_out' : 'auth.sign_in'),
+          ...props,
           csrf: current ? request.csrfToken : undefined,
         })
       )

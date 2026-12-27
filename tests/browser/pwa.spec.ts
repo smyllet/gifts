@@ -306,6 +306,147 @@ test('PWA-5 offline, « Saisir un code » says so in the form and keeps the code
   assert.deepEqual(errors, [])
 })
 
+/** « Saisir un code », ready, with every address the page takes and every request that carries a code. */
+async function codeForm(context: BrowserContext) {
+  const page = await context.newPage()
+  page.setDefaultTimeout(8000)
+  const errors: string[] = []
+  const addresses: string[] = []
+  const lookups: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('framenavigated', (frame) => addresses.push(frame.url()))
+  context.on('request', (request) => {
+    const { pathname } = new URL(request.url())
+    if (/^\/device\/./.test(pathname)) lookups.push(pathname)
+  })
+  await page.goto(`${production.httpsUrl}/device`, whole)
+  await controlled(page)
+  return {
+    page,
+    errors,
+    addresses,
+    lookups,
+    code: page.getByLabel('Code d’appareil'),
+    submit: page.getByRole('button', { name: 'Continuer', exact: true }),
+    alert: page.locator('form').getByRole('alert'),
+  }
+}
+
+const carriesCode = (url: URL) => url.searchParams.has('code')
+
+test('PWA-5 « Saisir un code » keeps the code when the very request that carries it is cut', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, errors, addresses, lookups, code, submit, alert } = await codeForm(browserContext)
+  await code.fill('ABCDE FGHJK')
+  let cuts = 0
+  await browserContext.route(carriesCode, (route) => {
+    cuts++
+    return route.abort('internetdisconnected')
+  })
+  await submit.click()
+  await alert.getByText(failure, { exact: true }).waitFor()
+  await page.assertVisible(alert.and(page.locator(':focus')))
+  assert.equal(cuts, 1)
+  assert.equal(await page.getByText(failure).count(), 1)
+  assert.equal(await code.inputValue(), 'ABCDE FGHJK')
+  assert.equal(new URL(page.url()).pathname, '/device')
+
+  // A refused code: the page of a refused link, asked once, at the address without the form's query.
+  await browserContext.unroute(carriesCode)
+  await submit.click()
+  await page.getByRole('heading', { name: 'Ce lien n’est plus valable', level: 1 }).waitFor()
+  assert.equal(await page.title(), 'Ce lien n’est plus valable - Gifts')
+  await page.getByText('Pour un lien d’appareil, crée un autre code depuis ton Compte.').waitFor()
+  assert.equal(new URL(page.url()).pathname, '/device/ABCDEFGHJK')
+  assert.deepEqual(lookups, ['/device/ABCDEFGHJK'])
+  assert.deepEqual(
+    addresses.filter((address) => address.includes('?')),
+    []
+  )
+  await page.getByRole('link', { name: 'Se connecter' }).click()
+  await page.waitForURL('**/login')
+  assert.deepEqual(errors, [])
+})
+
+test('PWA-5 « Saisir un code » keeps the code when the page that follows cannot load', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page: owner } = await member(assert, browserContext, 'Ondine-aa13')
+  await owner.goto(`${production.httpsUrl}/me`)
+  await owner.getByRole('button', { name: 'Ajouter un appareil' }).click()
+  const valid = await owner.locator('#device-dialog code').innerText()
+
+  await using guest = await browserContext.browser()!.newContext({ ignoreHTTPSErrors: true })
+  const { page, errors, addresses, lookups, code, submit, alert } = await codeForm(guest)
+  await code.fill(valid)
+  const script = /\/assets\/invitation-[^/]+\.js$/
+  await guest.route(script, (route) => route.abort('internetdisconnected'))
+  await submit.click()
+  await alert.getByText(failure, { exact: true }).waitFor()
+  assert.equal(await code.inputValue(), valid)
+  assert.equal(new URL(page.url()).pathname, '/device')
+
+  await guest.unroute(script)
+  lookups.length = 0
+  await submit.click()
+  await page.getByRole('button', { name: 'Ajouter cet appareil' }).waitFor()
+  assert.equal(new URL(page.url()).pathname, `/device/${valid}`)
+  assert.deepEqual(lookups, [`/device/${valid}`])
+  assert.deepEqual(
+    addresses.filter((address) => address.includes('?')),
+    []
+  )
+  assert.deepEqual(errors, [])
+})
+
+test('AUTH-13 « Saisir un code » keeps the code when too many were tried', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, errors, code, submit, alert } = await codeForm(browserContext)
+  await code.fill('ABCDE FGHJK')
+  // The other tests share this address, hence its limit: the answer is the one of devices.spec.ts.
+  await browserContext.route(carriesCode, (route) =>
+    route.fulfill({
+      status: 429,
+      json: { message: 'Trop de tentatives. Réessaie dans un instant.' },
+    })
+  )
+  await submit.click()
+  await alert.getByText('Trop de tentatives. Réessaie dans un instant.', { exact: true }).waitFor()
+  await page.assertVisible(alert.and(page.locator(':focus')))
+  assert.equal(await code.inputValue(), 'ABCDE FGHJK')
+  assert.equal(new URL(page.url()).pathname, '/device')
+  assert.deepEqual(errors, [])
+})
+
+test('AUTH-10 a code typed while connected to another Account offers to sign out', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page: owner } = await member(assert, browserContext, 'Ondine-aa14')
+  await owner.goto(`${production.httpsUrl}/me`)
+  await owner.getByRole('button', { name: 'Ajouter un appareil' }).click()
+  const valid = await owner.locator('#device-dialog code').innerText()
+
+  await using other = await browserContext.browser()!.newContext({ ignoreHTTPSErrors: true })
+  await member(assert, other, 'Pastel-aa14')
+  const { page, errors, code, submit } = await codeForm(other)
+  await code.fill(valid)
+  await submit.click()
+  await page
+    .getByRole('heading', { name: 'Session ouverte au nom de Pastel-aa14', level: 1 })
+    .waitFor()
+  assert.equal(await page.title(), 'Session déjà ouverte - Gifts')
+  assert.equal(await page.getByText('Ondine-aa14').count(), 0)
+  await page.getByRole('button', { name: 'Se déconnecter' }).click()
+  await page.waitForURL('**/login')
+  assert.deepEqual(errors, [])
+})
+
 /** The form of a new Wish, in a new List: the network can be cut. */
 async function wishForm(assert: Assert, context: BrowserContext, name: string) {
   const { page, errors } = await member(assert, context, name)

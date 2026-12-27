@@ -302,6 +302,17 @@ test('Device and recovery links refuse a different Account and conceal invalid l
     wrongPage.assertStatus(403)
     wrongPage.assertTextIncludes(demoPeople[1].name)
     assert.notInclude(wrongPage.text(), demoPeople[0].name)
+    const wrongVisit = await client
+      .get(`/${kind}/${token}`)
+      .cookies(other)
+      .header('X-Inertia', 'true')
+      .header('X-Inertia-Version', '1')
+    wrongVisit.assertStatus(403)
+    wrongVisit.assertBodyContains({
+      component: 'auth/link_refused',
+      props: { title: `Session ouverte au nom de ${demoPeople[1].name}`, signsOut: true },
+    })
+    assert.notInclude(wrongVisit.text(), demoPeople[0].name)
     const wrongOptions = await requestOptions(client, endpoint, other)
     wrongOptions.assertStatus(403)
     const wrongAccept = await postWithSession(client, endpoint, other)
