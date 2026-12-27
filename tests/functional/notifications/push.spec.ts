@@ -287,6 +287,38 @@ test.group('Push', (group) => {
       assert.lengthOf(arrived, 1)
     })
 
+  test('NTF-7 a push is not sent to a device {what} while the name of its service is resolved')
+    .with([{ what: 'in the neutral view' }, { what: 'signed out' }])
+    .run(async ({ assert, client }, { what }) => {
+      const { owner, giver, list } = await giftScene(client)
+      const resolution = Promise.withResolvers<string[]>()
+      let held = false
+      const { received, answer } = pushService()
+      const site = await open(answer, {
+        hosts: { 'boutique.test': () => (held ? resolution.promise : [siteAddress]) },
+      })
+      await subscribe(giver)
+      const wish = await makeWish(list, 'Écharpe')
+      await makeReservation(paul.id, wish)
+      await owner.send('put', `/wishes/${wish}`, wishForm({ title: 'Rouge' }))
+      held = true
+      site.lookups.length = 0
+      const delivery = deliverPushes()
+      const deadline = Date.now() + 1500
+      while (!site.lookups.length && Date.now() < deadline) await pause(5)
+      assert.deepEqual(site.lookups, ['boutique.test'])
+
+      if (what === 'signed out') await answers(303, giver.send('post', '/logout'))
+      else await enterNeutralView(client, giver.cookies, `/lists/${list}`)
+      resolution.resolve([siteAddress])
+      const lines = await logged(() => delivery)
+      assert.isEmpty(received)
+      assert.isEmpty(site.requests)
+      // It went as far as the connection, to the checked address: only the request is given up.
+      assert.deepEqual(site.connections, [siteAddress])
+      assert.notInclude(lines.join('\n'), 'Unable to send a push')
+    })
+
   test('A device in the neutral view when it happens never gets that push, even once out of it', async ({
     assert,
     client,

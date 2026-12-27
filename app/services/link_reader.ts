@@ -209,18 +209,31 @@ export class LinkReader {
     await this.#check(url, signal)
   }
 
-  /** Sends a message, and returns the status alone: no redirection is followed, nothing is read. */
+  /**
+   * Sends a message, and returns the status alone: no redirection is followed, nothing is read.
+   * `isStillWanted` is asked once connected, since a name can be slow to resolve and a site slow to
+   * accept: if not, the connection closes with nothing written, and there is no status.
+   */
   async post(
     link: string,
     { headers, body }: { headers: OutgoingHttpHeaders; body: Buffer },
-    signal: AbortSignal
+    signal: AbortSignal,
+    isStillWanted: () => Promise<boolean>
   ) {
     const url = URL.parse(link)
     if (!url) throw new LinkRefusal('link')
     const request = await this.#open(url, 'POST', headers, signal)
-    request.end(body)
+    const answer = answerOf(request)
+    const connected = new Promise<void>((resolve) => {
+      request.on('socket', (socket) => socket.once('secureConnect', () => resolve()))
+    })
     try {
-      const { statusCode } = await answerOf(request)
+      // Without a connection, the answer is the failure.
+      await Promise.race([connected, answer])
+      if (!(await isStillWanted())) return null
+      // Node writes nothing before this, not even the headers.
+      request.end(body)
+      const { statusCode } = await answer
       return statusCode!
     } finally {
       request.destroy()

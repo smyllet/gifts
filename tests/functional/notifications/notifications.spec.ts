@@ -387,6 +387,30 @@ test.group('Notifications', (group) => {
     assert.isEmpty(await itemsOf(client, owner))
   })
 
+  test('A released Reservation taken again leads to the gift, then to the center once the List is out of reach', async ({
+    assert,
+    client,
+  }) => {
+    const { boss, giver, group: rives, papy, list } = await giftScene(client)
+    await db.table('group_people').insert({ group_id: rives, person_id: admin.id })
+    const wish = await makeWish(list, 'Écharpe')
+    const released = await makeReservation(paul.id, wish)
+    await answers(200, boss.send('delete', `/reservations/${released}`))
+    const taken = await makeReservation(paul.id, wish)
+    const [item] = await itemsOf(client, giver)
+    const seen = await giver.send('post', item!.openUrl)
+    seen.assertBody({ href: `/gifts/${taken}` })
+
+    // Papy, whom Paul manages, gave access too.
+    await leaveGroup(paul.id, rives)
+    await leaveGroup(papy, rives)
+    const [kept] = await itemsOf(client, giver)
+    assert.equal(kept!.text, item!.text)
+    const opened = await giver.send('post', item!.openUrl)
+    opened.assertStatus(200)
+    opened.assertBody({ href: '/notifications' })
+  })
+
   test('An appointment tells the managed Person and the new Manager, but who made it', async ({
     assert,
     client,

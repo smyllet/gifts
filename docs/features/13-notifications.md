@@ -28,7 +28,7 @@ Rien d'autre en v1 : pas de notification pour une nouvelle Liste, un nouveau Sou
 ### Centre de notifications
 - La cloche indique s'il y a du nouveau, avec le nombre. Les plus récentes d'abord, 30 par page. En ouvrir une la marque lue et mène au cadeau. « Tout marquer comme lu ».
 - Dans l'application, le texte est complet : « Léa a modifié *Le Petit Prince* ». Au moment d'afficher, le droit de lire chaque notification est revérifié : celle d'une Réservation dont je suis le Destinataire est ignorée, même si elle existait par erreur. Le Destinataire écrit sur la notification et celui de la Réservation liée comptent chacun à lui seul.
-- Une notification libérée par un Admin reste lisible après la disparition de la Réservation. L'ouvrir mène à la Liste, ou au cadeau si la même Personne l'a réservé de nouveau ; si la Liste n'est plus visible, on reste dans le centre.
+- Une notification libérée par un Admin reste lisible après la disparition de la Réservation. L'ouvrir mène à la Liste, ou au cadeau si la même Personne l'a réservé de nouveau ; si la Liste n'est plus visible, on reste dans le centre dans les deux cas.
 - Le droit de lire est revérifié à l'affichage, au comptage, à l'ouverture et à « Tout marquer comme lu », dans la même transaction que la lecture. Il porte aussi sur la Personne gérée : celui qui n'est plus son Manager ne lit plus ce qui la concerne, y compris l'annonce de sa nomination.
 - Sans nouveauté, aucun nombre n'est envoyé : « rien de nouveau » et « Vue neutre » donnent les mêmes données.
 
@@ -48,7 +48,7 @@ Une Notification peut venir d'une Réservation : en [Vue neutre](05-lists.md#vue
 - Un abonnement par appareil, supprimé à la déconnexion, à la fermeture de sa session, au retrait de l'appareil, à la suppression du Compte, et quand le service de push répond 404 ou 410. Un appareil qui change de Compte ne reçoit plus rien pour l'ancien.
 - Le service worker affiche lui-même ce texte et ouvre cette adresse, sans lire le contenu reçu : un contenu illisible ou falsifié ne change rien.
 - Chaque envoi dure 10 secondes au plus. 4 au plus partent en même temps, un seul par Compte : des appareils lents ne retardent pas les autres Comptes au-delà de leur part. Rien n'est renvoyé après un échec.
-- Un envoi peut attendre sa place. L'abonnement et sa session sont donc relus juste avant : si l'appareil s'est déconnecté, a désactivé le push, a changé de Compte ou est en Vue neutre, rien n'est envoyé.
+- Un envoi peut attendre sa place, puis la connexion au service de push. L'abonnement et sa session sont donc relus une fois connecté, juste avant d'écrire la requête : si l'appareil s'est déconnecté, a désactivé le push, a changé de Compte ou est en Vue neutre, rien n'est envoyé.
 - Sans clés VAPID, tout fonctionne sauf le push, et l'interface ne le propose pas.
 - L'adresse d'abonnement est fournie par le navigateur : elle n'est acceptée qu'en `https` et passe par les contrôles d'adresse de la feature [11](11-link-preview.md#sécurité), à l'inscription **et à chaque envoi**, avec le même agent HTTP.
 

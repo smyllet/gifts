@@ -43,12 +43,12 @@ export default class NotificationsController {
       if (!found) return notFound(ctx)
       const { type, reservation_id: giftId, list_id: listId } = found
       if (type === 'manager_added') return { href: urlFor('me.show') }
-      if (giftId && (await SecrecyService.gift(trx, viewer, giftId)))
+      const list = listId && (await visibleLists(trx, me).where('lists.id', listId).first())
+      // Released: the gift is to be taken again, which only makes sense where the List is seen.
+      const leadsToGift = type !== 'reservation_released' || list
+      if (giftId && leadsToGift && (await SecrecyService.gift(trx, viewer, giftId)))
         return { href: urlFor('gifts.show', { reservationId: giftId }) }
-      // Released: the gift is to be taken again, if they still see the List.
-      if (listId && (await visibleLists(trx, me).where('lists.id', listId).first()))
-        return { href: urlFor('lists.show', { id: listId }) }
-      return { href: urlFor('notifications.index') }
+      return { href: list ? urlFor('lists.show', { id: listId }) : urlFor('notifications.index') }
     })
   }
 

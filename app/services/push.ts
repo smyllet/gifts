@@ -113,15 +113,11 @@ async function tellAccount(accountId: string, ids: string[]) {
   const active = await activeSubscriptions(db, 'id', ids)
   if (!active.length) return
   const { signal } = stopping
-  const send = (id: string) => () =>
-    places.hold(accountId, signal, async () => {
-      // The wait can be long: the device may have changed hands, or be next to a Recipient by now.
-      const [subscription] = await activeSubscriptions(db, 'id', [id])
-      if (subscription) await sendOne(subscription, vapidDetails, signal)
-    })
+  const send = (subscription: Subscription) => () =>
+    places.hold(accountId, signal, () => sendOne(subscription, vapidDetails, signal))
   await limiter
     .use({ requests: 1, duration: '10 minutes' })
-    .attempt(`push:${accountId}`, () => Promise.all(ids.map((id) => quietly(send(id)))))
+    .attempt(`push:${accountId}`, () => Promise.all(active.map((one) => quietly(send(one)))))
 }
 
 /**
@@ -158,7 +154,13 @@ async function sendOne(
   )
   const reader = await app.container.make(LinkReader)
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(longest)])
-  const status = await reader.post(endpoint, { headers, body }, deadline)
+  // The wait can be long: the device may have changed hands, or be next to a Recipient by now.
+  const isStillActive = async () => {
+    const [subscription] = await activeSubscriptions(db, 'id', [id])
+    return subscription !== undefined
+  }
+  const status = await reader.post(endpoint, { headers, body }, deadline, isStillActive)
+  if (status === null) return
   if (status === 404 || status === 410)
     await db.from('push_subscriptions').where({ id, endpoint }).delete()
   else if (status < 200 || status > 299) throw new LinkRefusal('status')
