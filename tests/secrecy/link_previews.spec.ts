@@ -1,3 +1,6 @@
+import crypto from 'node:crypto'
+import { syncBuiltinESMExports } from 'node:module'
+import { mock } from 'node:test'
 import { test } from '@japa/runner'
 import limiter from '@adonisjs/limiter/services/main'
 import db from '@adonisjs/lucid/services/db'
@@ -12,6 +15,20 @@ import { observer, observeTwoWorlds, withFrozenClock } from './two_worlds.js'
 const author = demoPeople[2]
 const link = 'https://boutique.test/theiere'
 const secretLink = 'https://boutique.test/CANARY-LINK'
+// The recipient asks for the same address in both worlds: only one holds a picture.
+const secretImage = '019b3f42-8500-7010-8000-00000000dead'
+
+/** Gives `secretImage` to the picture stored while `run` lasts. */
+async function drawingSecretImage<T>(run: () => Promise<T>) {
+  const { mock: drawn } = mock.method(crypto, 'randomUUIDv7', () => secretImage)
+  syncBuiltinESMExports()
+  try {
+    return await run()
+  } finally {
+    drawn.restore()
+    syncBuiltinESMExports()
+  }
+}
 
 test('The links read for a Surprise tell its recipient nothing, whatever they read themselves')
   .with([adminPerson, memberPerson])
@@ -34,17 +51,17 @@ test('The links read for a Surprise tell its recipient nothing, whatever they re
           .end(shopPage(productData({ name, offers, image: '/photo.jpg' })))
       }
     })
-    const secretImages: string[] = []
     try {
       const worlds = await withFrozenClock(() =>
         observeTwoWorlds(
           async (world) => {
-            let secretImage = '019b3f42-8500-7010-8000-00000000dead'
             if (world === 'B') {
-              const read = await propose('post', '/link-preview', { url: secretLink })
+              const read = await drawingSecretImage(async () =>
+                propose('post', '/link-preview', { url: secretLink })
+              )
               read.assertStatus(200)
               const { title, price, image } = read.body()
-              secretImage = image.id
+              assert.equal(image.id, secretImage)
               const form = surpriseForm({ title, price, url: secretLink, imageId: secretImage })
               const proposed = await propose('post', `/lists/${list}/surprises`, {
                 ...form,
@@ -58,7 +75,6 @@ test('The links read for a Surprise tell its recipient nothing, whatever they re
               const refused = await propose('post', '/link-preview', { url: link })
               refused.assertStatus(429)
             }
-            secretImages.push(secretImage)
             return async () => {
               await db.from('surprises').delete()
               await db.from('wishes').delete()
@@ -66,36 +82,38 @@ test('The links read for a Surprise tell its recipient nothing, whatever they re
               await limiter.clear()
             }
           },
-          async () => {
-            const { observations, inspect } = observer(assert)
+          async (answered) => {
+            const { observations, inspect: observe } = observer(assert)
+            const inspect = (response: Parameters<typeof observe>[0], expected: number) => {
+              observe(response, expected)
+              answered()
+            }
             const read = (path: string) => client.get(path).cookies(cookies).accept('html')
-            const secretImage = secretImages.at(-1)!
             const found = await send('post', '/link-preview', { url: link })
             const imageId = found.body().image.id as string
-            inspect(found, 200, imageId)
+            inspect(found, 200)
             inspect(
               await send('post', '/link-preview', { url: 'https://boutique.test/absent' }),
               422
             )
             for (const size of [400, 1200])
-              inspect(await read(`/images/${secretImage}/${size}`), 404, secretImage)
+              inspect(await read(`/images/${secretImage}/${size}`), 404)
             const claim = wishForm({ imageId: secretImage })
             inspect(await send('post', `/lists/${list}/wishes`, claim), 422)
             inspect(await send('post', `/lists/${list}/wishes`, wishForm({ imageId })), 201)
             const [{ id: wish }] = await db.from('wishes').select('id')
             inspect(await read('/'), 200)
-            const page = await read(`/lists/${list}`)
-            inspect(page, 200)
-            const shown = observations.at(-1)!
-            shown.body = shown.body.replaceAll(wish, 'wish').replaceAll(imageId, 'image')
+            inspect(await read(`/lists/${list}`), 200)
+            inspect(await read(`/wishes/${wish}`), 200)
+            inspect(await read(`/images/${imageId}/400`), 200)
             for (let count = 2; count < 30; count++)
               inspect(await send('post', '/link-preview', { url: '' }), 422)
             inspect(await send('post', '/link-preview', { url: link }), 429)
             return observations
-          }
+          },
+          { fixedDraws: true }
         )
       )
-      assert.notEqual(...(secretImages as [string, string]))
       assert.deepEqual(worlds.withoutSecrets, worlds.withSecrets)
     } finally {
       await site.close()

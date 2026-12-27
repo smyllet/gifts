@@ -3,9 +3,10 @@ import { once } from 'node:events'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import type { IncomingMessage, RequestListener } from 'node:http'
 import { createServer } from 'node:https'
-import { connect } from 'node:net'
+import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { mock } from 'node:test'
 import { promisify } from 'node:util'
 import app from '@adonisjs/core/services/app'
 import { LinkReader } from '#services/link_reader'
@@ -36,10 +37,30 @@ async function createCertificate() {
   }
 }
 
+/** Leads the connections to port 443 to `port` of this machine, whatever host they are for. */
+function divertConnections(port: number, connections: string[]) {
+  const { connect } = Socket.prototype
+  const { mock: diversion } = mock.method(
+    Socket.prototype,
+    'connect',
+    function (this: Socket, ...given: unknown[]) {
+      // `net.connect` gives its arguments in an array.
+      const [options, done] = (Array.isArray(given[0]) ? given[0] : given) as [
+        { host: string; port: number },
+        (() => void)?,
+      ]
+      if (Number(options.port) !== 443) return Reflect.apply(connect, this, given)
+      connections.push(options.host)
+      return Reflect.apply(connect, this, [{ host: '127.0.0.1', port }, done ?? undefined])
+    }
+  )
+  return () => diversion.restore()
+}
+
 /**
  * A shop on this machine, which the application believes to be on the Internet. Names have the
- * addresses of `hosts`, else a public one. The checks of `LinkReader` run whole: only what follows
- * them, the opening of the socket, leads here, and `connections` keeps the address it was given.
+ * addresses of `hosts`, else a public one. `LinkReader` runs whole, with its own way to connect: only
+ * the sockets of Node lead here, and `connections` keeps the host each one was asked for.
  */
 export async function openLinkSite(
   answer: RequestListener,
@@ -53,15 +74,21 @@ export async function openLinkSite(
   const requests: IncomingMessage[] = []
   const connections: string[] = []
   const lookups: string[] = []
+  const sockets = new Set<Socket>()
   const server = createServer({ key, cert }, (request, response) => {
     requests.push(request)
     response.on('error', () => {})
     answer(request, response)
   }).listen(0, '127.0.0.1')
   server.on('tlsClientError', () => {})
+  server.on('connection', (socket) => {
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+  })
   await once(server, 'listening')
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('The site has no port')
+  const restoreConnections = divertConnections(address.port, connections)
   app.container.swap(
     LinkReader,
     () =>
@@ -71,19 +98,19 @@ export async function openLinkSite(
           lookups.push(host)
           return hosts[host] ? hosts[host]() : [siteAddress]
         },
-        connect: (checked) => {
-          connections.push(checked)
-          return connect(address.port, '127.0.0.1')
-        },
       })
   )
   return {
     requests,
     connections,
     lookups,
+    server,
+    /** The connections still open. */
+    sockets,
     async close() {
       app.container.restore(LinkReader)
-      server.closeAllConnections()
+      restoreConnections()
+      for (const socket of sockets) socket.destroy()
       await new Promise((done) => server.close(done))
     },
   }

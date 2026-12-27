@@ -34,6 +34,16 @@ for (const [network, prefix] of [
 ] as const)
   reservedV6.addSubnet(network, prefix, 'ipv6')
 
+// Names kept for private networks, by a standard or by use. The Internet has none of them.
+const localDomains =
+  /(^|\.)(localhost|localdomain|local|internal|intranet|private|corp|home|lan|home\.arpa)$/
+
+/** Whether this name can only be one of a private network, whatever a DNS says of it. */
+export function isLocalName(hostname: string) {
+  const name = hostname.toLowerCase().replace(/\.$/, '')
+  return !name.includes('.') || localDomains.test(name)
+}
+
 /** Whether this IP address is one of the public Internet. */
 export function isPublicAddress(address: string) {
   const family = isIP(address)

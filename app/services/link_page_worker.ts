@@ -49,12 +49,18 @@ function readPage(content: Uint8Array, charset?: string) {
   const $ = loadBuffer(Buffer.from(content), {
     encoding: { transportLayerEncodingLabel: charset },
   })
-  const meta = (...properties: string[]) => {
-    for (const property of properties) {
-      const value = $(`meta[property="${property}"]`).attr('content')?.trim()
-      if (value) return value
-    }
-  }
+  const metas = (property: string) =>
+    $(`meta[property="${property}"]`)
+      .toArray()
+      .flatMap((tag) => $(tag).attr('content')?.trim() || [])
+  const meta = (...properties: string[]) => properties.flatMap(metas)[0]
+  // An amount and its currency come from the same family of tags. Several currencies there would
+  // leave the one of the amount to be guessed.
+  const metaPrice = ['product', 'og'].flatMap((family) => {
+    const currencies = metas(`${family}:price:currency`)
+    const inEuros = currencies.length && currencies.every((currency) => currency === 'EUR')
+    return inEuros ? metas(`${family}:price:amount`) : []
+  })[0]
   const documents = $('script[type="application/ld+json"]')
     .toArray()
     .map((script) => {
@@ -65,17 +71,13 @@ function readPage(content: Uint8Array, charset?: string) {
       }
     })
   const product = findProduct(documents)
-  const isEuro = meta('product:price:currency', 'og:price:currency') === 'EUR'
   // Some shops write HTML in these texts: only what a reader would see is kept.
   const plain = (text: string) => load(text.slice(0, 5000)).text().replaceAll(/\s+/g, ' ')
   return {
     titles: [product.name, meta('og:title'), $('title').first().text()]
       .filter((title) => typeof title === 'string')
       .map(plain),
-    price:
-      findPrice(product) ??
-      (isEuro ? meta('product:price:amount', 'og:price:amount') : undefined) ??
-      null,
+    price: findPrice(product) ?? metaPrice ?? null,
     picture: findPicture(product) ?? meta('og:image:secure_url', 'og:image') ?? null,
   }
 }

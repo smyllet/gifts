@@ -25,4 +25,5 @@ router.use([
 export const middleware = router.named({
   account: () => import('#middleware/account_middleware'),
   admin: () => import('#middleware/admin_middleware'),
+  ordinaryView: () => import('#middleware/ordinary_view_middleware'),
 })

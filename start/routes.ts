@@ -91,7 +91,7 @@ router
     router
       .post('/link-preview', [controllers.LinkPreviews, 'store'])
       .as('link_previews.store')
-      .use(throttleLinkPreviews)
+      .use([middleware.ordinaryView(), throttleLinkPreviews])
     router.get('/images/:id/:size', [controllers.Images, 'show']).as('images.show')
     router.get('/gifts', [controllers.Gifts, 'index']).as('gifts.index')
     router.get('/gifts/:reservationId', [controllers.Gifts, 'show']).as('gifts.show')

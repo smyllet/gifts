@@ -1,70 +1,39 @@
-import type { RequestListener } from 'node:http'
 import { mock } from 'node:test'
 import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib'
 import { test } from '@japa/runner'
-import type { ApiClient } from '@japa/api-client'
-import app from '@adonisjs/core/services/app'
-import limiter from '@adonisjs/limiter/services/main'
+import drive from '@adonisjs/drive/services/main'
 import db from '@adonisjs/lucid/services/db'
 import sharp from 'sharp'
 import { demoPeople } from '#services/demo_account'
 import { deleteUnusedImages } from '#services/images'
 import { sessionCookies } from '#tests/helpers/auth'
+import { enterNeutralView } from '#tests/helpers/browser'
 import { makeGroup, makeList } from '#tests/helpers/lists'
 import {
-  openLinkSite,
-  productData,
-  shopPage,
-  siteAddress,
-  type LinkSite,
-} from '#tests/helpers/link_site'
-import { managerApi, managerSession } from '#tests/helpers/managers'
+  clearPreviews,
+  current,
+  failure,
+  link,
+  logged,
+  open,
+  shop,
+  signIn,
+} from '#tests/helpers/link_previews'
+import { productData, shopPage, siteAddress } from '#tests/helpers/link_site'
+import { managerApi } from '#tests/helpers/managers'
 import { imageStatus, picture, wishForm } from '#tests/helpers/wishes'
 import { emptyFields, fillEmpty } from '../../../inertia/composables/wish_fields.js'
 
 const [, lea, paul] = demoPeople
-const failure = {
-  message: 'On n’a pas réussi à lire cette page. Tu peux remplir toi-même.',
-}
-const link = 'https://boutique.test/theiere?ref=canary-query'
 const mebibyte = 1024 * 1024
 
-async function signIn(client: ApiClient, person = lea) {
-  const cookies = await managerSession(client, person)
-  const send = managerApi(client, cookies)
-  return { cookies, send, preview: (url: unknown) => send('post', '/link-preview', { url }) }
-}
-
-/** Answers a page at every address, except the pictures. */
-function shop(head: string, image?: Buffer): RequestListener {
-  return (request, response) => {
-    if (image && request.url === '/photo.jpg')
-      response.writeHead(200, { 'Content-Type': 'image/jpeg' }).end(image)
-    else response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(shopPage(head))
-  }
-}
-
-const current: { site?: LinkSite } = {}
-
-async function open(...options: Parameters<typeof openLinkSite>) {
-  await current.site?.close()
-  return (current.site = await openLinkSite(...options))
+async function storedFiles() {
+  const { objects } = await drive.use().listAll('images', { recursive: true })
+  return [...objects].filter((object) => object.isFile).map((object) => object.name)
 }
 
 test.group('Link preview', (group) => {
-  group.each.setup(async () => {
-    const clear = async () => {
-      await current.site?.close()
-      current.site = undefined
-      await db.from('people').delete()
-      await db.from('groups').delete()
-      await db.from('images').delete()
-      await db.from('sessions').delete()
-      await limiter.clear()
-    }
-    await clear()
-    return clear
-  })
+  group.each.setup(clearPreviews)
 
   test('PRE-1 the structured data of a product give its title, its price in euros and its picture', async ({
     assert,
@@ -82,7 +51,7 @@ test.group('Link preview', (group) => {
         await picture(1600, 800)
       )
     )
-    const { cookies, preview } = await signIn(client)
+    const { cookies, preview } = await signIn(client, lea)
     const response = await preview(link)
     response.assertStatus(200)
     const { image } = response.body()
@@ -115,7 +84,7 @@ test.group('Link preview', (group) => {
           await picture()
         )
       )
-      const { preview } = await signIn(client)
+      const { preview } = await signIn(client, lea)
       const response = await preview(link)
       response.assertStatus(200)
       assert.include(response.body(), { title: 'Théière & tasses', price })
@@ -123,12 +92,86 @@ test.group('Link preview', (group) => {
       assert.deepEqual(current.site!.lookups, ['boutique.test', 'images.test'])
     })
 
+  test('PRE-1 a price of Open Graph is read with its own currency, or not at all')
+    .with([
+      { tags: { 'product:price:currency': 'EUR', 'og:price:amount': '12.00' }, price: '' },
+      { tags: { 'og:price:currency': 'EUR', 'product:price:amount': '12.00' }, price: '' },
+      {
+        tags: {
+          'product:price:currency': 'EUR',
+          'og:price:amount': '12.00',
+          'og:price:currency': 'USD',
+        },
+        price: '',
+      },
+      {
+        tags: {
+          'product:price:amount': '15.00',
+          'product:price:currency': 'USD',
+          'og:price:amount': '12.00',
+          'og:price:currency': 'EUR',
+        },
+        price: '12',
+      },
+      {
+        tags: {
+          'og:price:amount': '12.00',
+          'og:price:currency': 'EUR',
+          'product:price:amount': '15.00',
+          'product:price:currency': 'EUR',
+        },
+        price: '15',
+      },
+    ])
+    .run(async ({ assert, client }, { tags, price }) => {
+      const metas = Object.entries(tags).map(
+        ([property, content]) => `<meta property="${property}" content="${content}">`
+      )
+      await open(shop(`<title>Théière</title>${metas.join('')}`))
+      const { preview } = await signIn(client, lea)
+      const response = await preview(link)
+      response.assertStatus(200)
+      assert.deepEqual(response.body(), { title: 'Théière', price, image: null })
+    })
+
+  test('PRE-1 a price given in several currencies is not guessed', async ({ assert, client }) => {
+    const price = (amount: string, currency: string) =>
+      `<meta property="product:price:amount" content="${amount}">` +
+      `<meta property="product:price:currency" content="${currency}">`
+    await open(shop(`<title>Théière</title>${price('15.00', 'USD')}${price('12.00', 'EUR')}`))
+    const { preview } = await signIn(client, lea)
+    const response = await preview(link)
+    response.assertStatus(200)
+    assert.equal(response.body().price, '')
+  })
+
+  test('PRE-1 a price in structured data keeps its own currency too', async ({
+    assert,
+    client,
+  }) => {
+    await open(
+      shop(
+        productData({
+          name: 'Théière',
+          offers: [
+            { price: '50' },
+            { priceCurrency: 'EUR', priceSpecification: { price: '45', priceCurrency: 'USD' } },
+          ],
+        })
+      )
+    )
+    const { preview } = await signIn(client, lea)
+    const response = await preview(link)
+    response.assertStatus(200)
+    assert.equal(response.body().price, '')
+  })
+
   test('PRE-1 without either, the title of the page is all there is', async ({
     assert,
     client,
   }) => {
     await open(shop('<title>\n  Théière   bleue\n</title>'))
-    const { preview } = await signIn(client)
+    const { preview } = await signIn(client, lea)
     const response = await preview('boutique.test/theiere')
     response.assertStatus(200)
     assert.deepEqual(response.body(), { title: 'Théière bleue', price: '', image: null })
@@ -190,7 +233,7 @@ test.group('Link preview', (group) => {
             `<script type="application/ld+json">${JSON.stringify(data)}</script>`
         )
       )
-      const { preview } = await signIn(client)
+      const { preview } = await signIn(client, lea)
       const response = await preview(link)
       response.assertStatus(200)
       assert.deepEqual(response.body(), { title: 'Théière', price, image: null })
@@ -204,7 +247,7 @@ test.group('Link preview', (group) => {
       response.assertStatus(200)
       return response.body()
     }
-    const { preview } = await signIn(client)
+    const { preview } = await signIn(client, lea)
     const product = await read(
       productData({
         name: '<b>Théière</b> &eacute;maill&eacute;e\n<img src=x onerror=alert(1)>',
@@ -236,7 +279,7 @@ test.group('Link preview', (group) => {
           })
           .end(compress(page))
       )
-      const { preview } = await signIn(client)
+      const { preview } = await signIn(client, lea)
       const response = await preview(link)
       response.assertStatus(200)
       assert.equal(response.body().title, 'Théière émaillée')
@@ -264,7 +307,7 @@ test.group('Link preview', (group) => {
           await picture()
         )
       )
-      const { preview } = await signIn(client)
+      const { preview } = await signIn(client, lea)
       const response = await preview(link)
       response.assertStatus(200)
       const found = response.body()
@@ -353,7 +396,7 @@ test.group('Link preview', (group) => {
           },
         },
       })
-      const { preview } = await signIn(client)
+      const { preview } = await signIn(client, lea)
       const response = await preview(refused)
       response.assertStatus(422)
       assert.deepEqual(response.body(), failure)
@@ -410,12 +453,52 @@ test.group('Link preview', (group) => {
       await open(shop('<title>Théière</title>'), {
         hosts: { 'double.test': () => [siteAddress, address] },
       })
-      const { preview } = await signIn(client)
+      const { preview } = await signIn(client, lea)
       const response = await preview('https://double.test/')
       response.assertStatus(422)
       assert.deepEqual(response.body(), failure)
       assert.deepEqual(current.site!.lookups, ['double.test'])
       assert.deepEqual(current.site!.connections, [])
+    })
+
+  test('PRE-3 a local name is refused before it is looked up: {name}, {from}')
+    .with(
+      [
+        'localhost',
+        'localhost.',
+        'boutique.localhost',
+        'LOCALHOST',
+        'routeur',
+        'routeur.local',
+        'routeur.lan.',
+        'routeur.home.arpa',
+        'metadata.google.internal',
+        'intranet.corp',
+        '127.0.0.1',
+        '127.0.0.1.',
+        '2130706433',
+        '0x7f000001',
+        '0177.0.0.1',
+        '127.1',
+        '[::1]',
+        '[::ffff:127.0.0.1]',
+      ].flatMap((name) => ['typed', 'redirection', 'picture'].map((from) => ({ name, from })))
+    )
+    .run(async ({ assert, client }, { name, from }) => {
+      const address = `https://${name}/photo.jpg`
+      const page = shop(`<title>Théière</title><meta property="og:image" content="${address}">`)
+      // The resolver gives a public address for any name.
+      await open((request, response) => {
+        if (from === 'redirection') response.writeHead(302, { Location: address }).end()
+        else page(request, response)
+      })
+      const { preview } = await signIn(client, lea)
+      const response = await preview(from === 'typed' ? address : link)
+      response.assertStatus(422)
+      assert.deepEqual(response.body(), failure)
+      const visited = from === 'typed' ? [] : [siteAddress]
+      assert.deepEqual(current.site!.connections, visited)
+      assert.lengthOf(current.site!.lookups, visited.length)
     })
 
   test('A public address of either family is visited, IPv4 first')
@@ -427,7 +510,7 @@ test.group('Link preview', (group) => {
     ])
     .run(async ({ assert, client }, { addresses, chosen }) => {
       await open(shop('<title>Théière</title>'), { hosts: { 'boutique.test': () => addresses } })
-      const { preview } = await signIn(client)
+      const { preview } = await signIn(client, lea)
       const response = await preview(link)
       response.assertStatus(200)
       assert.deepEqual(current.site!.connections, [chosen])
@@ -450,7 +533,7 @@ test.group('Link preview', (group) => {
         ),
         { hosts: { 'interne.test': () => ['192.168.1.20'] } }
       )
-      const { preview } = await signIn(client)
+      const { preview } = await signIn(client, lea)
       const response = await preview(link)
       response.assertStatus(422)
       assert.deepEqual(response.body(), failure)
@@ -472,7 +555,7 @@ test.group('Link preview', (group) => {
       await open((_request, response) => response.writeHead(302, { Location: to }).end(), {
         hosts: { 'interne.test': () => ['192.168.1.20'] },
       })
-      const { preview } = await signIn(client)
+      const { preview } = await signIn(client, lea)
       const response = await preview(link)
       response.assertStatus(422)
       assert.deepEqual(response.body(), failure)
@@ -500,7 +583,7 @@ test.group('Link preview', (group) => {
           .writeHead(200, { 'Content-Type': 'text/html' })
           .end(shopPage('<title>Théière</title><meta property="og:image" content="photo.jpg">'))
     })
-    const { preview } = await signIn(client)
+    const { preview } = await signIn(client, lea)
     const response = await preview(link)
     response.assertStatus(200)
     assert.equal(response.body().title, 'Théière')
@@ -518,7 +601,7 @@ test.group('Link preview', (group) => {
     await open(shop('<title>Théière</title>'), {
       hosts: { 'boutique.test': () => answers.shift() ?? ['127.0.0.1'] },
     })
-    const { preview } = await signIn(client)
+    const { preview } = await signIn(client, lea)
     const response = await preview(link)
     response.assertStatus(200)
     assert.deepEqual(current.site!.connections, [siteAddress])
@@ -536,7 +619,7 @@ test.group('Link preview', (group) => {
     const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms).unref())
     const nested = '<div>'.repeat(300_000)
     const titled = '<title>Théière</title>'
-    await open(
+    const site = await open(
       async (request, response) => {
         const html = { 'Content-Type': 'text/html' }
         if (request.url === '/muet') return
@@ -560,17 +643,18 @@ test.group('Link preview', (group) => {
       },
       { hosts: { 'muet.test': () => new Promise(() => {}) } }
     )
-    const { preview } = await signIn(client)
+    // One link is read at once for each Account: its others spend their time waiting.
+    const readers = [await signIn(client, lea), await signIn(client, paul)]
     const started = performance.now()
     const visits = await Promise.all(
       [
+        'https://boutique.test/partage',
+        'https://boutique.test/emboite',
         'https://boutique.test/muet',
         'https://boutique.test/goutte',
-        'https://boutique.test/emboite',
-        'https://boutique.test/partage',
         'https://muet.test/',
-      ].map(async (url) => {
-        const response = await preview(url)
+      ].map(async (url, index) => {
+        const response = await readers[index % 2]!.preview(url)
         return { url, response, elapsed: performance.now() - started }
       })
     )
@@ -579,6 +663,8 @@ test.group('Link preview', (group) => {
       assert.deepEqual(response.body(), failure)
       assert.isBelow(elapsed, 10_000, url)
     }
+    const visited = site.requests.map(({ url }) => url)
+    assert.includeMembers(visited, ['/partage', '/photo-lente', '/emboite'])
   })
 
   test('PRE-6 what is too heavy, inflated or of another type gives the general message')
@@ -664,7 +750,7 @@ test.group('Link preview', (group) => {
         const [status, headers, body] = answers[kind]!()
         response.writeHead(status, headers).end(body)
       })
-      const { preview } = await signIn(client)
+      const { preview } = await signIn(client, lea)
       const started = performance.now()
       const response = await preview(link)
       response.assertStatus(422)
@@ -675,7 +761,7 @@ test.group('Link preview', (group) => {
     })
 
   test('PRE-6 a site whose certificate is not valid is not read', async ({ assert, client }) => {
-    const { preview } = await signIn(client)
+    const { preview } = await signIn(client, lea)
     await open(shop('<title>Théière</title>'), { trusted: false })
     const unknown = await preview(link)
     unknown.assertStatus(422)
@@ -697,7 +783,7 @@ test.group('Link preview', (group) => {
         await picture()
       )
     )
-    const { preview } = await signIn(client)
+    const { preview } = await signIn(client, lea)
     const response = await preview(`${link}#fragment`)
     response.assertStatus(200)
     assert.deepEqual(
@@ -722,7 +808,7 @@ test.group('Link preview', (group) => {
 
   test('PRE-8 only an Account reads a link, thirty times an hour', async ({ assert, client }) => {
     await open(shop('<title>Théière</title>'))
-    const { cookies, preview } = await signIn(client)
+    const { cookies, preview } = await signIn(client, lea)
     const guest = sessionCookies(await client.get('/login'))
     const stranger = await managerApi(client, guest)('post', '/link-preview', { url: link })
     stranger.assertStatus(302)
@@ -752,6 +838,105 @@ test.group('Link preview', (group) => {
     allowed.assertStatus(200)
   })
 
+  test('In the neutral view, no link is read and none is counted', async ({ assert, client }) => {
+    await open(shop('<title>Théière</title><meta property="og:image" content="/photo.jpg">'))
+    const { cookies, send, preview } = await signIn(client, lea)
+    await signIn(client, paul)
+    const list = await makeList(paul.id, [await makeGroup('Rives', lea.id, paul.id)])
+    const neutral = await enterNeutralView(client, cookies, `/lists/${list}`)
+    const reading = managerApi(client, neutral)
+    // More than the limit: a refusal that counted would end in 429.
+    for (let count = 0; count < 31; count++) {
+      const refused = await reading('post', '/link-preview', { url: count % 2 ? link : '' })
+      refused.assertStatus(409)
+      assert.deepEqual(refused.body(), {
+        message: 'La vue neutre est activée dans ce navigateur : rien n’a changé.',
+      })
+    }
+    assert.deepEqual(current.site!.lookups, [])
+    assert.deepEqual(current.site!.connections, [])
+    assert.lengthOf(await db.from('images').select('id'), 0)
+    // The rights come first, and the other browsers of the Account are not concerned.
+    const guest = { ...neutral, ...sessionCookies(await client.get('/login')) }
+    const stranger = await managerApi(client, guest)('post', '/link-preview', { url: link })
+    stranger.assertStatus(302)
+    stranger.assertHeader('location', '/login')
+    await open(shop('<title>Théière</title>'))
+    const { preview: elsewhere } = await signIn(client, lea)
+    const read = await elsewhere(link)
+    read.assertStatus(200)
+    const left = await send('delete', '/neutral-view')
+    assert.isBelow(left.status(), 400)
+    const again = await preview(link)
+    again.assertStatus(200)
+  })
+
+  test('The neutral view opened during the visit keeps no picture', async ({ assert, client }) => {
+    const photo = await picture()
+    await open(async (request, response) => {
+      if (request.url === '/photo.jpg') {
+        await db.from('sessions').update({ neutral_entry: 'entry' })
+        response.writeHead(200).end(photo)
+      } else
+        shop('<title>Théière</title><meta property="og:image" content="/photo.jpg">')(
+          request,
+          response
+        )
+    })
+    const { preview } = await signIn(client, lea)
+    const files = await storedFiles()
+    const response = await preview(link)
+    response.assertStatus(409)
+    assert.deepEqual(response.body(), {
+      message: 'La vue neutre est activée dans ce navigateur : rien n’a changé.',
+    })
+    assert.lengthOf(await db.from('images').select('id'), 0)
+    assert.deepEqual(await storedFiles(), files)
+  })
+
+  test('PRE-6 a picture that cannot be kept gives the general message: {broken}')
+    .with([
+      { broken: 'no room for the file', code: 'E_CANNOT_WRITE_FILE', cause: 'ENOSPC' },
+      { broken: 'no room, and no way to clean', code: 'E_CANNOT_DELETE_FILE', cause: 'EACCES' },
+      { broken: 'no row', code: 'SQLITE_CONSTRAINT_TRIGGER', cause: undefined },
+    ])
+    .run(async ({ assert, client }, { broken, code, cause }) => {
+      await open(
+        shop(
+          '<title>Théière</title><meta property="og:image" content="/photo.jpg">',
+          await picture()
+        )
+      )
+      const { preview } = await signIn(client, lea)
+      const files = await storedFiles()
+      const refuse = (method: 'put' | 'delete', name: string, reason: string) =>
+        mock.method(drive.use(), method, async () => {
+          const failed = Object.assign(new Error('/canary/storage'), { code: reason })
+          throw Object.assign(new Error('Cannot write /canary/storage', { cause: failed }), {
+            code: name,
+          })
+        })
+      if (broken === 'no row')
+        await db.rawQuery(
+          "CREATE TEMP TRIGGER refused BEFORE INSERT ON main.images BEGIN SELECT RAISE(ABORT, 'canary'); END"
+        )
+      else refuse('put', 'E_CANNOT_WRITE_FILE', 'ENOSPC')
+      if (broken.includes('clean')) refuse('delete', 'E_CANNOT_DELETE_FILE', 'EACCES')
+      const lines = await logged(async () => {
+        const response = await preview(link)
+        response.assertStatus(422)
+        assert.deepEqual(response.body(), failure)
+      }).finally(() => db.rawQuery('DROP TRIGGER IF EXISTS refused'))
+      mock.restoreAll()
+      const written = lines.filter((line) => line.includes('Unable to read a link'))
+      assert.lengthOf(written, 1)
+      assert.include(written[0], `"code":"${code}"`)
+      if (cause) assert.include(written[0], `"cause":"${cause}"`)
+      assert.notMatch(lines.join('\n'), /canary|boutique|theiere/)
+      assert.lengthOf(await db.from('images').select('id'), 0)
+      assert.deepEqual(await storedFiles(), files)
+    })
+
   test('A session closed during the visit keeps no picture', async ({ assert, client }) => {
     const photo = await picture()
     await open(async (request, response) => {
@@ -763,7 +948,7 @@ test.group('Link preview', (group) => {
           .writeHead(200, { 'Content-Type': 'text/html' })
           .end(shopPage('<title>Théière</title><meta property="og:image" content="/photo">'))
     })
-    const { preview } = await signIn(client)
+    const { preview } = await signIn(client, lea)
     const response = await preview(link)
     response.assertStatus(401)
     assert.lengthOf(await db.from('images').select('id'), 0)
@@ -774,7 +959,7 @@ test.group('Link preview', (group) => {
     client,
   }) => {
     await open(shop('<meta property="og:image" content="/photo.jpg">', await picture()))
-    const owner = await signIn(client)
+    const owner = await signIn(client, lea)
     const other = await signIn(client, paul)
     const [kept, left] = [await owner.preview(link), await owner.preview(link)].map(
       (response) => response.body().image.id as string
@@ -792,17 +977,9 @@ test.group('Link preview', (group) => {
   })
 
   test('The log says why a link failed, never which one', async ({ assert, client }) => {
-    const { pino } = await app.container.make('logger')
-    const lines: string[] = []
-    const { level } = pino
-    // Before the transport, which writes from another thread.
-    const key = Object.getOwnPropertySymbols(pino).find((own) => own.description === 'pino.stream')!
-    const stream = Reflect.get(pino, key) as { write(line: string): void }
-    mock.method(stream, 'write', (line: string) => lines.push(line))
-    pino.level = 'trace'
-    try {
+    const lines = await logged(async () => {
       await open((_request, response) => response.writeHead(403).end())
-      const { preview } = await signIn(client)
+      const { preview } = await signIn(client, lea)
       for (const url of [
         link,
         'https://canary-host.test/',
@@ -811,10 +988,7 @@ test.group('Link preview', (group) => {
         const response = await preview(url)
         response.assertStatus(422)
       }
-    } finally {
-      pino.level = level
-      mock.restoreAll()
-    }
+    })
     const written = lines.filter((line) => line.includes('Unable to read a link'))
     assert.lengthOf(written, 3)
     assert.include(written[0], '"reason":"status"')

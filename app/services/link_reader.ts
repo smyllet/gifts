@@ -1,12 +1,11 @@
 import { Resolver } from 'node:dns/promises'
-import { once } from 'node:events'
-import type { IncomingMessage } from 'node:http'
+import type { ClientRequest, IncomingMessage } from 'node:http'
 import { get } from 'node:https'
-import { connect, isIP, isIPv4, type Socket } from 'node:net'
+import { connect, isIP, isIPv4 } from 'node:net'
 import { pipeline } from 'node:stream/promises'
 import { connect as secure } from 'node:tls'
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
-import { isPublicAddress } from '#services/public_address'
+import { isLocalName, isPublicAddress } from '#services/public_address'
 
 const maxRedirects = 3
 const redirects = [301, 302, 303, 307, 308]
@@ -20,6 +19,8 @@ const decoders = {
 
 type LinkProblem =
   | 'address'
+  | 'analysis'
+  | 'answer'
   | 'credentials'
   | 'encoding'
   | 'link'
@@ -44,22 +45,16 @@ export interface LinkReaderOptions {
   resolve?: (hostname: string) => Promise<string[]>
   /** The authorities trusted instead of those of Node. */
   ca?: Buffer
-  /** Opens the connection, to an address that was checked. */
-  connect?: (address: string) => Socket
 }
 
-/** Waits for what cannot be stopped, no longer than the signal allows. */
-export async function until<T>(signal: AbortSignal, work: Promise<T>) {
-  const waiting = new AbortController()
-  try {
-    const stopped = once(signal, 'abort', { signal: waiting.signal }).then(() => {
-      throw signal.reason
-    })
-    signal.throwIfAborted()
-    return await Promise.race([work, stopped])
-  } finally {
-    waiting.abort()
-  }
+/** Waits for what cannot be stopped, no longer than the signal allows. A later failure is dropped. */
+export function until<T>(signal: AbortSignal, work: Promise<T>) {
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => reject(signal.reason)
+    signal.addEventListener('abort', stop, { once: true })
+    if (signal.aborted) stop()
+    void work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop))
+  })
 }
 
 async function resolveName(hostname: string) {
@@ -80,6 +75,23 @@ async function* limited(source: AsyncIterable<Buffer>, maxBytes: number) {
     if (bytes > maxBytes) throw new LinkRefusal('weight')
     yield chunk
   }
+}
+
+/**
+ * The answer to a request, or its failure: whatever a site sends ends in one of them. The listeners
+ * stay, since an error can still come once the answer is read or given up.
+ */
+function answerOf(request: ClientRequest) {
+  return new Promise<IncomingMessage>((resolve, reject) => {
+    request.on('response', resolve)
+    request.on('error', reject)
+    // The site leaves HTTP: Node hands the connection over, and no longer closes it.
+    request.on('upgrade', (_response, socket) => {
+      socket.destroy()
+      reject(new LinkRefusal('answer'))
+    })
+    request.on('close', () => reject(new LinkRefusal('answer')))
+  })
 }
 
 /** The limit applies to what is received, then to what it becomes once decompressed. */
@@ -105,26 +117,25 @@ async function readBody(response: IncomingMessage, maxBytes: number, signal: Abo
  */
 export class LinkReader {
   #resolve: NonNullable<LinkReaderOptions['resolve']>
-  #connect: NonNullable<LinkReaderOptions['connect']>
   #ca?: Buffer
 
-  constructor({
-    resolve = resolveName,
-    connect: open = (address) => connect({ host: address, port: 443 }),
-    ca,
-  }: LinkReaderOptions = {}) {
+  constructor({ resolve = resolveName, ca }: LinkReaderOptions = {}) {
     this.#resolve = resolve
-    this.#connect = open
     this.#ca = ca
   }
 
-  /** The address to connect to. One forbidden answer is enough to refuse the name. */
+  /**
+   * The address to connect to. What was typed, each redirection and the picture all come here: no
+   * rule is applied elsewhere. One forbidden answer is enough to refuse the name.
+   */
   async #check(url: URL, signal: AbortSignal) {
+    signal.throwIfAborted()
     if (url.protocol !== 'https:') throw new LinkRefusal('protocol')
     // The default port is never written in a parsed address.
     if (url.port) throw new LinkRefusal('port')
     if (url.username || url.password) throw new LinkRefusal('credentials')
     const host = url.hostname.replaceAll(/^\[|\]$/g, '')
+    if (!isIP(host) && isLocalName(host)) throw new LinkRefusal('address')
     const addresses = isIP(host) ? [host] : await until(signal, this.#resolve(host))
     if (!addresses.length || !addresses.every(isPublicAddress)) throw new LinkRefusal('address')
     return { host, address: addresses.find(isIPv4) ?? addresses[0]! }
@@ -144,19 +155,19 @@ export class LinkReader {
         'Host': url.host,
       },
       signal,
+      // Without an agent, the connection serves this visit only.
       createConnection: () =>
         secure({
-          socket: this.#connect(address),
+          // The address, not the name: resolved again, it could lead elsewhere.
+          socket: connect({ host: address, port: 443 }),
           host,
           servername: isIP(host) ? '' : host,
           ca: this.#ca,
           rejectUnauthorized: true,
         }),
     })
-    // An error can still come once the answer is read or given up.
-    request.on('error', () => {})
     try {
-      const [response] = (await once(request, 'response')) as [IncomingMessage]
+      const response = await answerOf(request)
       const { location } = response.headers
       if (redirects.includes(response.statusCode!) && location) return { location }
       if (response.statusCode !== 200) throw new LinkRefusal('status')
