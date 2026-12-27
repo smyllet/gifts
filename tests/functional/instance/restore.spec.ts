@@ -295,7 +295,11 @@ test.group('db:restore and db:import commands', (group) => {
     const transfer = Promise.withResolvers<Buffer>()
     const slow = command(['db:import', name], transfer.promise)
     // Its folder is there: the name was free when it looked.
-    while (!(await readdir(backups)).length) await setTimeout(50)
+    const isEmpty = async () => {
+      const entries = await readdir(backups)
+      return entries.length === 0
+    }
+    while (await isEmpty()) await setTimeout(50)
     const quick = await command(['db:import', name], copy)
     const first = await stat(join(backups, name))
     transfer.resolve(await readFile(copy))
