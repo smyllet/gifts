@@ -160,4 +160,4 @@ GitHub Actions, sur chaque PR et sur `main` :
 
 La publication de l'image est décrite dans [deployment.md](deployment.md#publication). Actions épinglées par SHA, permissions minimales.
 
-Le dépôt est public et `main` est protégée. Le [protocole](protocol.md) et `pnpm gates` interdisent en plus de fusionner une PR en échec. L'image Docker reste privée.
+Le dépôt est public et `main` est protégée. Le [protocole](protocol.md) et `pnpm gates` interdisent en plus de fusionner une PR en échec. L'image Docker est publique, comme le dépôt.
