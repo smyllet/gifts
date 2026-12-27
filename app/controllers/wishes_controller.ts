@@ -111,9 +111,7 @@ export default class WishesController {
     })
     return formRefusals(ctx, () =>
       changeList(ctx, async (trx, list, me) => {
-        await createOnce(trx, ctx.auth.user!.id, sendId, async () => {
-          await addWish(trx, me, list.id, input)
-        })
+        await createOnce(trx, ctx.auth.user!.id, sendId, () => addWish(trx, me, list.id, input))
         return ctx.response.created({ message: ctx.i18n.t('wishes.added') })
       })
     )

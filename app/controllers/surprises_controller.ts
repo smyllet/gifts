@@ -36,21 +36,23 @@ export default class SurprisesController {
         if (await inNeutralView(ctx, trx))
           return response.conflict({ message: i18n.t('neutral.refused') })
         if (list.archived_at) return response.conflict({ message: i18n.t('lists.archived_help') })
-        const { authorId, giving, sendId, ...typed } = await createSurpriseValidator.validate(
-          request.body(),
-          this.messages(ctx)
-        )
-        const refusal = await createOnce(trx, auth.user!.id, sendId, () =>
-          SecrecyService.addSurprise(trx, viewer, list, {
-            ...this.input(typed),
-            authorId: authorId ?? me,
-            giving: giving ?? false,
-          })
-        )
-        if (refusal) {
+        const {
+          authorId = me,
+          giving,
+          sendId,
+          ...typed
+        } = await createSurpriseValidator.validate(request.body(), this.messages(ctx))
+        if (!(await SecrecyService.mayPropose(trx, viewer, list, authorId))) {
           const message = i18n.t('surprises.choose_author')
           return response.unprocessableEntity({ errors: [{ field: 'authorId', message }] })
         }
+        await createOnce(trx, auth.user!.id, sendId, () =>
+          SecrecyService.addSurprise(trx, viewer, list, {
+            ...this.input(typed),
+            authorId,
+            giving: giving ?? false,
+          })
+        )
         return response.created({ message: i18n.t('surprises.added') })
       })
     )

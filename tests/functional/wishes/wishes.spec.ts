@@ -701,4 +701,28 @@ test.group('Wishes', (group) => {
     const archived = await owner.send('post', `/lists/${mine}/wishes`, form)
     archived.assertStatus(409)
   })
+
+  test('A Wish sent again once a right is lost is refused like a new one: {lost}')
+    .with([
+      { lost: 'no longer a Manager' as const, status: 403 },
+      { lost: 'out of the Group too' as const, status: 404 },
+    ])
+    .run(async ({ assert, client }, { lost, status }) => {
+      await signIn(client, lea)
+      const { send } = await signIn(client, paul)
+      const rives = await makeGroup('Rives', lea.id, paul.id)
+      await appoint(paul.id, lea.id)
+      const list = await makeList(lea.id, [rives])
+      const form = wishForm({ sendId: randomUUID() })
+      const accepted = await send('post', `/lists/${list}/wishes`, form)
+      accepted.assertStatus(201)
+      await db.from('managers').where('managed_person_id', lea.id).delete()
+      if (lost === 'out of the Group too')
+        await db.from('group_people').where('person_id', paul.id).delete()
+      const again = await send('post', `/lists/${list}/wishes`, form)
+      const fresh = await send('post', `/lists/${list}/wishes`, { ...form, sendId: randomUUID() })
+      again.assertStatus(status)
+      assert.deepEqual([again.status(), again.body()], [fresh.status(), fresh.body()])
+      assert.deepEqual(await titles(list), ['Théière'])
+    })
 })
