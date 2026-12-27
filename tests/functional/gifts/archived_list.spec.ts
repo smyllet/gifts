@@ -110,16 +110,14 @@ test.group('A gift of an archived List', (group) => {
       assert.notInclude(archived.text, recent)
   })
 
-  test(
-    'Without access to the List, a gift stays to offer and tells nothing of an archiving: {0}, {1}'
-  )
+  test('Without access to the List, {kind} {moment} stays to offer and tells nothing of it')
     .with([
-      ['a Wish', 'archived before'],
-      ['a Wish', 'archived after'],
-      ['a Surprise', 'archived before'],
-      ['a Surprise', 'archived after'],
-    ] as const)
-    .run(async ({ assert, client }, [kind, moment]) => {
+      { kind: 'a Wish', moment: 'archived before' },
+      { kind: 'a Wish', moment: 'archived after' },
+      { kind: 'a Surprise', moment: 'archived before' },
+      { kind: 'a Surprise', moment: 'archived after' },
+    ])
+    .run(async ({ assert, client }, { kind, moment }) => {
       const { owner, giver, group: rives, list } = await giftScene(client)
       if (kind === 'a Wish') {
         const wish = await makeWish(list, 'Lanterne')
