@@ -322,19 +322,23 @@ export default class DemoSeeder extends BaseSeeder {
         const variantId = variant === undefined ? null : variantOf(variant)
         await SecrecyService.reserve(trx, actor, gift, { giverId, variantId })
         if (bought) await trx.from('reservations').where('wish_id', id).update({ status: 'bought' })
-        if (now.withoutVariant !== undefined)
-          await trx.from('wish_variants').where('id', variantOf(now.withoutVariant)).delete()
+        // By the Recipient, so that the giver finds each of them in their notifications.
+        const recipientId = gift.list.person_id
         if (now.removed) {
-          await SecrecyService.withdrawWish(trx, id)
+          await SecrecyService.withdrawWish(trx, id, recipientId)
           await trx.from('wishes').where('id', id).delete()
           continue
         }
         const changed = {
           ...(now.title && { title: now.title }),
           ...(now.price && { price_cents: now.price }),
-          ...(now.received && { received_at: new Date().toISOString() }),
         }
-        if (Object.keys(changed).length) await trx.from('wishes').where('id', id).update(changed)
+        await SecrecyService.changingWish(trx, recipientId, id, async () => {
+          if (now.withoutVariant !== undefined)
+            await trx.from('wish_variants').where('id', variantOf(now.withoutVariant)).delete()
+          if (Object.keys(changed).length) await trx.from('wishes').where('id', id).update(changed)
+        })
+        if (now.received) await SecrecyService.receiveWish(trx, id, true, recipientId)
       }
     })
   }

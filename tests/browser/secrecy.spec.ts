@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { randomUUIDv7 } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from '@japa/runner'
 import type { BrowserContext, Page } from 'playwright'
@@ -110,6 +111,19 @@ test('SEC-8 nothing D receives or reads on a whole journey holds a witness', asy
       .prepare('SELECT id FROM reservations WHERE list_id = ?')
       .all(list.split('/').at(-1)!)
     given.push(...rows.map(({ id }) => String(id)))
+    // No action makes this one: put there by hand, it must stay as unseen as the gift it tells.
+    fixture
+      .prepare(
+        `INSERT INTO notifications (id, account_id, type, reservation_id, recipient_person_id, list_id, data)
+         SELECT ?, accounts.id, 'wish_changed', ?, people.id, ?, ?
+         FROM accounts JOIN people ON people.id = accounts.person_id WHERE people.name = 'Léandrine'`
+      )
+      .run(
+        randomUUIDv7(),
+        given[0]!,
+        list.split('/').at(-1)!,
+        JSON.stringify({ author: 'CANARY-AUTHOR', title: 'CANARY-NOTICE' })
+      )
   }
 
   // Another member meets the witnesses on the same pages, in the answers and on screen.
@@ -246,6 +260,13 @@ test('SEC-8 nothing D receives or reads on a whole journey holds a witness', asy
     assert.equal((await page.goto(`${production.httpsUrl}/gifts/${id}`))!.status(), 404)
     await read()
   }
+  // Nor their notifications: neither the bell nor the center tells of the one put there by hand.
+  await page.goto(`${production.httpsUrl}/gifts`)
+  assert.equal(await page.locator('.topbar-bell').getAttribute('aria-label'), 'Notifications')
+  await page.locator('.topbar-bell').click()
+  await page.getByText('Rien de nouveau pour l’instant.').waitFor()
+  assert.equal(await page.locator('.news-row, .news-count').count(), 0)
+  await read()
   await page.goto(`${production.httpsUrl}/me`)
   await read()
   await page.getByRole('button', { name: 'Se déconnecter' }).click()

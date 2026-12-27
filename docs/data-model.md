@@ -163,15 +163,16 @@ Ces deux tables ne sont lues que par `app/secrecy/`.
 |---|---|---|
 | `account_id` | → `accounts`, cascade | Qui la reçoit |
 | `type` | énumération | [13](features/13-notifications.md#types) |
-| `about_person_id` | → `people`, cascade, null | La Personne gérée concernée, si ce n'est pas soi |
+| `about_person_id` | → `people`, cascade, null | La Personne gérée concernée, si ce n'est pas soi : celle qui offre, ou celle dont le lecteur devient Manager |
 | `reservation_id` | → `reservations`, null | Passe à vide si la Réservation disparaît : la notification reste lisible |
+| `gift_id` | identifiant, null | Le Souhait ou la Surprise, sans clé étrangère : la notification leur survit. Sert à regrouper les non lues et à retrouver la Réservation actuelle |
 | `recipient_person_id` | → `people`, null | Le Destinataire du cadeau. Sert à revérifier le secret à l'affichage, même sans Réservation |
 | `list_id` | → `lists`, null | Jamais en cascade : supprimer une Liste ou une Personne effacerait la notification de retrait qu'on vient de créer |
 | `data` | JSON | Ce qu'il faut pour l'afficher, noms compris |
 | `read_at` | date, null | |
 
 ### `push_subscriptions`
-`account_id` (cascade), `session_id` (sans clé étrangère : le service qui ferme une session supprime aussi son abonnement), `endpoint` (unique), `p256dh`, `auth`.
+`account_id` (cascade), `session_id` (sans clé étrangère : la table `sessions` est celle du paquet ; un déclencheur, `push_subscriptions_end`, supprime l'abonnement avec la session, quel que soit le chemin qui la ferme), `endpoint` (unique), `p256dh`, `auth`.
 
 ## Tables des paquets
 `sessions` (`@adonisjs/session`) et `rate_limits` (`@adonisjs/limiter`), selon leurs migrations.

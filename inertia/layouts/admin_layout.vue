@@ -41,6 +41,7 @@ function returnToIndex(event: MouseEvent) {
     :title="page.title"
     :mobile-current="page.meUrl"
     :title-in-content="back === 'people'"
+    without-bell
     v-bind="appShell(page)"
   >
     <template #back>
@@ -53,7 +54,7 @@ function returnToIndex(event: MouseEvent) {
         <Link :href="page.meUrl" :aria-label="page.meLabel"><ArrowLeft aria-hidden="true" /></Link>
       </Button>
     </template>
-    <template #actions><slot name="actions" /></template>
+    <template v-if="back !== 'people'" #actions><slot name="actions" /></template>
     <div class="me-page admin-page">
       <div v-if="back === 'people'" class="account-identity" :class="identityClass">
         <slot name="avatar" />

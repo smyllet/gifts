@@ -10,7 +10,7 @@ import { clearPeople, makeReservation, reservationOf } from '#tests/helpers/rese
 import { makeSurprise } from '#tests/helpers/surprises'
 import { makeVariants, makeWish } from '#tests/helpers/wishes'
 
-const [, lea, paul, zoe] = demoPeople
+const [admin, lea, paul, zoe] = demoPeople
 
 /** A day of the instance, `days` away. */
 function day(days: number) {
@@ -341,7 +341,7 @@ test.group('My gifts', (group) => {
     ])
     // Withdrawn on its own, before its Recipient goes.
     const [vase] = first.wishes
-    await db.transaction((trx) => SecrecyService.withdrawWish(trx, vase!))
+    await db.transaction((trx) => SecrecyService.withdrawWish(trx, vase!, admin.id))
     await db.from('wishes').where('id', vase!).delete()
     const sections = async () => {
       const { groups } = await giftsPage(client, giver)

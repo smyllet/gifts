@@ -308,6 +308,36 @@ const routes = {
     tokens: [[0,"gifts"],[1,"reservationId"],[0,"acknowledge"]],
     types: placeholder as Registry['gifts.acknowledge']['types'],
   },
+  'notifications.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/notifications',
+    tokens: [[0,"notifications"]],
+    types: placeholder as Registry['notifications.index']['types'],
+  },
+  'notifications.readAll': {
+    methods: ["POST"],
+    pattern: '/notifications/read',
+    tokens: [[0,"notifications"],[0,"read"]],
+    types: placeholder as Registry['notifications.readAll']['types'],
+  },
+  'notifications.open': {
+    methods: ["POST"],
+    pattern: '/notifications/:id/open',
+    tokens: [[0,"notifications"],[1,"id"],[0,"open"]],
+    types: placeholder as Registry['notifications.open']['types'],
+  },
+  'push_subscriptions.store': {
+    methods: ["POST"],
+    pattern: '/push-subscriptions',
+    tokens: [[0,"push-subscriptions"]],
+    types: placeholder as Registry['push_subscriptions.store']['types'],
+  },
+  'push_subscriptions.destroy': {
+    methods: ["DELETE"],
+    pattern: '/push-subscriptions',
+    tokens: [[0,"push-subscriptions"]],
+    types: placeholder as Registry['push_subscriptions.destroy']['types'],
+  },
   'me.show': {
     methods: ["GET","HEAD"],
     pattern: '/me',

@@ -24,6 +24,7 @@ import { failureText, jsonRequest } from '~/composables/json_request'
 import { appShell } from '~/composables/app_shell'
 import PersonAvatar from '~/components/person_avatar.vue'
 import AdminAction from '~/components/admin_action.vue'
+import PushCard from '~/components/push_card.vue'
 import InstallHelpCard from '~/components/install_help.vue'
 import ManagerList from '~/components/manager_list.vue'
 import type {
@@ -33,6 +34,7 @@ import type {
   AvatarLabels,
   PageShell,
   PersonAppearance,
+  PushOffer,
 } from '~/types'
 import AppLayout from '~/layouts/app_layout.vue'
 
@@ -65,6 +67,7 @@ const props = defineProps<
     managerLabels: Record<string, string>
     labels: Record<string, string>
     installHelp: InstallHelp | null
+    push: PushOffer | null
   }
 >()
 
@@ -314,6 +317,7 @@ async function submit() {
         </Card>
       </section>
       <InstallHelpCard v-if="installHelp" :help="installHelp" />
+      <PushCard v-if="push" :push="push" :announce="(message) => (status = message)" />
       <section class="device-fields" aria-labelledby="my-managers">
         <div class="section-header">
           <h2 id="my-managers" tabindex="-1">{{ managerLabels.my_managers }}</h2>

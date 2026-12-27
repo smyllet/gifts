@@ -27,7 +27,7 @@ export default class ManagersController {
   async adminStore(ctx: HttpContext) {
     const { personIds } = await candidate(ctx)
     const result = await adminTransaction(ctx, (trx) =>
-      appointManagers(trx, ctx.params.id, personIds, false)
+      appointManagers(trx, ctx.auth.user!.personId, ctx.params.id, personIds, false)
     )
     return managerResult(ctx, result)
   }
@@ -42,7 +42,7 @@ export default class ManagersController {
   async store(ctx: HttpContext) {
     const { personIds } = await candidate(ctx)
     const result = await accountTransaction(ctx, (trx, account) =>
-      appointManagers(trx, account.person_id, personIds, true)
+      appointManagers(trx, account.person_id, account.person_id, personIds, true)
     )
     return managerResult(ctx, result)
   }

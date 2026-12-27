@@ -1064,7 +1064,7 @@ for (const viewport of [
       administration.getByRole('link', { name: 'Groupes' }),
     ]
     const seen = new Set<string>()
-    for (let tab = 0; tab < 10; tab++) {
+    for (let tab = 0; tab < 11; tab++) {
       await page.keyboard.press('Tab')
       for (const link of links) {
         if (await link.evaluate((element) => element.matches(':focus-visible'))) {

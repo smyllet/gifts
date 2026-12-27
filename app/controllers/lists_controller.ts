@@ -185,8 +185,8 @@ export default class ListsController {
   destroy(ctx: HttpContext) {
     return changeList(
       ctx,
-      async (trx, list) => {
-        await SecrecyService.withdrawList(trx, list.id)
+      async (trx, list, me) => {
+        await SecrecyService.withdrawList(trx, list.id, me)
         await trx.from('lists').where('id', list.id).delete()
         return { href: url.urlFor('my_lists.index'), message: ctx.i18n.t('lists.deleted') }
       },

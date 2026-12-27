@@ -8,6 +8,7 @@ import {
   throttleLinkPreviews,
   throttleLinks,
   throttleLogin,
+  throttlePushSubscriptions,
   throttleSharedLists,
 } from '#start/limiter'
 
@@ -98,6 +99,23 @@ router
     router
       .post('/gifts/:reservationId/acknowledge', [controllers.Gifts, 'acknowledge'])
       .as('gifts.acknowledge')
+    router.get('/notifications', [controllers.Notifications, 'index']).as('notifications.index')
+    router
+      .post('/notifications/read', [controllers.Notifications, 'readAll'])
+      .as('notifications.readAll')
+      .use(middleware.ordinaryView())
+    router
+      .post('/notifications/:id/open', [controllers.Notifications, 'open'])
+      .as('notifications.open')
+      .use(middleware.ordinaryView())
+    router
+      .post('/push-subscriptions', [controllers.PushSubscriptions, 'store'])
+      .as('push_subscriptions.store')
+      .use([middleware.ordinaryView(), throttlePushSubscriptions])
+    router
+      .delete('/push-subscriptions', [controllers.PushSubscriptions, 'destroy'])
+      .as('push_subscriptions.destroy')
+      .use(middleware.ordinaryView())
     router.get('/me', [controllers.Me, 'show']).as('me.show')
     router.put('/me', [controllers.Me, 'update']).as('me.update')
     router.post('/me/managers', [controllers.Managers, 'store']).as('me.managers.store')

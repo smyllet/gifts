@@ -1,6 +1,6 @@
 import { Resolver } from 'node:dns/promises'
-import type { ClientRequest, IncomingMessage } from 'node:http'
-import { get } from 'node:https'
+import type { ClientRequest, IncomingMessage, OutgoingHttpHeaders } from 'node:http'
+import { request as openRequest } from 'node:https'
 import { connect, isIP, isIPv4 } from 'node:net'
 import { pipeline } from 'node:stream/promises'
 import { connect as secure } from 'node:tls'
@@ -113,7 +113,8 @@ async function readBody(response: IncomingMessage, maxBytes: number, signal: Abo
 
 /**
  * Visits an address chosen by someone, without lending them the network of the server: see
- * docs/features/11-link-preview.md. Every visit, redirections included, goes through `#check`.
+ * docs/features/11-link-preview.md. Every visit, redirections included, goes through `#check`, and so
+ * does every push.
  */
 export class LinkReader {
   #resolve: NonNullable<LinkReaderOptions['resolve']>
@@ -141,19 +142,14 @@ export class LinkReader {
     return { host, address: addresses.find(isIPv4) ?? addresses[0]! }
   }
 
-  /** Reads the content behind this link, or the address it redirects to. */
-  async #visit(url: URL, accept: string, maxBytes: number, signal: AbortSignal) {
+  /** A request to this link, checked and not sent yet. */
+  async #open(url: URL, method: string, headers: OutgoingHttpHeaders, signal: AbortSignal) {
     const { host, address } = await this.#check(url, signal)
-    const request = get({
+    return openRequest({
+      method,
       host,
       path: url.pathname + url.search,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; LinkPreview/1.0)',
-        'Accept': accept,
-        'Accept-Language': 'fr',
-        'Accept-Encoding': 'gzip, deflate, br',
-        'Host': url.host,
-      },
+      headers: { ...headers, Host: url.host },
       signal,
       // Without an agent, the connection serves this visit only.
       createConnection: () =>
@@ -166,6 +162,18 @@ export class LinkReader {
           rejectUnauthorized: true,
         }),
     })
+  }
+
+  /** Reads the content behind this link, or the address it redirects to. */
+  async #visit(url: URL, accept: string, maxBytes: number, signal: AbortSignal) {
+    const headers = {
+      'User-Agent': 'Mozilla/5.0 (compatible; LinkPreview/1.0)',
+      'Accept': accept,
+      'Accept-Language': 'fr',
+      'Accept-Encoding': 'gzip, deflate, br',
+    }
+    const request = await this.#open(url, 'GET', headers, signal)
+    request.end()
     try {
       const response = await answerOf(request)
       const { location } = response.headers
@@ -192,6 +200,44 @@ export class LinkReader {
       base = url.href
     }
     throw new LinkRefusal('redirects')
+  }
+
+  /** Refuses an address the server must not contact, without contacting it. */
+  async check(link: string, signal: AbortSignal) {
+    const url = URL.parse(link)
+    if (!url) throw new LinkRefusal('link')
+    await this.#check(url, signal)
+  }
+
+  /**
+   * Sends a message, and returns the status alone: no redirection is followed, nothing is read.
+   * `isStillWanted` is asked once connected, since a name can be slow to resolve and a site slow to
+   * accept: if not, the connection closes with nothing written, and there is no status.
+   */
+  async post(
+    link: string,
+    { headers, body }: { headers: OutgoingHttpHeaders; body: Buffer },
+    signal: AbortSignal,
+    isStillWanted: () => Promise<boolean>
+  ) {
+    const url = URL.parse(link)
+    if (!url) throw new LinkRefusal('link')
+    const request = await this.#open(url, 'POST', headers, signal)
+    const answer = answerOf(request)
+    const connected = new Promise<void>((resolve) => {
+      request.on('socket', (socket) => socket.once('secureConnect', () => resolve()))
+    })
+    try {
+      // Without a connection, the answer is the failure.
+      await Promise.race([connected, answer])
+      if (!(await isStillWanted())) return null
+      // Node writes nothing before this, not even the headers.
+      request.end(body)
+      const { statusCode } = await answer
+      return statusCode!
+    } finally {
+      request.destroy()
+    }
   }
 
   readPage(link: string, signal: AbortSignal) {

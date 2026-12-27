@@ -8,7 +8,7 @@ Seul l'utilisateur déploie. Un agent prépare l'image et la documentation, mais
 ## Avant la première installation
 1. **Choisir le nom de domaine définitif.** Les passkeys y sont liées : le changer oblige tout le monde à passer par un lien de récupération.
 2. Créer un jeton GitHub limité à `read:packages` et exécuter `docker login ghcr.io` sur le serveur : l'image est privée.
-3. Générer `APP_KEY` et les clés VAPID (commandes données dans l'exemple de configuration).
+3. Générer `APP_KEY` (commande donnée dans l'exemple de configuration) et, pour les notifications push, les [clés VAPID](#notifications-push).
 
 ## L'image
 - Multi-étapes, base `node:26-alpine` épinglée par digest, `linux/amd64`. Le code n'est pas modifiable par l'utilisateur du conteneur (`node`, non root) ; seul `/app/storage` l'est.
@@ -26,6 +26,17 @@ Le proxy fournit HTTPS aux passkeys et aux cookies. L’exemple Compose exige `T
 « Remplir depuis le lien » demande que le conteneur puisse interroger un DNS et sortir vers Internet en HTTPS (443). Sans cela, le bouton répond qu'il n'a pas pu lire la page, et le reste fonctionne.
 
 Désactiver les journaux d’accès pour `/invitation/`, `/device` (y compris les requêtes avec un code), `/recovery/`, `/link/` et `/p/` et garder les traces de requête brutes désactivées. Le lien affiché par `admin:invite` est à remettre en privé à la Personne.
+
+## Notifications push
+Facultatives. Sans clés, tout le reste fonctionne et l'interface n'en parle pas.
+
+1. Créer une paire de clés, une seule fois pour l'instance : `docker run --rm --entrypoint node_modules/.bin/web-push ghcr.io/smyllet/gifts:latest generate-vapid-keys`. Dans le dépôt : `pnpm exec web-push generate-vapid-keys`.
+2. Renseigner `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` et `VAPID_SUBJECT`, une adresse où le service de push peut joindre le responsable de l'instance (`mailto:…` ou `https://…`). Les trois ou aucune.
+3. Redémarrer. Chacun active ensuite le push sur son appareil, dans Moi ou dans Notifications.
+
+La clé privée est un secret : la garder avec `APP_KEY`, hors du dépôt. Changer de clés rend muets les abonnements existants : chaque appareil doit désactiver puis réactiver le push.
+
+Le conteneur doit pouvoir sortir en HTTPS (443) vers les services de push des navigateurs. L'activation ne vérifie que l'adresse, par le DNS : si seules les sorties HTTPS sont bloquées, elle réussit, et l'échec n'arrive qu'au premier envoi, dans le journal du serveur (« Unable to send a push »). Sans DNS, l'activation est refusée. Le reste de l'application fonctionne. Ces services voient qu'un message part vers un appareil, jamais son contenu, qui est chiffré et toujours le même.
 
 ## Premier Admin
 `docker compose exec app node ace admin:invite "Prénom"` affiche le lien à ouvrir sur son téléphone ([01](features/01-instance.md)).

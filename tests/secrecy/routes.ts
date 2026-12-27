@@ -210,6 +210,25 @@ export const routeCoverage: Record<string, Coverage> = {
   'surprises.show': {
     scenario: 'SEC-2 every page of {who} is the same whether gifts are reserved or not',
   },
+  'notifications.index': {
+    scenario: 'SEC-2 every page of {who} is the same whether gifts are reserved or not',
+  },
+  'notifications.open': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
+  'notifications.readAll': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
+  'push_subscriptions.store': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
+  'push_subscriptions.destroy': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
   'gifts.index': {
     scenario: 'GFT-6 the gifts of a Person tell {who} nothing of what this Person gives them',
   },

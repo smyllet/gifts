@@ -11,6 +11,13 @@ import {
   withVariant,
   type Current,
 } from './gift_copy.js'
+import {
+  countUnread,
+  markRead,
+  readNotifications,
+  tellAppointment,
+  tellGivers,
+} from './notifications.js'
 import Reservation, { type ReservationStatus, type Snapshot } from './reservation.js'
 import type { ReadSurprise, Surprise } from './surprise.js'
 import type { Viewer } from './viewer.js'
@@ -276,8 +283,11 @@ export class SecrecyService {
     return null
   }
 
-  static async release(trx: TransactionClientContract, { id }: Reservation) {
-    await trx.from('reservations').where('id', id).delete()
+  /** With `actorId`, an Admin releases what someone else gives: the giver has to know. */
+  static async release(trx: TransactionClientContract, { id }: Reservation, actorId?: string) {
+    const reservation = () => trx.from('reservations').where('id', id)
+    if (actorId) await tellGivers(trx, actorId, 'reservation_released', reservation())
+    await reservation().delete()
   }
 
   /**
@@ -508,20 +518,24 @@ export class SecrecyService {
   ) {
     const me = this.person(viewer)
     if (!me) return
-    await trx
-      .from('surprises')
-      .where('id', id)
-      .update({
-        title: input.title,
-        note: input.note,
-        updated_at: now(),
-        ...(await columns(trx, me, input, current, 'imageId')),
-      })
+    await this.changing(trx, me, 'surprise_id', id, async () => {
+      await trx
+        .from('surprises')
+        .where('id', id)
+        .update({
+          title: input.title,
+          note: input.note,
+          updated_at: now(),
+          ...(await columns(trx, me, input, current, 'imageId')),
+        })
+    })
   }
 
   /** Whoever offered it keeps what they reserved, as for a Wish. */
-  static async removeSurprise(trx: TransactionClientContract, { id }: Surprise) {
-    await this.withdraw(trx, 'surprise_id', trx.from('surprises').where('id', id))
+  static async removeSurprise(trx: TransactionClientContract, viewer: Viewer, { id }: Surprise) {
+    const me = this.person(viewer)
+    if (!me) return
+    await this.withdraw(trx, me, 'surprise_id', trx.from('surprises').where('id', id))
     await trx.from('surprises').where('id', id).delete()
   }
 
@@ -572,35 +586,93 @@ export class SecrecyService {
   }
 
   /**
+   * Runs a change of a Wish and tells whoever offers it, unless nothing they compare has changed:
+   * see `compared`. The queries are the same whether it is reserved or not.
+   */
+  static changingWish(
+    trx: TransactionClientContract,
+    actorId: string,
+    wishId: string,
+    change: () => Promise<void>
+  ): Promise<void> {
+    return this.changing(trx, actorId, 'wish_id', wishId, change)
+  }
+
+  private static async changing(
+    trx: TransactionClientContract,
+    actorId: string,
+    column: Giftable['column'],
+    id: string,
+    change: () => Promise<void>
+  ): Promise<void> {
+    const state = async () => {
+      const table = column === 'wish_id' ? 'wishes' : 'surprises'
+      const gift = await trx.query<Described>().from(table).where('id', id).firstOrFail()
+      return fingerprint(described(gift, await variantsOf(trx, [id])), null)
+    }
+    const before = await state()
+    await change()
+    if ((await state()) === before) return
+    const reservations = trx.from('reservations').where(column, id)
+    await tellGivers(trx, actorId, 'wish_changed', reservations, { onlyIfVisible: true })
+  }
+
+  /**
    * Notes a Wish as received, or takes it back. Whoever offers it keeps their Reservation: like the
    * methods below, it returns nothing that would tell the caller there is one.
    */
   static async receiveWish(
     trx: TransactionClientContract,
     wishId: string,
-    received: boolean
+    received: boolean,
+    actorId: string
   ): Promise<void> {
-    await trx
+    const changed = await trx
       .from('wishes')
       .where('id', wishId)
       .if(received, (wish) => wish.whereNull('received_at'))
       .update({ received_at: received ? now() : null })
+    if (!received || !Number(changed)) return
+    const reservations = trx.from('reservations').where('wish_id', wishId)
+    await tellGivers(trx, actorId, 'wish_received', reservations, { onlyIfVisible: true })
+  }
+
+  /** Tells the managed Person and their new Managers: nothing here is a Secret, but the center is. */
+  static appointed(
+    trx: TransactionClientContract,
+    actorId: string,
+    managedId: string,
+    managerIds: string[]
+  ) {
+    return tellAppointment(trx, actorId, managedId, managerIds)
   }
 
   // Called before a deletion that empties `wish_id` or `surprise_id`. They return nothing, so that
   // the caller cannot answer differently when something was proposed or reserved.
 
-  static withdrawWish(trx: TransactionClientContract, wishId: string): Promise<void> {
-    return this.withdraw(trx, 'wish_id', trx.from('wishes').where('id', wishId))
+  static withdrawWish(
+    trx: TransactionClientContract,
+    wishId: string,
+    actorId: string
+  ): Promise<void> {
+    return this.withdraw(trx, actorId, 'wish_id', trx.from('wishes').where('id', wishId))
   }
 
-  static withdrawList(trx: TransactionClientContract, listId: string): Promise<void> {
-    return this.withdrawLists(trx, trx.from('lists').where('id', listId))
+  static withdrawList(
+    trx: TransactionClientContract,
+    listId: string,
+    actorId: string
+  ): Promise<void> {
+    return this.withdrawLists(trx, actorId, trx.from('lists').where('id', listId))
   }
 
   /** Before their Recipient goes, all their gifts get one mark: see `recipientGone`. */
-  static async withdrawPerson(trx: TransactionClientContract, personId: string): Promise<void> {
-    await this.withdrawLists(trx, trx.from('lists').where('person_id', personId))
+  static async withdrawPerson(
+    trx: TransactionClientContract,
+    personId: string,
+    actorId: string
+  ): Promise<void> {
+    await this.withdrawLists(trx, actorId, trx.from('lists').where('person_id', personId))
     await trx
       .from('reservations')
       .where('recipient_person_id', personId)
@@ -611,30 +683,53 @@ export class SecrecyService {
 
   private static async withdrawLists(
     trx: TransactionClientContract,
+    actorId: string,
     lists: ReturnType<TransactionClientContract['from']>
   ): Promise<void> {
     const rows = await lists.select('id')
     const ids = rows.map(({ id }) => id)
-    await this.withdraw(trx, 'wish_id', trx.from('wishes').whereIn('list_id', ids))
-    await this.withdraw(trx, 'surprise_id', trx.from('surprises').whereIn('list_id', ids))
+    await this.withdraw(trx, actorId, 'wish_id', trx.from('wishes').whereIn('list_id', ids))
+    await this.withdraw(trx, actorId, 'surprise_id', trx.from('surprises').whereIn('list_id', ids))
   }
 
   private static async withdraw(
     trx: TransactionClientContract,
+    actorId: string,
     column: Giftable['column'],
     gifts: ReturnType<TransactionClientContract['from']>
   ): Promise<void> {
-    await trx
-      .from('reservations')
-      .whereIn(column, gifts.select('id'))
-      .update({
-        withdrawn_at: now(),
-        updated_at: now(),
-        // Its identifier goes with the Surprise: the copy has to say what it was.
-        ...(column === 'surprise_id' && {
-          snapshot: trx.raw("json_set(snapshot, '$.surprise', json('true'))"),
-        }),
-      })
+    const reservations = trx.from('reservations').whereIn(column, gifts.select('id'))
+    await tellGivers(trx, actorId, 'wish_withdrawn', reservations.clone())
+    await reservations.update({
+      withdrawn_at: now(),
+      updated_at: now(),
+      // Its identifier goes with the Surprise: the copy has to say what it was.
+      ...(column === 'surprise_id' && {
+        snapshot: trx.raw("json_set(snapshot, '$.surprise', json('true'))"),
+      }),
+    })
+  }
+
+  /** The notifications of this reader, the most recent first, 30 a page. */
+  static async notifications(client: QueryClientContract, viewer: Viewer, page: number) {
+    const me = this.person(viewer)
+    return me ? readNotifications(client, me, page) : { more: false, notifications: [] }
+  }
+
+  static async unreadNotifications(client: QueryClientContract, viewer: Viewer) {
+    const me = this.person(viewer)
+    return me ? countUnread(client, me) : 0
+  }
+
+  /** Marks it as read, and returns what it leads to: `null` for one that is not theirs. */
+  static async openNotification(trx: TransactionClientContract, viewer: Viewer, id: string) {
+    const me = this.person(viewer)
+    return me ? markRead(trx, me, id) : null
+  }
+
+  static async readNotifications(trx: TransactionClientContract, viewer: Viewer) {
+    const me = this.person(viewer)
+    if (me) await markRead(trx, me)
   }
 
   private static async readReservations(
@@ -721,9 +816,8 @@ function description({ id, name, price_cents: priceCents, url, image_id: imageId
   return { id, name, priceCents, url, imageId }
 }
 
-function compared(gift: Described, variants: Variant[], reservation: Reservation) {
-  const { snapshot, variantId, status } = reservation
-  const state: Current = {
+function described(gift: Described, variants: Variant[]): Current {
+  return {
     title: gift.title,
     note: gift.note,
     url: gift.url,
@@ -731,6 +825,11 @@ function compared(gift: Described, variants: Variant[], reservation: Reservation
     imageId: gift.image_id,
     variants: variants.map(description),
   }
+}
+
+function compared(gift: Described, variants: Variant[], reservation: Reservation) {
+  const { snapshot, variantId, status } = reservation
+  const state = described(gift, variants)
   return {
     state,
     variants,

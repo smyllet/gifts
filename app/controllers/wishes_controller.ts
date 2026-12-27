@@ -120,15 +120,17 @@ export default class WishesController {
     const typed = await updateWishValidator.validate(ctx.request.body(), this.messages(ctx))
     return formRefusals(ctx, () =>
       changeListOfWish(ctx, async (trx, wish, me) => {
-        await changeWish(trx, me, wish, this.input(typed))
+        await SecrecyService.changingWish(trx, me, wish.id, () =>
+          changeWish(trx, me, wish, this.input(typed))
+        )
         return { message: ctx.i18n.t('wishes.saved') }
       })
     )
   }
 
   destroy(ctx: HttpContext) {
-    return changeListOfWish(ctx, async (trx, wish) => {
-      await SecrecyService.withdrawWish(trx, wish.id)
+    return changeListOfWish(ctx, async (trx, wish, me) => {
+      await SecrecyService.withdrawWish(trx, wish.id, me)
       await trx.from('wishes').where('id', wish.id).delete()
       return {
         href: router.urlBuilder.urlFor('lists.show', { id: wish.list_id }),
@@ -150,8 +152,8 @@ export default class WishesController {
 
   async received(ctx: HttpContext) {
     const { isReceived } = await receivedValidator.validate(ctx.request.body(), this.messages(ctx))
-    return changeListOfWish(ctx, async (trx, wish) => {
-      await SecrecyService.receiveWish(trx, wish.id, isReceived)
+    return changeListOfWish(ctx, async (trx, wish, me) => {
+      await SecrecyService.receiveWish(trx, wish.id, isReceived, me)
       return { message: ctx.i18n.t(isReceived ? 'wishes.noted_received' : 'wishes.not_received') }
     })
   }

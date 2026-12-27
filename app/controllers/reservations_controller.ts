@@ -31,8 +31,8 @@ export default class ReservationsController {
   destroy(ctx: HttpContext) {
     return this.change(
       ctx,
-      async (trx, reservation) => {
-        await SecrecyService.release(trx, reservation)
+      async (trx, reservation, _viewer, admin) => {
+        await SecrecyService.release(trx, reservation, admin)
         return { message: ctx.i18n.t('reservations.released') }
       },
       { admin: true }
@@ -48,7 +48,9 @@ export default class ReservationsController {
     run: (
       trx: TransactionClientContract,
       reservation: OpenReservation['reservation'],
-      viewer: Viewer
+      viewer: Viewer,
+      /** The Admin, when they act on what someone else gives. */
+      admin?: string
     ) => Promise<T>,
     { admin = false } = {}
   ) {
@@ -60,7 +62,7 @@ export default class ReservationsController {
       if (!found) return notFound(ctx)
       if (!found.acted && !(admin && isAdmin))
         return ctx.response.forbidden({ message: ctx.i18n.t('reservations.forbidden') })
-      return run(trx, found.reservation, viewer)
+      return run(trx, found.reservation, viewer, found.acted ? undefined : me)
     })
   }
 }

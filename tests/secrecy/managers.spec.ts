@@ -50,6 +50,8 @@ test('Manager writes and subsequent protected pages expose only relationship dat
           await db.from('reservations').delete()
           await db.from('lists').whereIn('id', listIds).delete()
           await managerRows(memberPerson.id).delete()
+          // The writes under test tell the new Manager: the next world starts without it.
+          await db.from('notifications').delete()
         }
       },
       async () => {

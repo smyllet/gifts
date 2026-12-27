@@ -10,6 +10,7 @@ import { PassThrough } from 'node:stream'
 import { buffer } from 'node:stream/consumers'
 import { setTimeout } from 'node:timers/promises'
 import { promisify } from 'node:util'
+import { generateVAPIDKeys } from 'web-push'
 
 const run = promisify(execFile)
 
@@ -22,6 +23,16 @@ async function allocatePort() {
   await closed
   if (!address || typeof address === 'string') throw new Error('Could not allocate a TCP port')
   return address.port
+}
+
+/** Drawn for each run: no key is ever kept in the repository. */
+function vapidEnvironment() {
+  const { publicKey, privateKey } = generateVAPIDKeys()
+  return {
+    VAPID_PUBLIC_KEY: publicKey,
+    VAPID_PRIVATE_KEY: privateKey,
+    VAPID_SUBJECT: 'mailto:gifts@example.test',
+  }
 }
 
 export async function startProductionServer({ trustedProxies }: { trustedProxies?: string } = {}) {
@@ -221,6 +232,7 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
       TRUSTED_PROXIES: trustedProxies ?? '',
       SESSION_DRIVER: 'database',
       STORAGE_PATH: join(directory, 'storage'),
+      ...vapidEnvironment(),
       // Read by the fixture routes only.
       FIXTURE_SITE_PORT: String(siteAddress.port),
       FIXTURE_SITE_CA: join(directory, 'localhost.crt'),
