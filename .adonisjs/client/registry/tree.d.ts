@@ -103,6 +103,15 @@ export interface ApiDefinition {
     show: typeof routes['gifts.show']
     acknowledge: typeof routes['gifts.acknowledge']
   }
+  notifications: {
+    index: typeof routes['notifications.index']
+    readAll: typeof routes['notifications.readAll']
+    open: typeof routes['notifications.open']
+  }
+  pushSubscriptions: {
+    store: typeof routes['push_subscriptions.store']
+    destroy: typeof routes['push_subscriptions.destroy']
+  }
   me: {
     show: typeof routes['me.show']
     update: typeof routes['me.update']

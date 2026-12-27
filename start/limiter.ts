@@ -32,3 +32,8 @@ export const throttleLinkPreviews = limiter.define('link-previews', ({ auth }) =
     .usingKey(auth.user!.id)
     .limitExceeded((error) => error.t('wishes.fill_limit'))
 )
+
+// Each one looks up a name chosen by a browser.
+export const throttlePushSubscriptions = limiter.define('push-subscriptions', ({ auth }) =>
+  limiter.allowRequests(30).every('1 hour').usingKey(auth.user!.id)
+)

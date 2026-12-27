@@ -171,7 +171,7 @@ Ces deux tables ne sont lues que par `app/secrecy/`.
 | `read_at` | date, null | |
 
 ### `push_subscriptions`
-`account_id` (cascade), `session_id` (sans clé étrangère : le service qui ferme une session supprime aussi son abonnement), `endpoint` (unique), `p256dh`, `auth`.
+`account_id` (cascade), `session_id` (sans clé étrangère : la table `sessions` est celle du paquet ; un déclencheur, `push_subscriptions_end`, supprime l'abonnement avec la session, quel que soit le chemin qui la ferme), `endpoint` (unique), `p256dh`, `auth`.
 
 ## Tables des paquets
 `sessions` (`@adonisjs/session`) et `rate_limits` (`@adonisjs/limiter`), selon leurs migrations.

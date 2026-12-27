@@ -43,6 +43,8 @@ new Ignitor(APP_ROOT, { importer: IMPORTER })
     const { runMaintenanceDaily } = await import('#services/maintenance')
     const { default: app } = await import('@adonisjs/core/services/app')
     app.terminating(runMaintenanceDaily())
+    const { stopPushes } = await import('#services/push')
+    app.terminating(stopPushes)
     const { default: env } = await import('#start/env')
     if (env.get('NODE_ENV') === 'production' && !env.get('TRUSTED_PROXIES')?.trim()) {
       const { default: logger } = await import('@adonisjs/core/services/logger')

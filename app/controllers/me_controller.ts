@@ -8,6 +8,8 @@ import { avatarLabels } from '#services/person_appearance'
 import { accountSessionIsActive, accountTransaction } from '#services/account_session'
 import { installHelp } from '#services/install_help'
 import { managedBy, managerChoices, managersFor } from '#services/managers'
+import { inNeutralView, isNeutral } from '#services/neutral_view'
+import { pushOffer } from '#services/notification_presenter'
 import { pageShell } from '#services/page_shell'
 import { revokeOtherSessions } from '#services/revoke_sessions'
 
@@ -68,8 +70,13 @@ export default class MeController {
     const managers = await managersFor(db.connection(), account.personId)
     const managedPeople = await managedBy(account.personId)
     const choices = await managerChoices(account.personId, true)
+    // Both in one state, as everywhere: nothing about notifications next to a Recipient.
+    const push = await db.transaction(async (trx) =>
+      isNeutral(ctx) || (await inNeutralView(ctx, trx)) ? null : pushOffer(ctx, trx)
+    )
     return inertia.render('me/show', {
       ...pageShell(ctx),
+      push,
       managers: managers.map((manager) => ({
         ...manager,
         deleteUrl: url.urlFor('me.managers.destroy', { managerId: manager.id }),

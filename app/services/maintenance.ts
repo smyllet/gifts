@@ -10,6 +10,8 @@ export async function runMaintenance() {
       await trx.from(table).where('expires_at', '<=', now).delete()
     }
     await trx.from('rate_limits').where('expire', '<=', now).delete()
+    const longAgo = new Date(now - 90 * 24 * 60 * 60 * 1000).toISOString()
+    await trx.from('notifications').where('read_at', '<', longAgo).delete()
   })
   await deleteUnusedImages()
 }

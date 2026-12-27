@@ -21,18 +21,33 @@ Rien d'autre en v1 : pas de notification pour une nouvelle Liste, un nouveau Sou
 - `wish_changed` et `wish_received` ne sont pas créées si la Personne qui offre ne voit plus la Liste ([perte d'accès](07-reservations.md#perte-daccès)). `wish_withdrawn` l'est toujours.
 - L'auteur de l'action n'est pas prévenu de sa propre action.
 - La notification est créée dans la même transaction que l'action. Le push part après, et son échec ne change rien à l'action ni à sa réponse.
-- Plusieurs modifications non lues du même Souhait n'en font qu'une, remise en haut.
+- Plusieurs modifications non lues du même Souhait n'en font qu'une, remise en haut. Il en va de même pour chaque type : une notification non lue par type et par Réservation.
+- `wish_changed` n'est créée que si ce que la copie compare a changé : enregistrer un formulaire sans rien changer, ou modifier un champ qui n'y figure pas, ne prévient personne.
+- La réponse, sa durée et son erreur éventuelle sont les mêmes que quelqu'un soit prévenu ou non. Personne à prévenir : aucune trace, ni en base ni au journal.
 
 ### Centre de notifications
 - La cloche indique s'il y a du nouveau, avec le nombre. Les plus récentes d'abord, 30 par page. En ouvrir une la marque lue et mène au cadeau. « Tout marquer comme lu ».
 - Dans l'application, le texte est complet : « Léa a modifié *Le Petit Prince* ». Au moment d'afficher, le droit de lire chaque notification est revérifié : celle d'une Réservation dont je suis le Destinataire est ignorée, même si elle existait par erreur.
-- Une notification libérée par un Admin reste lisible après la disparition de la Réservation.
+- Une notification libérée par un Admin reste lisible après la disparition de la Réservation. L'ouvrir mène à la Liste ; si elle n'est plus visible, on reste dans le centre.
+- Le droit de lire est revérifié à l'affichage, au comptage, à l'ouverture et à « Tout marquer comme lu », dans la même transaction que la lecture. Il porte aussi sur la Personne gérée : celui qui n'est plus son Manager ne lit plus ce qui la concerne.
+- Sans nouveauté, aucun nombre n'est envoyé : « rien de nouveau » et « Vue neutre » donnent les mêmes données.
+
+### Vue neutre
+Une Notification peut venir d'une Réservation : en [Vue neutre](05-lists.md#vue-neutre), le Destinataire peut regarder l'écran.
+
+- Ni nombre, ni pastille, ni indication de nouveauté, sur aucune page, à l'écran comme dans les données envoyées. La cloche et le lien restent, comme s'il n'y avait rien.
+- Le centre de notifications n'affiche ni ne lit aucune notification : c'est un écran neutre, avec « Quitter la vue neutre ». La carte du push n'y est pas, ni dans Moi.
+- Ouvrir une notification, « Tout marquer comme lu », activer et désactiver le push reçoivent le même 409 que les autres actions, sans que l'identifiant soit cherché.
+- Un onglet ouvert avant l'entrée, ou une page gardée dans l'historique, ne montre pas son nombre : la page est demandée de nouveau avant d'être affichée.
+- Aucun push n'est envoyé à une session en Vue neutre. Il est perdu, pas retardé : la notification attend dans le centre.
 
 ### Push
 - Proposé dans Moi et dans le centre de notifications, jamais à l'ouverture. L'autorisation du navigateur n'est demandée qu'après un geste.
 - Texte **toujours identique** : « Gifts : tu as du nouveau ». Ni nom, ni cadeau, ni Liste, dans le contenu envoyé comme dans l'affichage. Il ouvre le centre de notifications.
 - Au plus un push par Compte toutes les 10 minutes (`@adonisjs/limiter`, clé par Compte).
-- Un abonnement par appareil, supprimé à la déconnexion, à la fermeture de sa session, et quand le service de push répond 404 ou 410.
+- Un abonnement par appareil, supprimé à la déconnexion, à la fermeture de sa session, au retrait de l'appareil, à la suppression du Compte, et quand le service de push répond 404 ou 410. Un appareil qui change de Compte ne reçoit plus rien pour l'ancien.
+- Le service worker affiche lui-même ce texte et ouvre cette adresse, sans lire le contenu reçu : un contenu illisible ou falsifié ne change rien.
+- Chaque envoi dure 10 secondes au plus, et 4 au plus partent en même temps. Rien n'est renvoyé après un échec.
 - Sans clés VAPID, tout fonctionne sauf le push, et l'interface ne le propose pas.
 - L'adresse d'abonnement est fournie par le navigateur : elle n'est acceptée qu'en `https` et passe par les contrôles d'adresse de la feature [11](11-link-preview.md#sécurité), à l'inscription **et à chaque envoi**, avec le même agent HTTP.
 

@@ -371,3 +371,19 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - « Vide » se juge à l'arrivée de la réponse : ce qui a été saisi pendant l'attente est gardé. Changer le lien, enregistrer ou fermer le formulaire abandonne la lecture.
 - Pour une Variante, le titre de la page remplit le nom, coupé à 80 caractères.
 - Les données de démo ont déjà des liens, vers `exemple.test` qui n'existe pas : elles montrent le bouton et l'échec. Un remplissage réussi demande un vrai site.
+
+## L17 — Notifications et push
+
+- **Vue neutre (constat I3)** : « rien de nouveau » et « Vue neutre » donnent les mêmes données, `unread` absent et non 0 : un zéro dirait qu'on a compté. Le centre est l'écran neutre commun, avec « Quitter » ; chaque écriture reçoit le 409 commun, avant toute lecture. Une page ordinaire qui portait un nombre, laissée dans un onglet ou dans l'historique, est redemandée par la garde du `<head>`, comme une Liste.
+- `wish_changed` n'est créée que si l'empreinte de ce que la copie compare change. Un enregistrement sans changement aurait prévenu pour rien, et « Mes cadeaux » n'aurait eu aucune différence à montrer.
+- Le titre d'une notification est celui de la copie réservée, seul connu de celui qui offre ; l'auteur est la Personne qui agit, Admin compris. Les noms sont écrits dans la notification, donc lisibles après toute suppression.
+- `reservation_released` n'est créée que si un Admin libère ce que quelqu'un d'autre offre : celui qui rend son propre cadeau le sait. L'ouvrir mène à la Liste, pour réserver de nouveau, ou au centre si elle n'est plus visible.
+- Les requêtes de création sont les mêmes qu'il y ait quelqu'un à prévenir ou non, regroupées par `json_each` : le Destinataire attend peut-être la réponse. Pour la même raison, le push part une seconde après la validation, hors de la requête : chiffrer occupe le processus.
+- Les abonnements suivent leur session par un déclencheur SQLite. Une session se ferme en plusieurs endroits, dont le paquet de sessions et l'entretien : un appel à ne pas oublier dans chacun aurait fini par manquer. L'envoi revérifie que la session est ouverte et appartient encore au Compte.
+- Aucun push vers une session en Vue neutre : le message, même générique, dirait qu'il y a du nouveau. Il n'est pas retardé, car il arriverait à la sortie sans rapport avec un fait récent.
+- 4 envois à la fois, 10 secondes chacun, gardés 24 heures par le service de push si l'appareil est éteint. Rien n'est gardé en base : un arrêt du serveur perd les push en attente, jamais les notifications.
+- `web-push` ne fait que chiffrer et signer. Son propre envoi résoudrait de nouveau le nom : la requête passe par `LinkReader`, avec les contrôles et la connexion de L15. Toute adresse refusée donne la même réponse. Le journal ne contient ni l'adresse ni le message d'erreur : l'adresse suffit à joindre l'appareil.
+- L'inscription demande le nom au DNS : 30 par heure et par Compte.
+- Cliquer sur le push ouvre une fenêtre sur le centre, sans toucher aux pages ouvertes : une saisie en cours serait perdue.
+- La carte du push n'apparaît que si le navigateur sait recevoir. Les pages d'administration n'ont pas de cloche sur téléphone, comme les maquettes : avec un texte agrandi, le bouton de la page n'y tenait plus.
+- Chromium piloté refuse toute autorisation de notification : les tests remplacent l'autorisation, l'abonnement et l'affichage, et remettent le contenu au vrai service worker par le protocole de Chromium. Le chiffrement et l'envoi sont éprouvés avec un vrai serveur HTTPS local, qui déchiffre.

@@ -54,6 +54,11 @@ export type ScannedRoutes = {
     'gifts.index': { paramsTuple?: []; params?: {} }
     'gifts.show': { paramsTuple: [ParamValue]; params: {'reservationId': ParamValue} }
     'gifts.acknowledge': { paramsTuple: [ParamValue]; params: {'reservationId': ParamValue} }
+    'notifications.index': { paramsTuple?: []; params?: {} }
+    'notifications.readAll': { paramsTuple?: []; params?: {} }
+    'notifications.open': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'push_subscriptions.store': { paramsTuple?: []; params?: {} }
+    'push_subscriptions.destroy': { paramsTuple?: []; params?: {} }
     'me.show': { paramsTuple?: []; params?: {} }
     'me.update': { paramsTuple?: []; params?: {} }
     'me.managers.store': { paramsTuple?: []; params?: {} }
@@ -105,6 +110,7 @@ export type ScannedRoutes = {
     'images.show': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'size': ParamValue} }
     'gifts.index': { paramsTuple?: []; params?: {} }
     'gifts.show': { paramsTuple: [ParamValue]; params: {'reservationId': ParamValue} }
+    'notifications.index': { paramsTuple?: []; params?: {} }
     'me.show': { paramsTuple?: []; params?: {} }
     'dev_login.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'admin/people.index': { paramsTuple?: []; params?: {} }
@@ -133,6 +139,7 @@ export type ScannedRoutes = {
     'images.show': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'size': ParamValue} }
     'gifts.index': { paramsTuple?: []; params?: {} }
     'gifts.show': { paramsTuple: [ParamValue]; params: {'reservationId': ParamValue} }
+    'notifications.index': { paramsTuple?: []; params?: {} }
     'me.show': { paramsTuple?: []; params?: {} }
     'dev_login.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'admin/people.index': { paramsTuple?: []; params?: {} }
@@ -156,6 +163,9 @@ export type ScannedRoutes = {
     'images.store': { paramsTuple?: []; params?: {} }
     'link_previews.store': { paramsTuple?: []; params?: {} }
     'gifts.acknowledge': { paramsTuple: [ParamValue]; params: {'reservationId': ParamValue} }
+    'notifications.readAll': { paramsTuple?: []; params?: {} }
+    'notifications.open': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'push_subscriptions.store': { paramsTuple?: []; params?: {} }
     'me.managers.store': { paramsTuple?: []; params?: {} }
     'me.devices.store': { paramsTuple?: []; params?: {} }
     'sessions.destroy': { paramsTuple?: []; params?: {} }
@@ -189,6 +199,7 @@ export type ScannedRoutes = {
     'surprises.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'reservations.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'neutral_view.destroy': { paramsTuple?: []; params?: {} }
+    'push_subscriptions.destroy': { paramsTuple?: []; params?: {} }
     'me.managers.destroy': { paramsTuple: [ParamValue]; params: {'managerId': ParamValue} }
     'me.managed.destroy': { paramsTuple: [ParamValue]; params: {'personId': ParamValue} }
     'me.devices.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

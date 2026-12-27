@@ -153,6 +153,9 @@ test('No fixed bar hides what the keyboard reaches on a Wish at {width}x{height}
     const links = page.getByRole('link', { name: /Voir sur exemple.test/ })
     assert.equal(await links.count(), 9)
     const back = page.locator('.page-back')
+    // The bell of the header, on a phone only: it is one more stop on the way.
+    const bell =
+      width < 768 ? [page.locator('.topbar').getByRole('link', { name: 'Notifications' })] : []
     const action = page.getByRole('button', { name: 'Je l’offre : Écharpe' })
     const hidden: Array<[string, number, number]> = []
     const walk = async (press: 'Tab' | 'Shift+Tab', stops: Locator[]) => {
@@ -165,8 +168,8 @@ test('No fixed bar hides what the keyboard reaches on a Wish at {width}x{height}
     }
     await tabTo(back)
     const all = await links.all()
-    await walk('Tab', [...all, action])
-    await walk('Shift+Tab', [...all.toReversed(), back])
+    await walk('Tab', [...bell, ...all, action])
+    await walk('Shift+Tab', [...all.toReversed(), ...bell, back])
     assert.deepEqual(hidden, [])
     assert.deepEqual(errors, [])
   })

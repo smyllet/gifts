@@ -69,6 +69,8 @@ const hasAction = computed(() =>
       <Button as-child variant="ghost" class="page-back">
         <Link :href="back.href"><ArrowLeft aria-hidden="true" />{{ back.text }}</Link>
       </Button>
+    </template>
+    <template #actions>
       <GiftMenu
         :label="state.actionsLabel"
         :more="Boolean(gift.origin)"

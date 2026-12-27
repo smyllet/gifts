@@ -28,6 +28,12 @@ services:
       # Adresses ou réseaux CIDR des relais de confiance, séparés par des virgules :
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:?Renseigner les adresses des proxys de confiance}
       STORAGE_PATH: /app/storage
+      # Facultatif, pour les notifications push : les trois ou aucune.
+      # Clés : docker run --rm --entrypoint node_modules/.bin/web-push ghcr.io/smyllet/gifts:latest generate-vapid-keys
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      # Adresse du responsable de l'instance, en mailto: ou https://
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
     volumes:
       # Contient db.sqlite3, images/ et backups/
       - gifts_storage:/app/storage

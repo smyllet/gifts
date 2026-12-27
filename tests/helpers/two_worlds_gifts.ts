@@ -3,6 +3,7 @@ import limiter from '@adonisjs/limiter/services/main'
 import db from '@adonisjs/lucid/services/db'
 import { demoPeople } from '#services/demo_account'
 import { appoint, joinGroup, makeList, openAccount } from './lists.js'
+import { makeNotification } from './notifications.js'
 import { makeReservation } from './reservations.js'
 import { makeShareLink } from './shares.js'
 import { makeSurprise } from './surprises.js'
@@ -53,6 +54,8 @@ const names = [
   'surpriseOldGift',
   'surpriseLostGift',
   'surpriseWithdrawnGift',
+  'notice',
+  'giftNotice',
 ] as const
 export type GiftIds = Record<(typeof names)[number], UUID>
 
@@ -102,6 +105,17 @@ const witnesses = {
   variant: { name: 'CANARY-VARIANT', priceCents: 100, url: null, imageId: null },
 }
 
+/** An unread notification of `personId` on a gift for `recipientId`. */
+export const makeGiftNotice = (personId: string, recipientId: string, ids: GiftIds) =>
+  makeNotification(personId, {
+    id: ids.giftNotice,
+    type: 'wish_received',
+    reservation_id: ids.reservedGift,
+    recipient_person_id: recipientId,
+    list_id: ids.list,
+    data: JSON.stringify({ author: 'CANARY-AUTHOR', title: 'CANARY-NOTICE' }),
+  })
+
 const surprise = {
   note: 'CANARY-SURPRISE-NOTE',
   url: 'https://canary.test/CANARY-SURPRISE-URL',
@@ -110,7 +124,8 @@ const surprise = {
 
 /**
  * Lists of `recipientId` in every state, seen by a member and a giver of their Group, and by another
- * giver who has left it. World B adds the Reservations and the Surprises, and nothing else.
+ * giver who has left it. World B adds the Reservations, the Surprises and a notification about one of
+ * them, and nothing else.
  */
 export async function prepareGifts(
   world: 'A' | 'B',
@@ -123,6 +138,8 @@ export async function prepareGifts(
     // The tests of the suite all sign in from the same address.
     await limiter.clear()
     for (const table of [
+      'notifications',
+      'push_subscriptions',
       'reservations',
       'surprises',
       'managers',
@@ -184,6 +201,13 @@ export async function prepareGifts(
   await makeWish(ids.doomed, 'Panier', { id: ids.lost })
   await makeWish(ids.theirList, 'Carnet', { id: ids.theirs })
 
+  // The Recipient has one of their own in both worlds: a number, a page and an action to compare.
+  await makeNotification(recipientId, {
+    id: ids.notice,
+    type: 'manager_added',
+    data: JSON.stringify({ author: 'Rosétoile', managed: 'Plumevent' }),
+  })
+
   if (world === 'B') {
     const add = makeReservation
     await add(ids.giver, ids.reserved, { id: ids.reservedGift }, witnesses)
@@ -227,6 +251,8 @@ export async function prepareGifts(
       .where('id', ids.surpriseWithdrawnGift)
       .update({ surprise_id: null, withdrawn_at: new Date().toISOString() })
     await db.from('surprises').where('id', removed).delete()
+    // Never written by the application: what if it reached the Recipient all the same?
+    await makeGiftNotice(recipientId, recipientId, ids)
   }
   return clear
 }

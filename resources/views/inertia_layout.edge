@@ -35,8 +35,11 @@
           location.reload()
         }
 
-        /** `false` for an ordinary page of a List, whose Secrets the neutral view takes away. */
-        let neutral = {{{ js.stringify(page.props.neutral?.active ?? null) }}}
+        /**
+         * `false` for an ordinary page of a List, whose Secrets the neutral view takes away, and for
+         * any page that tells what is new.
+         */
+        let neutral = {{{ js.stringify(page.props.neutral?.active ?? (page.props.unread ? false : null)) }}}
 
         // The server makes no ordinary page for a browser in the neutral view. One made before can
         // still arrive, wait in the history or be on screen in another tab: it goes the same way.
@@ -103,7 +106,7 @@
             else return true
             return false
           },
-          /** `active` is only known to the pages of a List: the others show no Secret. */
+          /** `active` is only known to the pages that show a Secret or tell what is new. */
           show(marker, active, revealed) {
             shown = marker
             neutral = active

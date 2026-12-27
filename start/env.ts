@@ -14,6 +14,11 @@ const env = await Env.create(new URL('../', import.meta.url), {
   STORAGE_PATH: Env.schema.string.optional(),
 
   SESSION_DRIVER: Env.schema.enum.optional(['cookie', 'memory', 'database'] as const),
+
+  // The three of them, or none: see docs/deployment.md.
+  VAPID_PUBLIC_KEY: Env.schema.string.optional(),
+  VAPID_PRIVATE_KEY: Env.schema.string.optional(),
+  VAPID_SUBJECT: Env.schema.string.optional(),
 })
 
 const appUrlRaw = env.get('APP_URL')
@@ -41,6 +46,21 @@ if (parsedAppUrl.origin === 'null' || appUrlRaw !== parsedAppUrl.origin) {
   throw new Error(
     'Invalid environment variable APP_URL: must be a bare origin without credentials, path, query, hash, or whitespace'
   )
+}
+
+const vapid = {
+  VAPID_PUBLIC_KEY: /^[\w-]{87}$/,
+  VAPID_PRIVATE_KEY: /^[\w-]{43}$/,
+  VAPID_SUBJECT: /^(mailto:[^@\s]+@[^@\s]+|https:\/\/\S+)$/,
+}
+const names = Object.keys(vapid) as (keyof typeof vapid)[]
+if (names.some((name) => env.get(name))) {
+  for (const name of names) {
+    if (vapid[name].test(env.get(name) ?? '')) continue
+    throw new Error(
+      `Invalid environment variable ${name}: the three VAPID variables go together, see docs/deployment.md`
+    )
+  }
 }
 
 export default env

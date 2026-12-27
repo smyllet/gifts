@@ -64,8 +64,8 @@ export default class SurprisesController {
   }
 
   destroy(ctx: HttpContext) {
-    return this.change(ctx, 'destroy', async (trx, surprise) => {
-      await SecrecyService.removeSurprise(trx, surprise)
+    return this.change(ctx, 'destroy', async (trx, surprise, viewer) => {
+      await SecrecyService.removeSurprise(trx, viewer, surprise)
       return {
         href: router.urlBuilder.urlFor('lists.show', { id: surprise.list_id }),
         message: ctx.i18n.t('surprises.removed'),

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
+import { pushMessage } from '#services/push'
 import { offlinePage } from '#services/offline_page'
 
 export default class ServiceWorkerController {
@@ -12,6 +13,7 @@ export default class ServiceWorkerController {
       .slice(0, 16)
     const script = await view.render('service_worker', {
       cacheName: `gifts-${inertia.getVersion()}-${page}`,
+      push: pushMessage(),
     })
     response.header('Content-Type', 'text/javascript; charset=utf-8')
     response.header('Cache-Control', 'no-cache')

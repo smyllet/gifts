@@ -14,10 +14,12 @@ import { openLinkSite, productData, shopPage } from '#tests/helpers/link_site'
 import { appoint, makeList, pageProps, visit } from '#tests/helpers/lists'
 import { adminPerson, memberPerson, managerApi, managerSession } from '#tests/helpers/managers'
 import type { Card } from '#tests/helpers/gifts'
+import { giveKeys, makeBrowser } from '#tests/helpers/notifications'
 import { makeReservation } from '#tests/helpers/reservations'
 import {
   giftIds,
   linkOf,
+  makeGiftNotice,
   prepareGifts,
   reservationIds,
   surpriseIds,
@@ -67,7 +69,7 @@ function missedRoutes(reads: boolean, admin = false) {
 /** The part of SEC-3 that must call this route. A new route belongs to one of them. */
 function partOf(route: string) {
   if (/^surprise/.test(route)) return 'surprises'
-  if (/reservations|neutral|^gifts/.test(route)) return 'gifts'
+  if (/reservations|neutral|^gifts|^notifications|^push_/.test(route)) return 'gifts'
   if (/^list_copies|archive$|Reminder$|received$/.test(route)) return 'occasion'
   if (/^(share_links|shared_lists)\./.test(route)) return 'links'
   return /^(lists|list_orders|wishes|images|link_previews)\./.test(route) ? 'lists' : 'people'
@@ -79,7 +81,7 @@ const giftsOf = (id: string) => [`/gifts?person=${id}`, `/gifts?person=${id}&tab
 /** Every page and image the Recipient can ask for, with the status it answers. */
 function pagesOf(ids: GiftIds, reader: string, { admin = false, managed = false } = {}) {
   const pages = new Map<string, number>()
-  for (const path of ['/', '/my-lists', '/me', '/device']) pages.set(path, 200)
+  for (const path of ['/', '/my-lists', '/me', '/device', '/notifications']) pages.set(path, 200)
   for (const path of ['/gifts', '/gifts?tab=past', ...giftsOf(ids.ward)]) pages.set(path, 200)
   for (const path of giftsOf(ids.giver)) pages.set(path, managed ? 200 : 404)
   for (const id of [ids.gone, unknown]) for (const path of giftsOf(id)) pages.set(path, 404)
@@ -427,6 +429,30 @@ async function writeEverything(
       await write('delete', `/reservations/${own.id}`, {}, 200, [`/gifts/${own.id}`])
       await db.from('wishes').where('id', ids.theirs).update({ title: 'Carnet' })
     }
+
+    // Of their notifications, one on a gift for them answers like one that does not exist.
+    const refusals = new Set<string>()
+    for (const id of [ids.giftNotice, unknown, 'malformed']) {
+      const refused = await send('post', `/notifications/${id}/open`)
+      inspect(refused, 404)
+      refusals.add(refused.text())
+    }
+    assert.lengthOf(refusals, 1)
+    await write('post', `/notifications/${ids.notice}/open`, {}, 200)
+    await db.from('notifications').where('id', ids.notice).update({ read_at: null })
+    await write('post', '/notifications/read', {}, 200)
+    const takeKeys = giveKeys()
+    const site = await openLinkSite((_request, response) => response.writeHead(201).end())
+    try {
+      const { subscription } = makeBrowser('https://boutique.test/push/theirs')
+      await write('post', '/push-subscriptions', subscription, 200)
+      await write('delete', '/push-subscriptions', {}, 200)
+      const endpoint = 'https://localhost/push/theirs'
+      await write('post', '/push-subscriptions', { ...subscription, endpoint }, 422)
+    } finally {
+      await site.close()
+      takeKeys()
+    }
   }
 
   if (part === 'surprises') {
@@ -676,6 +702,12 @@ async function writeEverything(
   return observations
 }
 
+/** The only notification of this reader is unread and speaks of a gift for the Recipient. */
+async function tellReader(personId: string, ids: GiftIds) {
+  await db.from('notifications').delete()
+  await makeGiftNotice(personId, memberPerson.id, ids)
+}
+
 // The ordinary page of the same readers holds the witnesses: see SEC-5.
 test('The neutral view of {who} is the same whether gifts are reserved or not')
   .with([
@@ -692,7 +724,9 @@ test('The neutral view of {who} is the same whether gifts are reserved or not')
     const archived = manages === 'recipient' ? 200 : 404
     const gifts = [ids.free, ids.reserved, ids.bought, ids.chosen]
     const pages = [
-      ...['/', '/my-lists', '/gifts', `/lists/${ids.list}`].map((path) => [path, 200] as const),
+      ...['/', '/my-lists', '/me', '/gifts', '/notifications', `/lists/${ids.list}`].map(
+        (path) => [path, 200] as const
+      ),
       ...gifts.map((id) => [`/wishes/${id}`, 200] as const),
       [`/lists/${ids.archived}`, archived],
       [`/wishes/${ids.old}`, archived],
@@ -705,8 +739,10 @@ test('The neutral view of {who} is the same whether gifts are reserved or not')
           const clear = await prepareGifts(world, ids, memberPerson.id, person.id, reader)
           if (manages) await appoint(person.id, manages === 'giver' ? ids.giver : memberPerson.id)
           // This reader gives too: nothing says so either.
-          if (world === 'B')
+          if (world === 'B') {
             await makeReservation(person.id, ids.free, {}, { title: 'CANARY-TITLE' })
+            await tellReader(person.id, ids)
+          }
           return clear
         },
         async () => {
@@ -722,6 +758,8 @@ test('The neutral view of {who} is the same whether gifts are reserved or not')
               const answer = await visit(client, browser, page)
               inspect(answer, status)
               if (path === '/gifts') assert.notProperty(answer.body().props, 'groups')
+              if (path === '/notifications') assert.notProperty(answer.body().props, 'items')
+              if (status === 200) assert.notProperty(answer.body().props, 'unread', page)
               if (status === 200 && /^\/(lists|wishes)/.test(path)) {
                 assert.isNull(answer.body().props.secrets, page)
                 // The banner itself says that no Surprise is shown.
@@ -756,6 +794,7 @@ test('A browser in the neutral view gets no Secret at any address, nor in any an
         async (world) => {
           const clear = await prepareGifts(world, ids, memberPerson.id, person.id, reader)
           if (manages) await appoint(person.id, manages === 'giver' ? ids.giver : memberPerson.id)
+          if (world === 'B') await tellReader(person.id, ids)
           return clear
         },
         async (answered) => {
@@ -803,6 +842,19 @@ test('A browser in the neutral view gets no Secret at any address, nor in any an
           const empty = await visit(client, browser, '/gifts?view=neutral')
           inspect(empty, 200)
           assert.notProperty(empty.body().props, 'groups')
+          // Nor does their center tell that something is new, nor any page around it.
+          for (const page of ['/notifications', '/notifications?page=2']) {
+            inspect(await client.get(page).cookies(browser).redirects(0).accept('html'), 302)
+            inspect(await visit(client, browser, page), 302)
+          }
+          const center = await visit(client, browser, '/notifications?view=neutral')
+          inspect(center, 200)
+          assert.notProperty(center.body().props, 'items')
+          for (const page of ['/', '/my-lists', '/me', '/device']) {
+            const around = await visit(client, browser, page)
+            inspect(around, 200)
+            assert.notProperty(around.body().props, 'unread', page)
+          }
           // The page of a Surprise is one Secret: it answers like an unknown one.
           for (const id of [...surpriseIds(ids), unknown])
             for (const query of ['', '?page=2', '?view=neutral']) {
@@ -836,6 +888,18 @@ test('A browser in the neutral view gets no Secret at any address, nor in any an
               inspect(refused, 409)
               refusals.push(refused.text())
             }
+          for (const id of [ids.giftNotice, ids.notice, unknown, 'malformed']) {
+            const refused = await send('post', `/notifications/${id}/open`)
+            inspect(refused, 409)
+            refusals.push(refused.text())
+          }
+          for (const refused of [
+            await send('post', '/notifications/read'),
+            await send('delete', '/push-subscriptions'),
+          ]) {
+            inspect(refused, 409)
+            refusals.push(refused.text())
+          }
           // A Surprise or a Reservation is one Secret: not even its existence shows.
           for (const id of [...surpriseIds(ids), unknown])
             for (const refused of [
@@ -877,7 +941,11 @@ test('A browser in the neutral view gets no Secret at any address, nor in any an
     const clear = await prepareGifts('B', ids, memberPerson.id, person.id, reader)
     try {
       if (manages) await appoint(person.id, manages === 'giver' ? ids.giver : memberPerson.id)
+      await tellReader(person.id, ids)
       const session = await managerSession(client, person)
+      const told = await pageProps(client, session, '/notifications')
+      assert.equal(told.unread.count, 1)
+      assert.include(told.items[0].text, 'CANARY-NOTICE')
       for (const page of pages.filter((path) => !path.endsWith(ids.free))) {
         const { secrets } = await pageProps(client, session, page)
         const wishes = Object.values(secrets.wishes) as { reservation: object | null }[]
@@ -891,6 +959,64 @@ test('A browser in the neutral view gets no Secret at any address, nor in any an
     }
   })
 
+test(
+  'SEC-4 a member with an unread notification reads every page of the neutral view as without: {who}'
+)
+  .with([
+    { who: 'a member', person: member },
+    { who: 'an Admin', person: adminPerson, admin: true },
+    { who: 'the Manager of the Recipient', person: member, manages: true },
+  ])
+  .run(async ({ assert, client }, { person, manages, ...reader }) => {
+    const ids = giftIds()
+    await managerSession(client, memberPerson)
+    await managerSession(client, person)
+    const pages = [
+      ...['/', '/my-lists', '/me', '/device', '/gifts', '/notifications'],
+      ...[`/lists/${ids.list}`, `/wishes/${ids.reserved}`, linkOf(ids.list), '/no-such-page'],
+      ...(reader.admin
+        ? ['people', `people/${person.id}`, 'groups', `groups/${ids.group}`].map(
+            (path) => `/admin/${path}`
+          )
+        : []),
+    ]
+    const worlds = await withFrozenClock(() =>
+      observeTwoWorlds(
+        async (world) => {
+          // The same gifts in both worlds: only the notification differs.
+          const clear = await prepareGifts('B', ids, memberPerson.id, person.id, reader)
+          if (manages) await appoint(person.id, memberPerson.id)
+          await db.from('notifications').delete()
+          if (world === 'B') await tellReader(person.id, ids)
+          return clear
+        },
+        async (answered) => {
+          const { observations, inspect: observe } = observer(assert)
+          const inspect: typeof observe = (response, expected) => {
+            observe(response, expected)
+            answered()
+          }
+          const session = await managerSession(client, person)
+          const browser = await enterNeutralView(client, session, `/lists/${ids.list}`)
+          for (const path of pages)
+            for (const page of [path, `${path}?view=neutral`]) {
+              const loaded = await client.get(page).cookies(browser).redirects(0).accept('html')
+              inspect(loaded, loaded.status())
+              const visited = await visit(client, browser, page)
+              inspect(visited, visited.status())
+              const text = loaded.text() + visited.text()
+              assert.notInclude(text, 'CANARY-NOTICE', page)
+              assert.notInclude(text, '"unread"', page)
+            }
+          return observations
+        },
+        { fixedDraws: true }
+      )
+    )
+    assert.isAtLeast(worlds.withSecrets.filter(({ status }) => status === 200).length, 12)
+    assert.deepEqual(worlds.withoutSecrets, worlds.withSecrets)
+  })
+
 test('The Recipient reads and changes the same whether their browser is in the neutral view or not', async ({
   assert,
   client,
@@ -901,9 +1027,15 @@ test('The Recipient reads and changes the same whether their browser is in the n
   let neutral = false
   const worlds = await withFrozenClock(() =>
     observeTwoWorlds(
-      (world) => {
+      async (world) => {
         neutral = world === 'B'
-        return prepareGifts('B', ids, memberPerson.id, member.id)
+        const clear = await prepareGifts('B', ids, memberPerson.id, member.id)
+        // The neutral view tells no news: theirs is read. The one on their own gift stays unread.
+        await db
+          .from('notifications')
+          .where('id', ids.notice)
+          .update({ read_at: new Date().toISOString() })
+        return clear
       },
       async (answered) => {
         const { observations, inspect: observe } = observer(assert)

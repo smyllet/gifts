@@ -1,6 +1,7 @@
 {{-- See docs/features/12-pwa.md: only `/assets/*` and `/offline` are ever kept. --}}
 const cacheName = {{{ js.stringify(cacheName) }}}
 const offlinePath = '/offline'
+const push = {{{ js.stringify(push) }}}
 
 /** Whole and from this very address: never an error, nor the page a redirect leads to. */
 const isKeepable = (response) =>
@@ -54,4 +55,17 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return
   if (request.mode === 'navigate') event.respondWith(navigate(request))
   else if (url.pathname.startsWith('/assets/') && !url.search) event.respondWith(asset(event))
+})
+
+{{-- What a push holds is never read: the words and the address are those of this file. --}}
+self.addEventListener('push', (event) => {
+  const { registration } = self
+  event.waitUntil(
+    registration.showNotification(push.text, { icon: '/icons/192.png', tag: 'gifts-news' })
+  )
+})
+{{-- In a window of its own: a page left open can hold what someone is writing. --}}
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  event.waitUntil(self.clients.openWindow(push.url))
 })

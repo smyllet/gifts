@@ -79,6 +79,8 @@ const hasAction = computed(() =>
           <ArrowLeft aria-hidden="true" /><bdi>{{ list.name }}</bdi>
         </Link>
       </Button>
+    </template>
+    <template #actions>
       <SurpriseMenu
         :gift="gift"
         :edit="edit"

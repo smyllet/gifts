@@ -50,7 +50,8 @@ La seconde crée un **angle mort** : si Marie est la seule Manager de Papy, pers
 | Image d'un Souhait retiré par D | 404 pour D, même si elle est conservée pour la personne qui avait réservé |
 | « Mes cadeaux » de Papy, lus par sa Manager Marie | Les cadeaux destinés à Marie n'y figurent pas, et rien ne signale leur absence |
 | Notifications | Jamais créées pour D si elles portent sur un cadeau qui lui est destiné, même quand D est Manager de la personne qui offre |
-| Notification push | Texte générique : ni nom, ni cadeau, ni Liste |
+| Notification push | Texte générique : ni nom, ni cadeau, ni Liste. Rien n'est envoyé à une session en Vue neutre |
+| Nombre de notifications non lues | En Vue neutre, ni nombre ni indication de nouveauté, sur aucune page ([13](features/13-notifications.md#vue-neutre)) |
 | Suppression d'une Personne, d'un Groupe, retrait d'un Manager | Le texte n'indique jamais « elle avait réservé quelque chose » |
 | Lien copié dans une messagerie | L'aperçu ne contient que le nom de la Liste et celui de D |
 | Historique du navigateur | Chiffré, et vidé à la déconnexion et par chaque page neutre d'une Liste ou d'un Souhait, donc dès l'entrée en Vue neutre (Inertia `encryptHistory` et `clearHistory`). Un navigateur en Vue neutre ne **reçoit** plus aucune page ordinaire d'une Liste ou d'un Souhait avant « Quitter » : le serveur le sait par sa session et n'en calcule pas. Une page ordinaire faite avant l'entrée (réponse en retard, historique, onglet voisin) n'est pas affichée ([Vue neutre](features/05-lists.md#vue-neutre)). Chaque page porte le repère de sa session : un onglet resté ouvert sous un autre Compte vide son historique avant de rien afficher, et n'affiche pas une réponse arrivée trop tard ([Session](features/02-auth.md#session)) |
@@ -81,7 +82,7 @@ Dossier `tests/secrecy/`. Elle est une **porte de fusion** : voir le [protocole]
 ### Principe : deux mondes
 Chaque scénario est joué deux fois à partir de la même base, avec la même horloge. Quand D crée quelque chose, les identifiants, codes et jetons tirés pendant le scénario, ainsi que le repère de session, sont eux aussi les mêmes dans les deux mondes, et les bornes de chaque tirage sont comparées :
 - **monde A** : aucun secret ;
-- **monde B** : les mêmes données, plus des Réservations (réservé, acheté), des Surprises (libres, réservées) et les notifications correspondantes chez les autres.
+- **monde B** : les mêmes données, plus des Réservations (réservé, acheté), des Surprises (libres, réservées) et les notifications correspondantes chez les autres, dont une non lue chez le membre qui demande la Vue neutre.
 
 Les réponses reçues par D doivent être **identiques** : statut, en-têtes, corps. Seules les valeurs aléatoires par nature sont neutralisées avant la comparaison (jeton CSRF, nonce CSP, valeur des cookies `gifts-session` et `XSRF-TOKEN`, date, identifiant de requête). Le nom, la présence et les attributs des cookies restent comparés. Cette liste est fermée, dans un seul fichier (`tests/secrecy/neutralized_values.ts`) ; l'allonger demande une entrée au [journal des décisions](decisions.md) et un accord en relecture.
 

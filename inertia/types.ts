@@ -38,9 +38,30 @@ export type PageShell = {
   giftsLabel: string
   meUrl: string
   meLabel: string
+  notificationsUrl: string
+  notificationsLabel: string
+  /** Absent without anything new, and in the neutral view. */
+  unread?: { count: number; label: string }
   navigationLabel: string
   skipLabel: string
   adminNavigation?: AdminNavigation
+}
+
+export type NotificationsLink = {
+  href: string
+  label: string
+  unread?: PageShell['unread']
+  current: boolean
+}
+
+export type PushOffer = {
+  publicKey: string
+  url: string
+  subscribed: boolean
+  texts: Record<
+    'title' | 'titleOn' | 'help' | 'enable' | 'disable' | 'denied' | 'failure' | 'busy',
+    string
+  >
 }
 
 export type AdminPage = PageShell & {

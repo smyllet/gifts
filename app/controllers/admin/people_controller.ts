@@ -271,7 +271,7 @@ export default class PeopleController {
       const account = await trx.from('accounts').where('person_id', id).select('id').first()
       if (account)
         await revokeOtherSessions(trx, { id: account.id, personId: id }, ctx.session.sessionId)
-      await SecrecyService.withdrawPerson(trx, id)
+      await SecrecyService.withdrawPerson(trx, id, ctx.auth.user!.personId)
       await trx.from('people').where({ id }).delete()
       return { href: adminUrl.urlFor('admin/people.index'), message: ctx.i18n.t('admin.done') }
     })

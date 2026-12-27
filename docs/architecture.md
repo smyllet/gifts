@@ -13,7 +13,7 @@ Les conventions viennent d'AquaTracking. Ce document se suffit à lui-même : un
 | Base | SQLite via Lucid, client `better-sqlite3` | Version que Lucid teste (13.x) |
 | Passkeys | `@simplewebauthn/server` et `@simplewebauthn/browser` | Aucun paquet Adonis officiel |
 | Images | `@adonisjs/drive` (disque local), `sharp` | |
-| Push | `web-push` (VAPID) | |
+| Push | `web-push` (VAPID) | Il chiffre et signe (`generateRequestDetails`) ; la requête part par `LinkReader.post`, seul à contacter une adresse venue d'ailleurs |
 | Lecture d'une page web | `cheerio` | [11](features/11-link-preview.md) |
 | Tests serveur | Japa, client API, assertions Inertia | |
 | Tests navigateur | Playwright, via `@japa/browser-client` | Passkeys par authentificateur virtuel (CDP, Chromium) |
@@ -129,7 +129,7 @@ Pour les images, les lignes sont supprimées dans une transaction, puis les fich
 | `APP_TIMEZONE` | non | Fuseau d'affichage (`Europe/Paris`) |
 | `STORAGE_PATH` | non | Dossier de la base, des images et des sauvegardes (`storage/`) |
 | `TRUSTED_PROXIES` | derrière un proxy | Adresses ou réseaux CIDR des proxys de confiance |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | pour le push | Sans elles, le push est désactivé et l'interface n'en parle pas |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | pour le push | Les trois ou aucune : sans elles, le push est désactivé et l'interface n'en parle pas ; une seule ou une clé mal formée arrête le démarrage. Création : [déploiement](deployment.md#notifications-push) |
 | `PORT`, `HOST`, `LOG_LEVEL` | non | Valeurs par défaut |
 
 ## Développement

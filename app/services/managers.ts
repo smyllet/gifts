@@ -1,7 +1,7 @@
 import { randomUUIDv7 } from 'node:crypto'
 import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
-
+import { SecrecyService } from '#secrecy/secrecy_service'
 import type { Avatar } from '../../inertia/avatar_palette.js'
 
 type Person = Avatar & { id: string; name: string }
@@ -68,6 +68,7 @@ export async function loneManagedPeople(managerId: string) {
 
 export async function appointManagers(
   trx: TransactionClientContract,
+  actorId: string,
   managedId: string,
   managerIds: string[],
   sharedGroupOnly: boolean
@@ -107,6 +108,7 @@ export async function appointManagers(
       manager_person_id,
     }))
   )
+  await SecrecyService.appointed(trx, actorId, managedId, managerIds)
   return 'added'
 }
 
