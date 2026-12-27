@@ -665,7 +665,9 @@ test.group('Push', (group) => {
     }
   })
 
-  test('A push that waits for the database gives its place back at the time limit, and never leaves: {when}')
+  test(
+    'A push that waits for the database gives its place back at the time limit, and never leaves: {when}'
+  )
     .with([{ when: 'before it is sent' as const }, { when: 'once refused' as const }])
     .run(async ({ assert, client }, { when }) => {
       const { owner, giver, list } = await giftScene(client)
