@@ -330,6 +330,8 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - La maquette montre la reprise dans un panneau ; la spec, qui l'emporte, lui donne une page. En Vue neutre, son adresse mène à la Liste neutre.
 - En Vue neutre, toute écriture d'une Liste ou d'un Souhait existants reçoit le 409 des actions de réservation, même pour un Manager : L05 en fait une vue de lecture seule. Le contrôle est au point d'entrée commun (`list_change.ts`), après l'accès (404, 403) et avant l'état archivé. Un formulaire mal formé garde son 422, et n'écrit rien. Le Destinataire n'a pas de Vue neutre : il n'est jamais refusé. Créer une Liste vide n'y passe pas et reste possible.
 - Annuler « Reçu » répond « Le souhait n’est plus noté comme reçu. » dans tous les cas : parler de disponibilité serait faux quand une Réservation est gardée, et le dire autrement révélerait celle-ci.
+- Celui qui offre et n'a plus accès à une Liste garde son cadeau dans « À offrir », avec « Tu n'as plus accès à cette liste », même si elle est archivée, Surprise comprise (R151, décision du propriétaire) : le classer dans « Passés » lui apprendrait un archivage postérieur à son départ.
+- La page d'un lien de partage montre « Reçu » à la place de « Déjà réservé », à tout Invité : 14 en fait une information publique, et un Souhait reçu y semblerait encore à offrir.
 
 ## 2026-12-26 — AUTH-16 couvre tous les onglets
 
