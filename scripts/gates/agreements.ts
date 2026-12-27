@@ -37,6 +37,30 @@ const HOLLOW_REASONS = [
   /\bnon (?:necessaire|requise?|obtenue?|donnee?|applicable)\b/,
 ]
 
+// The agreement itself is postponed: whatever follows, even "déjà signé", the reason is refused.
+const OWNER = '(?:(?:l|la|un|une|mon|ma|son|sa|cet|cette|notre|votre) )?'
+const STATE = '(?:(?:du|proprietaire|est|reste|toujours|encore|a ete) )*'
+const POSTPONED_AGREEMENTS = [
+  String.raw`(?:accord|aval|feu vert|decision) ${STATE}(?:en attente|en suspens|a venir|plus tard|(?:reporte|differe)e?)\b`,
+  String.raw`(?:c|accord|aval|feu vert|decision|validation|approbation|confirmation|reponse) ${STATE}en cours(?:$| de (?:discussion|reflexion|validation)\b)`,
+].map((pattern) => new RegExp(`^${OWNER}${pattern}`))
+
+/**
+ * A reason made only of these words says nothing but "later". Any other word makes it concrete:
+ * « le Souhait en attente garde sa place » is a real reason.
+ */
+const POSTPONING_WORD =
+  /^(?:attend(?:s|ant|ue?)?|attente|suspens|venir|suivre|suivra|viendra|arrivera|tard|ulterieur(?:e|ement)?|bientot|prochainement|demain|(?:reporte|differe)e?|sera|(?:donne|confirme|valide|decide|repond|ver)rai?|manquante?|absente?|sans)$/
+const EMPTY_WORD =
+  /^(?:c|ce|un|l|le|la|du|de|a|au|en|et|j|je|il|on|ca|mon|notre|votre|son|pour|apres|plus|encore|toujours|est|reste|arrive|remise?|voir|revoir|moment|instant|retour|essai|proprietaire|accord|aval|feu|vert|approbation|confirmation|decision|reponse|validation|raisons?|precisions?|donnee?|prise|validee?)$/
+
+function onlyPostpones(words: string[]): boolean {
+  return (
+    words.some((word) => POSTPONING_WORD.test(word)) &&
+    words.every((word) => POSTPONING_WORD.test(word) || EMPTY_WORD.test(word))
+  )
+}
+
 function withoutDiacritics(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 }
@@ -49,7 +73,9 @@ function isHollow(reason: string): boolean {
     .trim()
   return (
     (words.match(/(?<!\S)\p{L}{2,}(?!\S)/gu) ?? []).length < 2 ||
-    HOLLOW_REASONS.some((pattern) => pattern.test(words))
+    HOLLOW_REASONS.some((pattern) => pattern.test(words)) ||
+    POSTPONED_AGREEMENTS.some((pattern) => pattern.test(words)) ||
+    onlyPostpones(words.split(' '))
   )
 }
 
