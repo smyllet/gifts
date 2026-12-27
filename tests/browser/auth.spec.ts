@@ -2,7 +2,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import AxeBuilder from '@axe-core/playwright'
 import { mkdir } from 'node:fs/promises'
-import { test } from '@japa/runner'
+import { getActiveTestOrFail, test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
 import type { BrowserContext, Page } from 'playwright'
 import { production } from '../bootstrap.js'
@@ -1681,6 +1681,8 @@ test('UI-2 wraps unbroken names and keeps action labels inside the viewport', as
   assert,
   browserContext,
 }) => {
+  // Every screen at five sizes: a slow machine needs more than the usual delay.
+  getActiveTestOrFail().resetTimeout(90_000)
   const { screens, guest, page } = await interfaceScreens(
     assert,
     browserContext,

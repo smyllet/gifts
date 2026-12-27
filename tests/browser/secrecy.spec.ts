@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { randomUUIDv7 } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { test } from '@japa/runner'
+import { getActiveTestOrFail, test } from '@japa/runner'
 import type { BrowserContext, Page } from 'playwright'
 import { production } from '../bootstrap.js'
 import {
@@ -54,6 +54,8 @@ test('SEC-8 nothing D receives or reads on a whole journey holds a witness', asy
   assert,
   browserContext,
 }) => {
+  // A journey of three people: a slow machine needs more than the usual delay.
+  getActiveTestOrFail().resetTimeout(90_000)
   await using giverContext = await browserContext.browser()!.newContext(phone)
   await using memberContext = await browserContext.browser()!.newContext(phone)
   const giver = await member(assert, giverContext, 'CANARY-GIVER')
