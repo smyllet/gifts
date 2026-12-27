@@ -191,7 +191,10 @@ test.group('Push', (group) => {
     let done = false
     const delivery = deliverPushes().then(() => (done = true))
     let sent = 0
+    const deadline = Date.now() + 10_000
     while (!done) {
+      // Without an end, this loop would outlive the test and keep the whole run alive.
+      if (Date.now() > deadline) throw new Error('The pushes never end')
       await pause(50)
       sent += waiting.length
       waiting.splice(0).forEach((answer) => answer())

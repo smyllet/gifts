@@ -60,9 +60,9 @@ test('NTF-11 Léa changes a Wish: the bell of Paul leads to the comparison, and 
   browserContext,
 }) => {
   await using paulContext = await browserContext.browser()!.newContext(phone)
-  const lea = await member(assert, browserContext, 'Léonie-e001')
-  const paul = await member(assert, paulContext, 'Paulin-e001')
-  const { list } = shareList('e001', 'Léonie-e001', ['Paulin-e001'])
+  const lea = await member(assert, browserContext, 'Léonie-7b01')
+  const paul = await member(assert, paulContext, 'Paulin-7b01')
+  const { list } = shareList('7b01', 'Léonie-7b01', ['Paulin-7b01'])
   await paul.page.goto(list)
   await paul.page.getByRole('button', { name: 'Je l’offre : Lanterne' }).click()
   await card(paul.page, 'Lanterne').getByText('Tu l’offres · Réservé').waitFor()
@@ -96,11 +96,11 @@ test('NTF-11 Léa changes a Wish: the bell of Paul leads to the comparison, and 
   await bell(paul.page).click()
   const row = news(paul.page)
   await row.waitFor()
-  assert.match(await row.innerText(), /Léonie-e001 a modifié «\sLanterne\s»[\s\S]*Nouveau/)
+  assert.match(await row.innerText(), /Léonie-7b01 a modifié «\sLanterne\s»[\s\S]*Nouveau/)
   await row.click()
   await paul.page.waitForURL(/\/gifts\/[\w-]+$/)
   const gift = paul.page.locator('.detail')
-  await gift.getByText('Léonie-e001 a modifié ce souhait').waitFor()
+  await gift.getByText('Léonie-7b01 a modifié ce souhait').waitFor()
   assert.equal(await gift.locator('.diff-list ins').innerText(), 'Grande lanterne')
   assert.equal(await bell(paul.page).innerText(), '')
   await paul.page.goBack()
@@ -114,7 +114,7 @@ test('The center is read and emptied from the keyboard, thirty at a time', async
   assert,
   browserContext,
 }) => {
-  const { page, errors, giverName } = await givenGift(assert, browserContext, 'e002')
+  const { page, errors, giverName } = await givenGift(assert, browserContext, '7b02')
   notify(giverName, 31)
   await page.goto(center())
   await page.getByRole('heading', { level: 1, name: 'Notifications' }).waitFor()
@@ -187,7 +187,7 @@ test('The neutral view shows no news on any page, nor on those left before it', 
   assert,
   browserContext,
 }) => {
-  const { page, errors, giverName, list } = await givenGift(assert, browserContext, 'e003')
+  const { page, errors, giverName, list } = await givenGift(assert, browserContext, '7b03')
   notify(giverName, 7)
   const elsewhere = await Promise.all(
     [at('/'), at('/me'), center()].map(async (address) => {
@@ -258,7 +258,7 @@ test('A page with news made before the neutral view never shows after it, even w
   assert,
   browserContext,
 }) => {
-  const { page, giverName, list } = await givenGift(assert, browserContext, 'e014')
+  const { page, giverName, list } = await givenGift(assert, browserContext, '7b08')
   notify(giverName, 7)
   const late = await browserContext.newPage()
   late.setDefaultTimeout(8000)
@@ -301,7 +301,7 @@ test('PWA-5 offline, a notification that does not open says so once, and stays u
   assert,
   browserContext,
 }) => {
-  const { page, giverName } = await givenGift(assert, browserContext, 'e004')
+  const { page, giverName } = await givenGift(assert, browserContext, '7b04')
   notify(giverName)
   await page.goto(center(), { waitUntil: 'networkidle' })
   const failure = 'Pas de connexion. Réessaie dans un instant'
@@ -364,7 +364,7 @@ test('A device is only told after a gesture, by a message that never changes, un
 }) => {
   await using ownerContext = await browserContext.browser()!.newContext(phone)
   await using giverContext = await browserContext.browser()!.newContext(phone)
-  await subscribeLocally(giverContext, 'e005')
+  await subscribeLocally(giverContext, '7b05')
   const received: Array<{ url: string; headers: Record<string, unknown>; size: number }> = []
   const arrived = Promise.withResolvers<void>()
   production.answerLinks((incoming, outgoing) => {
@@ -376,9 +376,9 @@ test('A device is only told after a gesture, by a message that never changes, un
       arrived.resolve()
     })
   })
-  const owner = await member(assert, ownerContext, 'Olivette-e005')
-  const { page, errors } = await member(assert, giverContext, 'Tancrède-e005')
-  const { list } = shareList('e005', 'Olivette-e005', ['Tancrède-e005'])
+  const owner = await member(assert, ownerContext, 'Olivette-7b05')
+  const { page, errors } = await member(assert, giverContext, 'Tancrède-7b05')
+  const { list } = shareList('7b05', 'Olivette-7b05', ['Tancrède-7b05'])
   await page.goto(list)
   await page.getByRole('button', { name: 'Je l’offre : Lanterne' }).click()
   await card(page, 'Lanterne').getByText('Tu l’offres · Réservé').waitFor()
@@ -412,7 +412,7 @@ test('A device is only told after a gesture, by a message that never changes, un
     arrived.promise,
     pause(8000).then(() => Promise.reject(new Error('No push arrived'))),
   ])
-  assert.equal(received[0]!.url, '/push/e005')
+  assert.equal(received[0]!.url, '/push/7b05')
   assert.equal(received[0]!.headers['content-encoding'], 'aes128gcm')
   assert.isAbove(received[0]!.size, 0)
 
@@ -422,7 +422,7 @@ test('A device is only told after a gesture, by a message that never changes, un
   assert.deepEqual(await asked(page), ['unsubscribe'])
   using fixture = new DatabaseSync(production.databasePath, { readOnly: true })
   const left = fixture
-    .prepare("SELECT count(*) AS count FROM push_subscriptions WHERE endpoint LIKE '%e005'")
+    .prepare("SELECT count(*) AS count FROM push_subscriptions WHERE endpoint LIKE '%7b05'")
     .get()
   assert.equal(left!.count, 0)
   assert.deepEqual([...errors, ...owner.errors], [])
@@ -432,8 +432,8 @@ test('A browser that refuses, or an address that is not one, says so and keeps t
   assert,
   browserContext,
 }) => {
-  await subscribeLocally(browserContext, 'e006')
-  const { page, errors } = await member(assert, browserContext, 'Tancrède-e006')
+  await subscribeLocally(browserContext, '7b06')
+  const { page, errors } = await member(assert, browserContext, 'Tancrède-7b06')
   await page.goto(at('/me'), { waitUntil: 'networkidle' })
   const enable = page.getByRole('button', { name: 'Activer', exact: true })
   await page.evaluate(() => {
@@ -479,7 +479,7 @@ test('NTF-5 the worker shows the same message whatever it receives, and opens th
     { what: 'no content', data: '' },
   ])
   .run(async ({ assert, browserContext }, { what, data }) => {
-    const name = `Tancrède-e007-${what.length}`
+    const name = `Tancrède-7b07-${what.length}`
     const { page, errors } = await member(assert, browserContext, name)
     await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated')
     const [worker] = browserContext.serviceWorkers()
