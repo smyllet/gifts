@@ -44,18 +44,18 @@ function shop(head: string, image?: Buffer): RequestListener {
   }
 }
 
-let site: LinkSite | undefined
+const current: { site?: LinkSite } = {}
 
 async function open(...options: Parameters<typeof openLinkSite>) {
-  await site?.close()
-  return (site = await openLinkSite(...options))
+  await current.site?.close()
+  return (current.site = await openLinkSite(...options))
 }
 
 test.group('Link preview', (group) => {
   group.each.setup(async () => {
     const clear = async () => {
-      await site?.close()
-      site = undefined
+      await current.site?.close()
+      current.site = undefined
       await db.from('people').delete()
       await db.from('groups').delete()
       await db.from('images').delete()
@@ -92,7 +92,7 @@ test.group('Link preview', (group) => {
       image: { id: image.id, url: `/images/${image.id}/400` },
     })
     assert.deepEqual(
-      site!.requests.map(({ url }) => url),
+      current.site!.requests.map(({ url }) => url),
       ['/theiere?ref=canary-query', '/photo.jpg']
     )
     const stored = await db.from('images').where('id', image.id).firstOrFail()
@@ -120,7 +120,7 @@ test.group('Link preview', (group) => {
       response.assertStatus(200)
       assert.include(response.body(), { title: 'Théière & tasses', price })
       assert.isString(response.body().image.id)
-      assert.deepEqual(site!.lookups, ['boutique.test', 'images.test'])
+      assert.deepEqual(current.site!.lookups, ['boutique.test', 'images.test'])
     })
 
   test('PRE-1 without either, the title of the page is all there is', async ({
@@ -357,8 +357,8 @@ test.group('Link preview', (group) => {
       const response = await preview(refused)
       response.assertStatus(422)
       assert.deepEqual(response.body(), failure)
-      assert.deepEqual(site!.connections, [])
-      assert.lengthOf(site!.requests, 0)
+      assert.deepEqual(current.site!.connections, [])
+      assert.lengthOf(current.site!.requests, 0)
     })
 
   test('PRE-3 a name is refused as soon as one of its addresses is not public')
@@ -414,8 +414,8 @@ test.group('Link preview', (group) => {
       const response = await preview('https://double.test/')
       response.assertStatus(422)
       assert.deepEqual(response.body(), failure)
-      assert.deepEqual(site!.lookups, ['double.test'])
-      assert.deepEqual(site!.connections, [])
+      assert.deepEqual(current.site!.lookups, ['double.test'])
+      assert.deepEqual(current.site!.connections, [])
     })
 
   test('A public address of either family is visited, IPv4 first')
@@ -430,7 +430,7 @@ test.group('Link preview', (group) => {
       const { preview } = await signIn(client)
       const response = await preview(link)
       response.assertStatus(200)
-      assert.deepEqual(site!.connections, [chosen])
+      assert.deepEqual(current.site!.connections, [chosen])
     })
 
   test('PRE-3 the picture of a page follows the same rules')
@@ -454,8 +454,8 @@ test.group('Link preview', (group) => {
       const response = await preview(link)
       response.assertStatus(422)
       assert.deepEqual(response.body(), failure)
-      assert.deepEqual(site!.connections, [siteAddress])
-      assert.lengthOf(site!.requests, 1)
+      assert.deepEqual(current.site!.connections, [siteAddress])
+      assert.lengthOf(current.site!.requests, 1)
     })
 
   test('PRE-4 a redirection is followed three times at most, each one checked')
@@ -476,8 +476,8 @@ test.group('Link preview', (group) => {
       const response = await preview(link)
       response.assertStatus(422)
       assert.deepEqual(response.body(), failure)
-      assert.lengthOf(site!.connections, visited)
-      assert.lengthOf(site!.requests, visited)
+      assert.lengthOf(current.site!.connections, visited)
+      assert.lengthOf(current.site!.requests, visited)
     })
 
   test('PRE-4 three redirections lead to the page, and its picture is found from there', async ({
@@ -505,9 +505,9 @@ test.group('Link preview', (group) => {
     response.assertStatus(200)
     assert.equal(response.body().title, 'Théière')
     assert.isString(response.body().image.id)
-    assert.lengthOf(site!.requests, 5)
-    assert.equal(site!.requests[4]!.headers.host, 'images.test')
-    assert.isTrue(site!.requests.every(({ headers }) => headers.cookie === undefined))
+    assert.lengthOf(current.site!.requests, 5)
+    assert.equal(current.site!.requests[4]!.headers.host, 'images.test')
+    assert.isTrue(current.site!.requests.every(({ headers }) => headers.cookie === undefined))
   })
 
   test('PRE-5 a name is resolved once, and the connection goes to the address that was checked', async ({
@@ -521,12 +521,12 @@ test.group('Link preview', (group) => {
     const { preview } = await signIn(client)
     const response = await preview(link)
     response.assertStatus(200)
-    assert.deepEqual(site!.connections, [siteAddress])
-    assert.deepEqual(site!.lookups, ['boutique.test'])
+    assert.deepEqual(current.site!.connections, [siteAddress])
+    assert.deepEqual(current.site!.lookups, ['boutique.test'])
     // The next visit gets the other address, and stops there.
     const again = await preview(link)
     again.assertStatus(422)
-    assert.deepEqual(site!.connections, [siteAddress])
+    assert.deepEqual(current.site!.connections, [siteAddress])
   })
 
   test('PRE-6 a page or a picture that is slow gives the general message within the time limit', async ({
@@ -680,14 +680,14 @@ test.group('Link preview', (group) => {
     const unknown = await preview(link)
     unknown.assertStatus(422)
     assert.deepEqual(unknown.body(), failure)
-    assert.lengthOf(site!.requests, 0)
+    assert.lengthOf(current.site!.requests, 0)
     await open(shop('<title>Théière</title>'))
     const otherName = await preview('https://autre.test/')
     otherName.assertStatus(422)
-    assert.lengthOf(site!.requests, 0)
+    assert.lengthOf(current.site!.requests, 0)
     const byAddress = await preview(`https://${siteAddress}/`)
     byAddress.assertStatus(200)
-    assert.lengthOf(site!.requests, 1)
+    assert.lengthOf(current.site!.requests, 1)
   })
 
   test('PRE-7 the site learns neither who asks nor from where', async ({ assert, client }) => {
@@ -701,7 +701,7 @@ test.group('Link preview', (group) => {
     const response = await preview(`${link}#fragment`)
     response.assertStatus(200)
     assert.deepEqual(
-      site!.requests.map(({ method, url, headers, rawHeaders }) => ({
+      current.site!.requests.map(({ method, url, headers, rawHeaders }) => ({
         method,
         url,
         host: headers.host,
@@ -734,7 +734,7 @@ test.group('Link preview', (group) => {
       .redirects(0)
       .json({ url: link })
     unprotected.assertStatus(403)
-    assert.deepEqual(site!.connections, [])
+    assert.deepEqual(current.site!.connections, [])
     // A refused link counts too: otherwise nothing would limit an exploration.
     for (let count = 0; count < 30; count++) {
       const response = await preview(count % 2 ? link : 'https://127.0.0.1/')
@@ -746,7 +746,7 @@ test.group('Link preview', (group) => {
       limited.body().errors[0].message,
       'Tu as lu beaucoup de liens. Réessaie dans une heure, ou remplis toi-même.'
     )
-    assert.lengthOf(site!.requests, 15)
+    assert.lengthOf(current.site!.requests, 15)
     const { preview: other } = await signIn(client, paul)
     const allowed = await other(link)
     allowed.assertStatus(200)
