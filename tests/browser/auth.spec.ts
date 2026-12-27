@@ -2,7 +2,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import AxeBuilder from '@axe-core/playwright'
 import { mkdir } from 'node:fs/promises'
-import { getActiveTestOrFail, test } from '@japa/runner'
+import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
 import type { BrowserContext, Page } from 'playwright'
 import { production } from '../bootstrap.js'
@@ -1677,34 +1677,27 @@ async function assertScreenFits(assert: Assert, page: Page, label: string) {
   }
 }
 
-test('UI-2 wraps unbroken names and keeps action labels inside the viewport', async ({
-  assert,
-  browserContext,
-}) => {
-  // Every screen at five sizes: a slow machine needs more than the usual delay.
-  getActiveTestOrFail().resetTimeout(90_000)
-  const { screens, guest, page } = await interfaceScreens(
-    assert,
-    browserContext,
-    'Florétoile'.repeat(6)
-  )
-  const viewports = [
-    { width: 360, height: 640 },
-    { width: 390, height: 844 },
-    { width: 800, height: 800 },
-    { width: 1280, height: 800 },
-    { width: 360, height: 640, zoom: true },
-  ]
-  const errors: string[] = []
-  for (const tab of [page, ...guest.pages()]) {
-    tab.on('pageerror', (error) => errors.push(error.message))
-    tab.on('console', (entry) => {
-      if (entry.type() === 'error' && !entry.text().includes('404')) errors.push(entry.text())
-    })
-  }
-  await mkdir('tmp/l06a-visual', { recursive: true })
-  try {
-    for (const { width, height, zoom } of viewports) {
+test('UI-2 wraps unbroken names and keeps action labels inside the viewport')
+  .with([
+    { width: 360, height: 640, zoom: false, last: 'Florétoile' },
+    { width: 390, height: 844, zoom: false, last: 'Florébrume' },
+    { width: 800, height: 800, zoom: false, last: 'Florévague' },
+    { width: 1280, height: 800, zoom: false, last: 'Florélande' },
+    { width: 360, height: 640, zoom: true, last: 'Florésente' },
+  ])
+  .run(async ({ assert, browserContext }, { width, height, zoom, last }) => {
+    // Each size has its own scene: a name belongs to one Account.
+    const name = 'Florétoile'.repeat(5) + last
+    const { screens, guest, page } = await interfaceScreens(assert, browserContext, name)
+    const errors: string[] = []
+    for (const tab of [page, ...guest.pages()]) {
+      tab.on('pageerror', (error) => errors.push(error.message))
+      tab.on('console', (entry) => {
+        if (entry.type() === 'error' && !entry.text().includes('404')) errors.push(entry.text())
+      })
+    }
+    await mkdir('tmp/l06a-visual', { recursive: true })
+    try {
       for (const { page: tab, label, url } of screens) {
         await tab.setViewportSize({ width, height })
         const response = await tab.goto(production.httpsUrl + url)
@@ -1760,7 +1753,7 @@ test('UI-2 wraps unbroken names and keeps action labels inside the viewport', as
       await page.getByRole('button', { name: 'Créer une Personne' }).click()
       if (zoom) await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
       const panel = page.getByRole('dialog')
-      await panel.getByLabel('Nom').fill('Florétoile'.repeat(6))
+      await panel.getByLabel('Nom').fill(name)
       if (width < 768) {
         const box = (await panel.boundingBox())!
         assert.closeTo(box.x, 0, 1)
@@ -1779,12 +1772,11 @@ test('UI-2 wraps unbroken names and keeps action labels inside the viewport', as
       }
       await page.keyboard.press('Escape')
       await panel.waitFor({ state: 'hidden' })
+    } finally {
+      await guest.close()
     }
-  } finally {
-    await guest.close()
-  }
-  assert.deepEqual(errors, [])
-})
+    assert.deepEqual(errors, [])
+  })
 
 test('UI-3 gives actions a 48px target and visible pointer states', async ({
   assert,
