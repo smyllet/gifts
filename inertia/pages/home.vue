@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3'
+import InstallHelpCard from '~/components/install_help.vue'
 import PersonTile from '~/components/person_tile.vue'
 import Card from '~/components/ui/card.vue'
 import { appShell } from '~/composables/app_shell'
 import AppLayout from '~/layouts/app_layout.vue'
-import type { PageShell, PersonLists } from '~/types'
+import type { InstallHelp, PageShell, PersonLists } from '~/types'
 
 const props = defineProps<
   PageShell & {
     greeting: string
     groups: Array<{ id: string; name: string; owner: string | null; people: PersonLists[] }>
     labels: { no_lists: string; no_groups: string; alone: string }
+    installHelp: InstallHelp | null
   }
 >()
 
@@ -29,6 +31,7 @@ function rows(people: PersonLists[]) {
       <span class="brand-mark mobile-brand" aria-hidden="true">{{ brandInitial }}</span>
     </template>
     <div class="page-sections">
+      <InstallHelpCard v-if="installHelp" :help="installHelp" />
       <Card v-if="!groups.length" class="empty-card">{{ labels.no_groups }}</Card>
       <section
         v-for="(group, index) in groups"

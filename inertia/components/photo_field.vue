@@ -2,7 +2,7 @@
 import { Camera, Image } from 'lucide-vue-next'
 import { onUnmounted, ref, useId } from 'vue'
 import { Button } from '~/components/ui/button'
-import { imageRequest } from '~/composables/json_request'
+import { failureText, imageRequest } from '~/composables/json_request'
 import type { WishImage } from '~/types'
 
 /** The photo leaves as soon as it is chosen; only its identifier goes with the form. */
@@ -47,8 +47,8 @@ async function choose() {
     if (sending !== current) return
     if (response.ok) image.value = { id: result.id, url: result.url }
     else error.value = result.message ?? result.errors?.[0]?.message ?? props.labels.photo_failure
-  } catch {
-    if (sending === current) error.value = props.labels.photo_failure!
+  } catch (reason) {
+    if (sending === current) error.value = failureText(reason, props.labels.photo_failure!)
   } finally {
     // The same file can be chosen again after a failure.
     if (sending === current) {

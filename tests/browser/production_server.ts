@@ -30,6 +30,7 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
   let server: ReturnType<typeof spawn> | undefined
   let held: { path: string; prepared: (body: string) => void; released: Promise<void> } | undefined
   let severed: { path: string; cut: () => void } | undefined
+  let rewritten: { path: string; change: (body: string) => string } | undefined
   let answers: string[] | undefined
   /** Copies every answer sent from now on, with its address and its headers. */
   function recordAnswers() {
@@ -47,6 +48,10 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
     const cut = Promise.withResolvers<void>()
     severed = { path, cut: cut.resolve }
     return cut.promise
+  }
+  /** Changes the next answer of `path`, as another version of the application would. */
+  function rewriteAnswer(path: string, change: (body: string) => string) {
+    rewritten = { path, change }
   }
   async function cleanup() {
     if (server?.pid && server.exitCode === null && server.signalCode === null) {
@@ -172,6 +177,14 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
             })
             return
           }
+          if (rewritten?.path === incoming.url) {
+            const { change } = rewritten!
+            rewritten = undefined
+            const body = await buffer(response)
+            const { 'content-length': _, ...headers } = response.headers
+            outgoing.writeHead(response.statusCode!, headers).end(change(body.toString()))
+            return
+          }
           outgoing.writeHead(response.statusCode!, response.headers)
           response.pipe(outgoing)
         }
@@ -231,6 +244,7 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
           command,
           holdAnswer,
           cutAnswer,
+          rewriteAnswer,
           recordAnswers,
         }
       await setTimeout(100)

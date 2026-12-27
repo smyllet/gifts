@@ -9,6 +9,16 @@ import { enroll } from './enroll.js'
 
 export const phone = { ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 } }
 
+/** The service worker asks again for the files it had kept. */
+export const forgetAssets = (page: Page) =>
+  page.evaluate(async () => {
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name)
+      for (const request of await cache.keys())
+        if (request.url.includes('/assets/')) await cache.delete(request)
+    }
+  })
+
 /** Signs in and collects what the console reports, except the refusals a test expects. */
 export async function member(assert: Assert, context: BrowserContext, name: string) {
   using fixture = new DatabaseSync(production.databasePath)
@@ -194,12 +204,16 @@ export async function sharedBrowser(assert: Assert, context: BrowserContext, key
   return { owner: owner.page, ownerName, giver: giver.page, ...urls }
 }
 
-/** Changes the Account behind `tab`, whose page shows a Reservation, then has it looked at again. */
+/**
+ * Changes the Account behind `tab`, whose page shows a Reservation, then has it looked at again.
+ * `elsewhere` surrounds what the other tabs do: the service worker makes the requests of them all.
+ */
 export async function expectNoLeftover(
   assert: Assert,
   tab: Page,
   { giver, owner, ownerName }: Awaited<ReturnType<typeof sharedBrowser>>,
-  release = () => {}
+  release = () => {},
+  elsewhere = (act: () => Promise<void>) => act()
 ) {
   const lookAgain = () =>
     tab.evaluate(() => {
@@ -216,9 +230,11 @@ export async function expectNoLeftover(
   await tab.exposeFunction('sighted', (path: string) => sightings.push(path))
   await tab.evaluate(watchForSecret, false)
   await tab.addInitScript(watchForSecret)
-  await signOut(giver)
-  await signIn(owner, ownerName)
-  await tab.route('**/*', async (route) => {
+  await elsewhere(async () => {
+    await signOut(giver)
+    await signIn(owner, ownerName)
+  })
+  await tab.context().route('**/*', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 300))
     await route.fallback()
   })

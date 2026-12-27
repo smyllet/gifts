@@ -5,6 +5,9 @@ import { middleware } from '#start/kernel'
 import { throttleDeviceLookup, throttleImages, throttleLinks, throttleLogin } from '#start/limiter'
 
 router.get('/health/live', [controllers.HealthChecks, 'live']).as('health_checks.live')
+router.get('/manifest.webmanifest', [controllers.Manifest, 'show']).as('manifest.show')
+router.get('/sw.js', [controllers.ServiceWorker, 'show']).as('service_worker.show')
+router.get('/offline', [controllers.Offline, 'show']).as('offline.show')
 router.get('/login', [controllers.Sessions, 'create']).as('sessions.create')
 router.post('/login/options', [controllers.Sessions, 'options']).as('sessions.options')
 router.post('/login', [controllers.Sessions, 'store']).as('sessions.store').use(throttleLogin)

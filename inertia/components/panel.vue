@@ -5,7 +5,7 @@ import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { Button } from '~/components/ui/button'
 import DialogContent from '~/components/ui/dialog/dialog_content.vue'
 import DialogTitle from '~/components/ui/dialog/dialog_title.vue'
-import { jsonRequest } from '~/composables/json_request'
+import { failureText, jsonRequest } from '~/composables/json_request'
 import type { FieldError } from '~/types'
 
 /** A form in a panel: what was typed stays there until the server has accepted it. */
@@ -104,8 +104,8 @@ async function submit() {
       else error.value = result.message ?? props.labels.failure
       if (response.status === 409) emit('conflict')
     }
-  } catch {
-    if (stillOpen()) error.value = props.labels.failure!
+  } catch (reason) {
+    if (stillOpen()) error.value = failureText(reason, props.labels.failure!)
   } finally {
     if (stillOpen()) {
       busy.value = false

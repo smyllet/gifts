@@ -929,6 +929,29 @@ a[href],
   flex: none;
 }
 
+.install-help .ui-card {
+  display: grid;
+  gap: 0.75rem;
+  padding: 18px 16px;
+}
+
+.install-help ol {
+  display: grid;
+  gap: 0.5rem;
+  padding-inline-start: 1.5rem;
+  list-style: decimal;
+}
+
+.install-help p {
+  color: var(--color-muted-foreground);
+}
+
+@media (display-mode: standalone) {
+  .install-help {
+    display: none;
+  }
+}
+
 .empty-card {
   padding: 18px 16px;
   color: var(--color-muted-foreground);

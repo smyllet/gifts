@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3'
+import { router, usePage } from '@inertiajs/vue3'
 import { DialogDescription } from 'reka-ui'
 import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { Button } from '~/components/ui/button'
@@ -13,6 +13,7 @@ const props = defineProps<{
   labels: Record<string, string>
   announce: (message: string) => void
 }>()
+const page = usePage()
 const dialog = ref<InstanceType<typeof DialogContent>>()
 const cancel = ref<InstanceType<typeof Button>>()
 const busy = ref(false)
@@ -49,6 +50,7 @@ function confirm() {
   if (busy.value) return
   const { url, leaveUrl, done } = props.neutral
   let changed = false
+  let failure = props.labels.failure!
   busy.value = true
   router.visit(leaveUrl ?? url, {
     // Only an action leaves the neutral view, and the server then leads to the ordinary page.
@@ -56,13 +58,16 @@ function confirm() {
     replace: true,
     preserveState: true,
     // Said below: the page stays as it is.
-    onNetworkError: () => false,
+    onNetworkError: () => {
+      failure = page.props.networkFailure
+      return false
+    },
     onSuccess: () => (changed = true),
     onFinish: async () => {
       busy.value = false
       await nextTick()
       if (dialog.value?.element?.open) close()
-      props.announce(changed ? done : props.labels.failure!)
+      props.announce(changed ? done : failure)
     },
   })
 }

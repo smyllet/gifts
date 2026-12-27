@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import NetworkNotice from '~/components/network_notice.vue'
+
 defineProps<{ brand: string; brandInitial: string }>()
 </script>
 
@@ -9,5 +11,6 @@ defineProps<{ brand: string; brandInitial: string }>()
       <slot name="brand">{{ brand }}</slot>
     </div>
     <slot />
+    <NetworkNotice />
   </main>
 </template>

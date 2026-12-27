@@ -7,7 +7,7 @@ import type { Assert } from '@japa/assert'
 import type { BrowserContext, Page } from 'playwright'
 import { production } from '../bootstrap.js'
 import { enroll, preparePasskey } from './enroll.js'
-import { signIn, signOut } from './gifts.js'
+import { forgetAssets, signIn, signOut } from './gifts.js'
 
 async function goToAccount(page: Page) {
   await page.getByRole('link', { name: 'Moi', exact: true }).click()
@@ -947,7 +947,8 @@ test('R15 preserves focus on the server-rendered skip link during hydration', as
   const page = await enroll(assert, browserContext, 'Nébulivre')
   let release!: () => void
   const pause = new Promise<void>((resolve) => (release = resolve))
-  await page.route(/\/assets\/.*\.js$/, async (route) => {
+  await forgetAssets(page)
+  await browserContext.route(/\/assets\/.*\.js$/, async (route) => {
     await pause
     await route.continue()
   })
@@ -1993,7 +1994,7 @@ test('UI-6 retains rejected input and sends only one request for two quick press
   await page.unroute('**/admin/groups')
   await page.route('**/admin/groups', (route) => route.abort('internetdisconnected'))
   await submit.click()
-  await dialog.getByRole('alert').filter({ hasText: 'L’action a échoué. Réessaie.' }).waitFor()
+  await dialog.getByRole('alert').filter({ hasText: 'Pas de connexion. Réessaie dans un instant' }).waitFor()
   assert.equal(await name.inputValue(), 'Rives dorées')
   await page.unroute('**/admin/groups')
   const late = await holdRequest(page, '**/admin/groups', 'POST')

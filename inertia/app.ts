@@ -6,6 +6,9 @@ import { createApp, createSSRApp, type DefineComponent, h } from 'vue'
 import { resolvePageComponent } from '@adonisjs/inertia/helpers'
 import { admitPage, reportPage } from '~/account_history'
 
+// Refused by some private windows: the application works without it.
+if (import.meta.env.PROD) navigator.serviceWorker?.register('/sw.js').catch(() => {})
+
 if (document.querySelector('meta[name=clear-guest-history]')) {
   router.clearHistory()
 } else {
