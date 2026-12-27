@@ -1,0 +1,83 @@
+name: Publish image
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+jobs:
+  check:
+    name: check tag
+    if: github.repository == 'smyllet/gifts'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history, to look for the commit in main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: node scripts/gates/image_release.ts check-tag
+
+  ci:
+    name: ci
+    needs: check
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  # Built, tried and pushed in one job. An artifact would hand the image over, but anyone can
+  # download the artifacts of a public repository, and the image is private.
+  publish:
+    name: publish
+    needs: [check, ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: publish-image
+      queue: max
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - name: Build the image
+        run: |
+          docker build --platform linux/amd64 --provenance=false --iidfile "$RUNNER_TEMP/image-id" .
+          echo "DOCKER_IMAGE=$(cat "$RUNNER_TEMP/image-id")" >> "$GITHUB_ENV"
+      - name: Start the image for real
+        run: pnpm test docker
+      - name: Refuse a published version and decide on latest
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/gates/image_release.ts plan
+      - name: Push the image that was started
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          IMAGE: ${{ steps.plan.outputs.image }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          LATEST: ${{ steps.plan.outputs.latest }}
+        run: |
+          printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag "$DOCKER_IMAGE" "$IMAGE:$VERSION"
+          docker push "$IMAGE:$VERSION"
+          if [ "$LATEST" = true ]; then
+            docker tag "$DOCKER_IMAGE" "$IMAGE:latest"
+            docker push "$IMAGE:latest"
+          fi

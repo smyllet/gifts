@@ -390,3 +390,12 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - Sur téléphone, le compteur est à côté de la cloche, qu'il touche sans la masquer, et le bouton s'élargit avec lui (V151). Au-delà de 99, l'écran montre « 99+ » ; le nom accessible garde le nombre exact. Les maquettes ne disent rien d'un grand nombre.
 - La carte du push n'apparaît que si le navigateur sait recevoir. Les pages d'administration n'ont pas de cloche sur téléphone, comme les maquettes : avec un texte agrandi, le bouton de la page n'y tenait plus.
 - Chromium piloté refuse toute autorisation de notification : les tests remplacent l'autorisation, l'abonnement et l'affichage, et remettent le contenu au vrai service worker par le protocole de Chromium. Le chiffrement et l'envoi sont éprouvés avec un vrai serveur HTTPS local, qui déchiffre.
+
+## L18 — Publication de l'image
+
+- L'image est construite, essayée et envoyée dans un seul job, sous le même identifiant de contenu. La passer d'un job à l'autre par un artefact la rendrait téléchargeable par tous : le dépôt est public, l'image est privée. En contrepartie, l'essai tourne dans le job qui a `packages: write` ; le jeton n'est remis qu'aux deux étapes qui suivent l'essai. La CI relancée construit sa propre image, qui n'est pas publiée.
+- Le workflow refuse un paquet absent ou public. Selon la documentation de GitHub, un paquet créé par un workflow hérite de la visibilité du dépôt, et un paquet public ne redevient pas privé. L'utilisateur crée donc le paquet une fois, à la main.
+- La logique est dans `scripts/gates/image_release.ts` : elle refuse une publication comme les portes refusent une fusion, et se protège de la même façon. Elle n'utilise que Node.js, pour contrôler le tag avant d'installer une dépendance.
+- Les versions publiées se lisent dans le registre, pas dans les tags Git : un tag peut exister sans que sa publication ait abouti. Toute réponse inattendue du registre arrête la publication.
+- La version est envoyée avant `latest`. Une panne entre les deux laisse `latest` en arrière, jamais sur une image sans version.
+- `queue: max` garde les publications en attente. Par défaut, GitHub annule celle qui attend quand une autre arrive.

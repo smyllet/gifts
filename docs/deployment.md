@@ -51,7 +51,42 @@ Pour un Compte Admin qui a perdu ses appareils, `docker compose exec app node ac
 Sauvegarder, tirer la nouvelle image, redémarrer. Les migrations passent au démarrage. Revenir en arrière demande de restaurer la sauvegarde.
 
 ## Publication
-Un tag `vX.Y.Z` égal à la version de `package.json` relance la CI, puis publie `ghcr.io/smyllet/gifts:X.Y.Z` et `latest`, après un démarrage réel de l'image. Une version publiée n'est jamais remplacée. Seul l'utilisateur pose un tag.
+Un tag `vX.Y.Z` égal à la version de `package.json` relance la CI, puis publie `ghcr.io/smyllet/gifts:X.Y.Z` et `latest`, après un démarrage réel de l'image. L'image envoyée est celle qui vient d'être essayée, sans reconstruction. Une version publiée n'est jamais remplacée. Seul l'utilisateur pose un tag.
+
+### À régler une fois sur GitHub
+1. **Créer le paquet, privé, avant le premier tag.** Le dépôt est public : créé par le workflow, le paquet pourrait l'être aussi, et un paquet rendu public ne redevient jamais privé. Avec un jeton personnel classique limité à `write:packages`, à révoquer ensuite :
+   ```sh
+   docker login ghcr.io
+   docker pull --platform linux/amd64 hello-world
+   docker tag hello-world ghcr.io/smyllet/gifts:setup
+   docker push ghcr.io/smyllet/gifts:setup
+   docker logout ghcr.io
+   ```
+2. **Vérifier la visibilité.** Profil → Packages → `gifts` → *Package settings* : le paquet est *Private*.
+3. **Autoriser le workflow.** Sur la même page, *Manage Actions access* → *Add repository* → `gifts`, rôle *Write*.
+4. **Protéger les tags.** Dans le dépôt, Settings → Rules → Rulesets → *New tag ruleset* : actif, cible `v*`, avec *Restrict creations*, *Restrict updates* et *Restrict deletions*, et le seul administrateur du dépôt en contournement. Le contrôle du tag vient du commit tagué lui-même : cette règle est la seule barrière contre une personne qui peut écrire dans le dépôt.
+
+### Publier une version
+1. Augmenter `version` dans `package.json` par une PR, la fusionner, attendre que la CI de `main` soit verte.
+2. Poser le tag sur le commit fusionné :
+   ```sh
+   git fetch origin
+   git tag vX.Y.Z origin/main
+   git push origin vX.Y.Z
+   ```
+3. Suivre « Publish image » dans l'onglet Actions. La version est publiée quand le job `publish` est vert.
+
+### Ce qui est refusé
+Rien n'est envoyé dans ces cas :
+- tag qui commence par `v` sans avoir la forme `vX.Y.Z` (`v1.2`, `v1.2.3-rc.1`), ou différent de la version de `package.json`. Un tag sans `v` ne déclenche rien ;
+- commit absent de `main` ;
+- CI en échec, ou image qui ne démarre pas ;
+- version déjà publiée ;
+- paquet absent, inaccessible ou public.
+
+`latest` ne recule pas : une version plus ancienne que la plus haute déjà publiée est envoyée sans le déplacer. Les publications passent une par une.
+
+Après un refus dû au tag, supprimer le tag et en poser un juste. Après une panne, relancer le workflow. Si la version est partie mais pas `latest`, la relance est refusée : publier la version suivante, qui déplacera `latest`.
 
 ## Aide aux proches
 La page d'invitation et la documentation expliquent comment ajouter l'application à l'écran d'accueil. Sur iPhone, c'est obligatoire pour recevoir des notifications.
