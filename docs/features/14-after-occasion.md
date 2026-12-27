@@ -17,7 +17,7 @@ Le lendemain de la date d'occasion, la Liste du Destinataire propose « Noël es
 ### Archiver
 - L'archivage est toujours manuel. La Liste devient en lecture seule, quitte l'accueil des autres (404 pour eux), et son lien de partage ne répond plus.
 - Le Destinataire et ses Managers la retrouvent dans « Archivées » et peuvent la rouvrir : partages, lien (même adresse) et Réservations reviennent tels quels.
-- Les Réservations restent lisibles dans « Passés » de ceux qui offraient, sauf s'ils avaient perdu l'accès à la Liste autrement que par l'archivage : leur cadeau est alors dans « À offrir » ([09](09-my-gifts.md#précisions)). Ils peuvent encore changer l'état et libérer, mais plus choisir une autre Variante, comme pour un Souhait reçu. Ils y lisent leur copie, et non le nom ou la date actuels de la Liste.
+- Les Réservations restent lisibles dans « Passés » de ceux qui offraient, sauf s'ils avaient perdu l'accès à la Liste autrement que par l'archivage : leur cadeau est alors dans « À offrir » ([09](09-my-gifts.md#précisions)). Ils peuvent encore changer l'état et libérer, mais plus choisir une autre Variante, comme pour un Souhait reçu. Qui n'a plus accès à la Liste y lit sa copie, et non le nom ou la date actuels ; qui le garde une fois la Liste archivée, par exemple un Manager du Destinataire, lit le nom et la date actuels.
 - En Vue neutre, un Manager ne peut ni noter « Reçu », ni archiver ou rouvrir, ni écarter le rappel, ni reprendre ([05](05-lists.md#vue-neutre)).
 - **Le secret reste pour toujours**, archivée ou non.
 
