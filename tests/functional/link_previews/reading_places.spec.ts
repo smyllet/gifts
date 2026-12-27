@@ -62,7 +62,7 @@ function holdEnd(work: 'analysis' | 'conversion') {
 }
 
 test.group('Reading places', (group) => {
-  group.each.setup(clearPreviews)
+  group.each.setup(() => clearPreviews())
 
   test('PRE-6 eight seconds cover the whole reading, whatever is slow: {slow}')
     .with([

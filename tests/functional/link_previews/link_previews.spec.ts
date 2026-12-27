@@ -33,7 +33,7 @@ async function storedFiles() {
 }
 
 test.group('Link preview', (group) => {
-  group.each.setup(clearPreviews)
+  group.each.setup(() => clearPreviews())
 
   test('PRE-1 the structured data of a product give its title, its price in euros and its picture', async ({
     assert,
@@ -461,44 +461,44 @@ test.group('Link preview', (group) => {
       assert.deepEqual(current.site!.connections, [])
     })
 
-  test('PRE-3 a local name is refused before it is looked up: {name}, {from}')
-    .with(
-      [
-        'localhost',
-        'localhost.',
-        'boutique.localhost',
-        'LOCALHOST',
-        'routeur',
-        'routeur.local',
-        'routeur.lan.',
-        'routeur.home.arpa',
-        'metadata.google.internal',
-        'intranet.corp',
-        '127.0.0.1',
-        '127.0.0.1.',
-        '2130706433',
-        '0x7f000001',
-        '0177.0.0.1',
-        '127.1',
-        '[::1]',
-        '[::ffff:127.0.0.1]',
-      ].flatMap((name) => ['typed', 'redirection', 'picture'].map((from) => ({ name, from })))
-    )
-    .run(async ({ assert, client }, { name, from }) => {
+  test('PRE-3 a local name is refused before it is looked up: {$self}')
+    .with([
+      'localhost',
+      'localhost.',
+      'boutique.localhost',
+      'LOCALHOST',
+      'routeur',
+      'routeur.local',
+      'routeur.lan.',
+      'routeur.home.arpa',
+      'metadata.google.internal',
+      'intranet.corp',
+      '127.0.0.1',
+      '127.0.0.1.',
+      '2130706433',
+      '0x7f000001',
+      '0177.0.0.1',
+      '127.1',
+      '[::1]',
+      '[::ffff:127.0.0.1]',
+    ])
+    .run(async ({ assert, client }, name) => {
       const address = `https://${name}/photo.jpg`
       const page = shop(`<title>Théière</title><meta property="og:image" content="${address}">`)
-      // The resolver gives a public address for any name.
-      await open((request, response) => {
-        if (from === 'redirection') response.writeHead(302, { Location: address }).end()
-        else page(request, response)
-      })
       const { preview } = await signIn(client, lea)
-      const response = await preview(from === 'typed' ? address : link)
-      response.assertStatus(422)
-      assert.deepEqual(response.body(), failure)
-      const visited = from === 'typed' ? [] : [siteAddress]
-      assert.deepEqual(current.site!.connections, visited)
-      assert.lengthOf(current.site!.lookups, visited.length)
+      for (const from of ['typed', 'redirection', 'picture']) {
+        // The resolver gives a public address for any name.
+        const site = await open((request, response) => {
+          if (from === 'redirection') response.writeHead(302, { Location: address }).end()
+          else page(request, response)
+        })
+        const response = await preview(from === 'typed' ? address : link)
+        assert.equal(response.status(), 422, from)
+        assert.deepEqual(response.body(), failure)
+        const visited = from === 'typed' ? [] : [siteAddress]
+        assert.deepEqual(site.connections, visited, from)
+        assert.lengthOf(site.lookups, visited.length, from)
+      }
     })
 
   test('A public address of either family is visited, IPv4 first')
