@@ -6,7 +6,7 @@ import { nextTick, ref } from 'vue'
 import { Button } from '~/components/ui/button'
 import Card from '~/components/ui/card.vue'
 import { appShell } from '~/composables/app_shell'
-import { jsonRequest } from '~/composables/json_request'
+import { failureText, jsonRequest } from '~/composables/json_request'
 import AppLayout from '~/layouts/app_layout.vue'
 import type { PageShell, PersonAppearance } from '~/types'
 
@@ -47,8 +47,8 @@ async function submit() {
         document.getElementById('main-content')?.focus()
       },
     })
-  } catch {
-    error.value = props.labels.failure!
+  } catch (reason) {
+    error.value = failureText(reason, props.labels.failure!)
   } finally {
     busy.value = false
     await nextTick()

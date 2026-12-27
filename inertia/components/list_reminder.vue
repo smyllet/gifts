@@ -4,7 +4,7 @@ import { CalendarCheck, X } from 'lucide-vue-next'
 import { nextTick, ref } from 'vue'
 import { Button } from '~/components/ui/button'
 import Card from '~/components/ui/card.vue'
-import { jsonRequest } from '~/composables/json_request'
+import { failureText, jsonRequest } from '~/composables/json_request'
 import type { ListReminder } from '~/types'
 
 /** After the occasion, until someone dismisses it. */
@@ -33,8 +33,8 @@ async function dismiss() {
             document.getElementById('main-content')?.focus()
         },
       })
-  } catch {
-    props.announce(props.labels.failure!)
+  } catch (reason) {
+    props.announce(failureText(reason, props.labels.failure!))
   } finally {
     busy.value = false
   }

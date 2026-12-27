@@ -2,7 +2,7 @@
 import { randomUUIDv7 } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { getActiveTest, test } from '@japa/runner'
-import type { Page } from 'playwright'
+import type { Locator, Page } from 'playwright'
 import { production } from '../bootstrap.js'
 import {
   card,
@@ -121,6 +121,53 @@ test('END-9 Léa notes two Wishes as received, copies the others to « Anniversa
   assert.deepEqual(lea.errors, [])
   assert.deepEqual(
     giver.errors.filter((error) => !error.includes('status of 404')),
+    []
+  )
+})
+
+test('PWA-5 offline, every action after the occasion says so once and keeps what was chosen', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, errors } = await member(assert, browserContext, 'Capucine')
+  const { list } = shareList('e903', 'Capucine', [], 1)
+  afterTheOccasion(list, 'Anniversaire')
+  const failure = page.getByText('Pas de connexion. Réessaie dans un instant', { exact: true })
+  const offline = async (action: Locator, area: Page | Locator = page) => {
+    await page.waitForLoadState('networkidle')
+    await browserContext.setOffline(true)
+    await action.click()
+    await area.locator('[role=alert], [role=status]').and(failure).waitFor()
+    assert.equal(await failure.count(), 1)
+    await browserContext.setOffline(false)
+  }
+  const open = (path: string) => page.goto(path, { waitUntil: 'networkidle' })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+
+  await open(list)
+  await offline(button('Écarter le rappel'))
+  await page.getByText('Solstice est passé.').waitFor()
+  await open(list)
+  await button('Actions pour Lanterne').click()
+  await offline(item(page, 'Noter comme reçu'))
+  assert.equal(await card(page, 'Lanterne').getByText('Reçu', { exact: true }).count(), 0)
+  await open(list)
+  await listMenu(page).click()
+  await item(page, 'Archiver').click()
+  const panel = page.getByRole('dialog')
+  await offline(panel.getByRole('button', { name: 'Archiver', exact: true }), panel)
+
+  await open(`${list}/copy`)
+  await page.getByRole('checkbox', { name: 'Écharpe' }).uncheck()
+  await page.getByRole('radio', { name: 'Une nouvelle liste' }).check()
+  await offline(button('Reprendre'))
+  await failure.and(page.locator(':focus')).waitFor()
+  assert.isFalse(await page.getByRole('checkbox', { name: 'Écharpe' }).isChecked())
+  assert.isTrue(await page.getByRole('radio', { name: 'Une nouvelle liste' }).isChecked())
+  await button('Reprendre').click()
+  await page.getByText('2 souhaits repris.').waitFor()
+  assert.deepEqual(
+    errors.filter((error) => !error.includes('ERR_INTERNET_DISCONNECTED')),
     []
   )
 })
