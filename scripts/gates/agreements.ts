@@ -38,8 +38,8 @@ const HOLLOW_REASONS = [
 ]
 
 // The agreement itself is postponed: whatever follows, even "déjà signé", the reason is refused.
-const OWNER = '(?:(?:l|la|un|mon|son|cet|notre|votre) )?'
-const STATE = '(?:(?:du|proprietaire|est|reste|toujours|encore) )*'
+const OWNER = '(?:(?:l|la|un|une|mon|ma|son|sa|cet|cette|notre|votre) )?'
+const STATE = '(?:(?:du|proprietaire|est|reste|toujours|encore|a ete) )*'
 const POSTPONED_AGREEMENTS = [
   String.raw`(?:accord|aval|feu vert|decision) ${STATE}(?:en attente|en suspens|a venir|plus tard|(?:reporte|differe)e?)\b`,
   String.raw`(?:c|accord|aval|feu vert|decision|validation|approbation|confirmation|reponse) ${STATE}en cours(?:$| de (?:discussion|reflexion|validation)\b)`,
