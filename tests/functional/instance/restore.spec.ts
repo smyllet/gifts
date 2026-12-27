@@ -25,7 +25,8 @@ import { test } from '@japa/runner'
 const name = 'gifts-2026-01-31T02-15-00-000Z.tar'
 const absent = 'gifts-2020-01-31T02-15-00-000Z.tar'
 const items = ['db.sqlite3', 'db.sqlite3-shm', 'db.sqlite3-wal', 'images']
-const files = ['lampe-400.webp', 'lampe-1200.webp']
+const lamp = '0198c0de-0000-7000-8000-000000000001'
+const files = [`${lamp}-400.webp`, `${lamp}-1200.webp`]
 
 /** The folders of the running test. */
 const here = { folder: '', storage: '' }
@@ -59,7 +60,7 @@ async function launch(args: string[], input: string | Promise<Buffer> = '', prel
 async function makeData(directory: string, note: string, content = note) {
   await mkdir(join(directory, 'images'), { recursive: true })
   const database = new DatabaseSync(join(directory, 'db.sqlite3'))
-  database.exec(`CREATE TABLE images (id TEXT); INSERT INTO images VALUES ('lampe');
+  database.exec(`CREATE TABLE images (id TEXT); INSERT INTO images VALUES ('${lamp}');
     CREATE TABLE notes (content TEXT); INSERT INTO notes VALUES ('${note}')`)
   database.close()
   for (const file of files) await writeFile(join(directory, 'images', file), `${file} ${content}`)
@@ -72,6 +73,77 @@ async function damage() {
 
 const pack = (path: string, content: string[]) =>
   execFileSync('tar', ['-cf', path, '-C', join(here.folder, 'archived'), ...content])
+
+interface Member {
+  name: string
+  content?: Buffer | string
+  mode?: number
+  type?: string
+  prefix?: string
+}
+
+/** One entry of an archive, written by hand: no `tar` accepts to make all of these. */
+function packEntry({ name: path, content = '', mode = 0o644, type = '0', prefix = '' }: Member) {
+  const body = Buffer.from(content)
+  const header = Buffer.alloc(512)
+  const octal = (value: number, width: number) => value.toString(8).padStart(width, '0')
+  header.write(path, 0, 100)
+  header.write(octal(mode, 7), 100)
+  header.write(octal(body.length, 11), 124)
+  header.write(octal(0, 11), 136)
+  header.write(' '.repeat(8), 148)
+  header.write(type, 156)
+  header.write('ustar\x0000', 257)
+  header.write(prefix, 345)
+  const sum = header.reduce((total, byte) => total + byte, 0)
+  header.write(`${octal(sum, 6)}\0 `, 148)
+  return Buffer.concat([header, body, Buffer.alloc(-body.length & 511)])
+}
+
+/** The entries of a whole archive, all with these rights if any are given. */
+async function wholeMembers(mode?: number): Promise<Member[]> {
+  const read = (path: string) => readFile(join(here.folder, 'archived', path))
+  return [
+    { name: 'db.sqlite3', content: await read('db.sqlite3'), mode },
+    { name: 'images/', type: '5', mode: mode ?? 0o755 },
+    { name: `images/${files[0]}`, content: await read(`images/${files[0]}`), mode },
+    { name: `images/${files[1]}`, content: await read(`images/${files[1]}`), mode },
+  ]
+}
+
+const ending = Buffer.alloc(1024)
+const assemble = (members: Member[]) => Buffer.concat([...members.map(packEntry), ending])
+
+/** An archive with one entry that `db:backup` never writes. */
+async function misnamed(flaw: string) {
+  const members = await wholeMembers()
+  const [database, folder, image] = members as [Member, Member, Member]
+  const { content } = database
+  const another = { name: `images/${lamp.replace(/1$/, '2')}-400.webp`, content: 'other' }
+  const added: Record<string, Member> = {
+    'the database twice': database,
+    'the folder twice': folder,
+    'an image twice': image,
+    'an absolute path': { name: '/db.sqlite3', content },
+    'a path from the current folder': { name: './db.sqlite3', content },
+    'a path through a parent': { name: 'images/../db.sqlite3', content },
+    'a path from a parent': { name: '../db.sqlite3', content },
+    'a doubled slash': { name: `images//${files[0]}`, content: 'other' },
+    'a line break': { name: `db.sqlite3\nimages/${files[0]}`, content },
+    'an escaped line break': { name: 'db.sqlite3\\n', content },
+    'an unknown image': { name: 'images/other.webp', content: 'other' },
+    'a long name': { name: '././@LongLink', content: 'db.sqlite3\0', type: 'L' },
+    'an extended header': { name: 'db.sqlite3', content: '19 path=db.sqlite3\n', type: 'x' },
+    'a name in two parts': { ...another, prefix: 'images' },
+  }
+  if (flaw === 'an entry after the end') {
+    return Buffer.concat([assemble(members), assemble([another])])
+  }
+  if (flaw === 'only an absolute path') {
+    return assemble([{ ...database, name: '/db.sqlite3' }, ...members.slice(1)])
+  }
+  return assemble([...members, added[flaw]!])
+}
 
 /** Every file that the application reads, and what it holds. */
 async function data() {
@@ -109,13 +181,11 @@ async function packStranger(path: string, stranger: string) {
 }
 
 const isArchived = async () => {
-  const { 'images/lampe-400.webp': image, 'db.sqlite3-wal': journal } = await data()
+  const { [`images/${files[0]}`]: image, 'db.sqlite3-wal': journal } = await data()
   const database = new DatabaseSync(join(here.storage, 'db.sqlite3'), { readOnly: true })
   const { content } = database.prepare('SELECT content FROM notes').get()!
   database.close()
-  return (
-    content === 'archived' && image === btoa('lampe-400.webp archived') && journal === undefined
-  )
+  return content === 'archived' && image === btoa(`${files[0]} archived`) && journal === undefined
 }
 
 async function leftovers() {
@@ -210,7 +280,7 @@ test.group('db:restore and db:import commands', (group) => {
       if (flaw === 'another database') await writeFile(archived, '')
       const content = {
         'cut right after the database': ['db.sqlite3'],
-        'cut between two images': ['db.sqlite3', 'images/lampe-400.webp'],
+        'cut between two images': ['db.sqlite3', `images/${files[0]}`],
       }[flaw]
       pack(archive, content ?? ['db.sqlite3', 'images'])
       if (flaw === 'cut inside a file') {
@@ -270,6 +340,67 @@ test.group('db:restore and db:import commands', (group) => {
       assert.equal(code, 1)
       assert.include(said, 'Nothing imported: The archive holds something else than its files')
       assert.deepEqual(await readdir(join(here.storage, 'backups')), [])
+    })
+
+  test('An archive with an entry that no backup writes is refused before it is unpacked: {flaw}')
+    .with([
+      { flaw: 'the database twice' },
+      { flaw: 'the folder twice' },
+      { flaw: 'an image twice' },
+      { flaw: 'an absolute path' },
+      { flaw: 'only an absolute path' },
+      { flaw: 'a path from the current folder' },
+      { flaw: 'a path through a parent' },
+      { flaw: 'a path from a parent' },
+      { flaw: 'a doubled slash' },
+      { flaw: 'a line break' },
+      { flaw: 'an escaped line break' },
+      { flaw: 'an unknown image' },
+      { flaw: 'a long name' },
+      { flaw: 'an extended header' },
+      { flaw: 'a name in two parts' },
+      { flaw: 'an entry after the end' },
+    ])
+    .run(async ({ assert }, { flaw }) => {
+      const copy = join(here.folder, name)
+      await writeFile(copy, await misnamed(flaw))
+      const before = await data()
+      const imported = await command(['db:import', name], copy)
+      assert.equal(imported.code, 1)
+      const reason = 'The archive holds something else than its files'
+      assert.include(imported.said, `Nothing imported: ${reason}`)
+      assert.deepEqual(await readdir(join(here.storage, 'backups')), [])
+      await rename(copy, join(here.storage, 'backups', name))
+      const restored = await command(['db:restore', name])
+      assert.equal(restored.code, 1)
+      assert.include(restored.said, `Nothing restored: ${reason}`)
+      assert.deepEqual(await data(), before)
+      assert.deepEqual(await leftovers(), [])
+    })
+
+  test('What is restored has the rights of the application, not those of the archive: {rights}')
+    .with([
+      { rights: 'read only', mode: 0o444 },
+      { rights: 'none', mode: 0 },
+      { rights: 'all', mode: 0o7777 },
+    ])
+    .run(async ({ assert }, { mode }) => {
+      const copy = join(here.folder, name)
+      await writeFile(copy, assemble(await wholeMembers(mode)))
+      const rights = () =>
+        Promise.all(
+          ['db.sqlite3', 'images', ...files.map((file) => `images/${file}`)].map(async (path) => {
+            const found = await stat(join(here.storage, path))
+            return [path, (found.mode & 0o7777).toString(8)]
+          })
+        )
+      const before = await rights()
+      const imported = await command(['db:import', name], copy)
+      assert.equal(imported.code, 0, imported.said)
+      const { code, said } = await command(['db:restore', name])
+      assert.equal(code, 0, said)
+      assert.isTrue(await isArchived())
+      assert.deepEqual(await rights(), before)
     })
 
   test('Nothing touches the data {when}: {what}')

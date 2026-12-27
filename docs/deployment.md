@@ -136,7 +136,7 @@ Tout ce qui a été fait après la sauvegarde est perdu. Un appareil retiré ou 
    docker compose run --rm -T --entrypoint node app ace db:restore "$archive" &&
      docker compose up -d
    ```
-   La commande vérifie d'abord toute l'archive : base intègre, aucune image manquante, rien d'autre que la base et des fichiers et dossiers ordinaires. Elle met ensuite de côté la base et les images actuelles, et les remplace. Si elle répond « Nothing restored », les données actuelles sont en place : `docker compose up -d` redémarre dessus. Si elle est tuée au milieu de l'échange, ou annonce que les données sont encore dans `storage/before-restore-…`, l'application refuse de démarrer : relancer la commande, qui remet d'abord ces données en place.
+   La commande vérifie d'abord toute l'archive : base intègre, aucune image manquante, rien d'autre que ce que `db:backup` y met. Elle met ensuite de côté la base et les images actuelles, et les remplace. Si elle répond « Nothing restored », les données actuelles sont en place : `docker compose up -d` redémarre dessus. Si elle est tuée au milieu de l'échange, ou annonce que les données sont encore dans `storage/before-restore-…`, l'application refuse de démarrer : relancer la commande, qui remet d'abord ces données en place.
 3. Vérifier l'application, puis supprimer les données mises de côté, qui contiennent aussi des secrets : `docker compose exec app sh -c 'rm -r storage/before-restore-*'`
 
 ## Mise à jour
