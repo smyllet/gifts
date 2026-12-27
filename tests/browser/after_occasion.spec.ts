@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { randomUUIDv7 } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { test } from '@japa/runner'
+import { getActiveTest, test } from '@japa/runner'
 import type { Page } from 'playwright'
 import { production } from '../bootstrap.js'
 import {
@@ -25,6 +25,15 @@ function afterTheOccasion(list: string, next: string) {
       'INSERT INTO lists (id, person_id, name) SELECT ?, person_id, ? FROM lists WHERE id = ?'
     )
     .run(randomUUIDv7(), next, id)
+  // The administration scenarios that run next walk by Tab through every Group left behind.
+  getActiveTest()!.cleanup(() => {
+    using database = new DatabaseSync(production.databasePath)
+    database
+      .prepare(
+        'DELETE FROM groups WHERE id IN (SELECT group_id FROM list_groups WHERE list_id = ?)'
+      )
+      .run(id)
+  })
 }
 
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
