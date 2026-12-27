@@ -62,6 +62,8 @@ const noteField = () => vine.string().use(note())
 const linkField = () => vine.string().use(link())
 const priceField = () => vine.string().use(price())
 const imageField = () => vine.string().uuid()
+/** The same for each sending of one form: see `createOnce`. */
+const sendField = () => vine.string().uuid().optional()
 
 const variantFields = () =>
   vine
@@ -85,6 +87,7 @@ export const createWishValidator = vine.create({
   imageId: imageField().nullable().optional(),
   isFavorite: vine.boolean({ strict: true }).optional(),
   variants: variantFields().optional(),
+  sendId: sendField(),
 })
 
 // Everything is always sent: leaving a field out must not silently erase it.
@@ -114,6 +117,7 @@ export const createSurpriseValidator = vine.create({
   imageId: surpriseFields.imageId.optional(),
   authorId: vine.string().uuid().optional(),
   giving: vine.boolean({ strict: true }).optional(),
+  sendId: sendField(),
 })
 export const updateSurpriseValidator = vine.create(surpriseFields)
 

@@ -1,4 +1,4 @@
-import { randomUUIDv7 } from 'node:crypto'
+import { randomUUID, randomUUIDv7 } from 'node:crypto'
 import { mock } from 'node:test'
 import { test } from '@japa/runner'
 import type { ApiClient } from '@japa/api-client'
@@ -643,5 +643,62 @@ test.group('Wishes', (group) => {
     const card = after.lists.find(({ id }: { id: string }) => id === empty)
     assert.deepEqual(card.photos, [])
     assert.equal(card.count, '0 souhait')
+  })
+
+  test('A form sent again creates a single Wish, and answers the same: {how}')
+    .with([{ how: 'one after the other' as const }, { how: 'at the same time' as const }])
+    .run(async ({ assert, client }, { how }) => {
+      const { cookies, send } = await signIn(client, lea)
+      const list = await makeList(lea.id)
+      const imageId = await uploadImage(client, cookies)
+      const form = { ...wishForm({ imageId }), sendId: randomUUID() }
+      const save = () => send('post', `/lists/${list}/wishes`, form).then((answer) => answer)
+      const answers =
+        how === 'at the same time'
+          ? await Promise.all([save(), save(), save()])
+          : [await save(), await save()]
+      for (const answer of answers) {
+        answer.assertStatus(201)
+        assert.deepEqual(answer.body(), { message: 'Souhait ajouté.' })
+      }
+      assert.deepEqual(await titles(list), ['Théière'])
+      const upper = { ...form, sendId: form.sendId.toUpperCase() }
+      const again = await send('post', `/lists/${list}/wishes`, upper)
+      again.assertStatus(201)
+      assert.deepEqual(await titles(list), ['Théière'])
+      // A new form, or a browser that says nothing of its sendings, adds the same Wish again.
+      for (const sendId of [randomUUID(), undefined]) {
+        const other = await send('post', `/lists/${list}/wishes`, wishForm({ sendId }))
+        other.assertStatus(201)
+      }
+      assert.deepEqual(await titles(list), ['Théière', 'Théière', 'Théière'])
+    })
+
+  test('A sending counts for its Account alone, once accepted, and never opens a List', async ({
+    assert,
+    client,
+  }) => {
+    const [owner, other] = [await signIn(client, lea), await signIn(client, paul)]
+    const [mine, theirs] = [await makeList(lea.id), await makeList(paul.id)]
+    const form = wishForm({ sendId: randomUUID() })
+    const refused = await owner.send('post', `/lists/${mine}/wishes`, {
+      ...form,
+      imageId: randomUUIDv7(),
+    })
+    refused.assertStatus(422)
+    assert.deepEqual(await titles(mine), [])
+    const accepted = await owner.send('post', `/lists/${mine}/wishes`, form)
+    accepted.assertStatus(201)
+    assert.deepEqual(await titles(mine), ['Théière'])
+    const hidden = await owner.send('post', `/lists/${theirs}/wishes`, form)
+    hidden.assertStatus(404)
+    const same = await other.send('post', `/lists/${theirs}/wishes`, form)
+    same.assertStatus(201)
+    assert.deepEqual(await titles(theirs), ['Théière'])
+    const malformed = await owner.send('post', `/lists/${mine}/wishes`, { ...form, sendId: 'x' })
+    malformed.assertStatus(422)
+    await db.from('lists').where('id', mine).update({ archived_at: new Date().toISOString() })
+    const archived = await owner.send('post', `/lists/${mine}/wishes`, form)
+    archived.assertStatus(409)
   })
 })

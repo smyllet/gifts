@@ -326,3 +326,35 @@ test('A photo on its way says so next to its button, and the handle to drag is 4
   await page.getByText('Souhait ajouté.').waitFor()
   assert.deepEqual(errors, [])
 })
+
+test('A Wish whose answer is lost is added once, though the form is sent again', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, panel } = await openNewList(assert, browserContext, 'Ondeline-9f01')
+  const add = page.getByRole('button', { name: 'Ajouter un souhait', exact: true })
+  const send = panel.getByRole('button', { name: 'Ajouter', exact: true })
+  const lanterns = page.getByRole('heading', { name: 'Lanterne', level: 3 })
+  await add.click()
+  await panel.getByLabel('Titre').fill('Lanterne')
+  const cut = production.cutAnswer(`${new URL(page.url()).pathname}/wishes`)
+  await send.click()
+  await cut
+  await panel.getByRole('alert').getByText('Pas de connexion. Réessaie dans un instant').waitFor()
+  assert.equal(await panel.getByLabel('Titre').inputValue(), 'Lanterne')
+  await send.click()
+  await panel.waitFor({ state: 'hidden' })
+  await lanterns.waitFor()
+  await page.reload()
+  await lanterns.first().waitFor()
+  assert.equal(await lanterns.count(), 1)
+
+  // The same words in a form opened again are another Wish.
+  await addWishes(page, ['Écharpe'])
+  await add.click()
+  await panel.getByLabel('Titre').fill('Lanterne')
+  await send.click()
+  await panel.waitFor({ state: 'hidden' })
+  await lanterns.nth(1).waitFor()
+  assert.equal(await lanterns.count(), 2)
+})

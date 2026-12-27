@@ -9,6 +9,7 @@ import { visibleLists, type Person } from '#services/lists'
 import { inView, neutralView, readPage, strays, toNeutral } from '#services/neutral_view'
 import { pageShell } from '#services/page_shell'
 import { giftContext, giftSecrets } from '#services/reservation_presenter'
+import { createOnce } from '#services/sent_forms'
 import {
   priceRange,
   shownLink,
@@ -97,7 +98,7 @@ export default class WishesController {
   }
 
   async store(ctx: HttpContext) {
-    const { price, note, url, imageId, isFavorite, variants, title } =
+    const { price, note, url, imageId, isFavorite, variants, title, sendId } =
       await createWishValidator.validate(ctx.request.body(), this.messages(ctx))
     const input = this.input({
       title,
@@ -110,7 +111,9 @@ export default class WishesController {
     })
     return formRefusals(ctx, () =>
       changeList(ctx, async (trx, list, me) => {
-        await addWish(trx, me, list.id, input)
+        await createOnce(trx, ctx.auth.user!.id, sendId, async () => {
+          await addWish(trx, me, list.id, input)
+        })
         return ctx.response.created({ message: ctx.i18n.t('wishes.added') })
       })
     )
