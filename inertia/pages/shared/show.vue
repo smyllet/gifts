@@ -50,13 +50,13 @@ const dialog = ref<InstanceType<typeof DialogContent>>()
 const opened = ref<SharedWish>()
 let opener: HTMLElement | null = null
 
-/** The link can be dead by now: only a whole page says so. */
+/** The link can be dead by now: only a whole page says so. Any other failure is told on this one. */
 function reload() {
   let done = false
   return new Promise<boolean>((resolve, reject) => {
     router.reload({
-      onHttpException: () => {
-        window.location.reload()
+      onHttpException: ({ status }) => {
+        if (status === 404) window.location.reload()
         return false
       },
       onNetworkError: () => {

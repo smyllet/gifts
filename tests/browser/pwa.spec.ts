@@ -747,3 +747,39 @@ test('The help to install does not come back with « Précédent »', async ({
   assert.equal(await help.count(), 0)
   assert.deepEqual(errors, [])
 })
+
+test('PWA-5 « Saisir un code » keeps the code when the application was updated, then the network cut', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, errors, addresses, lookups, code, submit, alert } = await codeForm(browserContext)
+  await code.fill('ABCDE FGHJK')
+  // The page comes from another version than the server, which asks for a whole new page.
+  let cut = true
+  await browserContext.route(carriesCode, async (route) => {
+    const headers = { ...route.request().headers(), 'x-inertia-version': 'before' }
+    const answer = await route.fetch({ headers })
+    assert.equal(answer.status(), 409)
+    if (cut) await browserContext.setOffline(true)
+    await route.fulfill({ response: answer })
+  })
+  await submit.click()
+  await alert.getByText(failure, { exact: true }).waitFor()
+  await page.assertVisible(alert.and(page.locator(':focus')))
+  assert.equal(await code.inputValue(), 'ABCDE FGHJK')
+  assert.equal(new URL(page.url()).pathname, '/device')
+  assert.deepEqual(lookups, [])
+
+  cut = false
+  await browserContext.setOffline(false)
+  await submit.click()
+  await page.getByRole('heading', { name: 'Ce lien n’est plus valable', level: 1 }).waitFor()
+  assert.equal(new URL(page.url()).pathname, '/device/ABCDEFGHJK')
+  // A whole page is seen twice here: asked by the tab, then by its service worker.
+  assert.deepEqual([...new Set(lookups)], ['/device/ABCDEFGHJK'])
+  assert.deepEqual(
+    addresses.filter((address) => address.includes('?')),
+    []
+  )
+  assert.deepEqual(errors, [])
+})

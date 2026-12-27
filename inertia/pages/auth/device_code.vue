@@ -31,12 +31,29 @@ async function refuse(message: string) {
 }
 
 /**
+ * After an update of the application, the next page is loaded whole: a network cut would leave the
+ * code for the page of the browser. It is left only once the server answers.
+ */
+async function follow(url: URL) {
+  try {
+    await fetch(props.action, { method: 'HEAD', cache: 'no-store' })
+  } catch {
+    return refuse(page.props.networkFailure)
+  }
+  window.location.assign(url)
+}
+
+/**
  * The request that carries the code can fail without leaving the page, unlike the form's own
  * navigation. Whatever keeps the next page from being shown ends up here, a script included.
  */
 function submit(event: Event) {
   const code = new FormData(event.target as HTMLFormElement).get('code')
   error.value = ''
+  const stopFollowing = router.on('location', (event) => {
+    event.preventDefault()
+    void follow(event.detail.url)
+  })
   router.get(
     props.action,
     { code },
@@ -51,6 +68,7 @@ function submit(event: Event) {
         refuse(messageIn(data) ?? props.failure)
         return false
       },
+      onFinish: stopFollowing,
     }
   )
 }

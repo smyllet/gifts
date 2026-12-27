@@ -2,7 +2,7 @@
 import { randomUUIDv7 } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from '@japa/runner'
-import type { BrowserContext, Locator, Page } from 'playwright'
+import type { BrowserContext, Locator, Page, Route } from 'playwright'
 import { production } from '../bootstrap.js'
 import {
   card,
@@ -936,4 +936,36 @@ test('An error of the server is not called a cut network, by the page of a link 
   await guest.getByText('L’action a échoué. Réessaie.').waitFor()
   assert.equal(await guest.getByText(cut).count(), 0)
   assert.notMatch(await guest.content(), /réservé/i)
+})
+
+test('An answer that is kept, but whose page then fails, says so without loading the page again', async ({
+  assert,
+  browserContext,
+}) => {
+  const { link, listId } = sharedList('902b')
+  const { page } = await visitor(browserContext, link)
+  const visits = (route: Route) =>
+    route.request().headers()['x-inertia']
+      ? route.fulfill({ status: 500, json: {} })
+      : route.fallback()
+  await page.route(link, visits)
+  await page.evaluate(() => (document.title = 'kept'))
+  await no(page).click()
+  await page.getByText('L’action a échoué. Réessaie.').waitFor()
+  assert.equal(await page.title(), 'kept')
+  assert.notMatch(await page.content(), /réservé/i)
+  await page.unroute(link, visits)
+  await reveal(page)
+
+  // Only a link that is gone takes the page away.
+  await hide(page).click()
+  await no(page).waitFor()
+  await page.route('**/answer', async (route) => {
+    const answer = await route.fetch()
+    using fixture = new DatabaseSync(production.databasePath)
+    fixture.prepare('DELETE FROM share_links WHERE list_id = ?').run(listId)
+    await route.fulfill({ response: answer })
+  })
+  await no(page).click()
+  await page.getByText('Page introuvable').waitFor()
 })
