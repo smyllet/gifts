@@ -501,8 +501,21 @@ async function writeEverything(
     const linked = [...pages.keys()].filter((page) => page.startsWith(linkOf(ids.list)))
     await write('delete', `${list}/share-link`, {}, 200, linked)
     await write('delete', `${list}/share-link`, {}, 200)
-    await share(list, ids.list)
+    const renewed = await share(list, ids.list)
     await write('post', `/lists/${ids.archived}/share-link`, {}, 409)
+
+    // Again once the reserved Wishes are gone and the List is a draft.
+    const images = (id: string) => [`/images/${id}/400`, `/images/${id}/1200`]
+    for (const [id, gone] of [
+      [ids.reserved, images(ids.image)],
+      [ids.bought, []],
+      [ids.chosen, images(ids.variantImage)],
+    ] as const)
+      await write('delete', `/wishes/${id}`, {}, 200, [`/wishes/${id}`, ...gone])
+    await write('put', list, { name: 'Brumefête', occasionOn: null, groupIds: [] }, 200)
+    await write('delete', `${list}/share-link`, {}, 200, [renewed])
+    await write('delete', `${list}/share-link`, {}, 200)
+    await share(list, ids.list)
   }
 
   if (part === 'people') {

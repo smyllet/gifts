@@ -18,7 +18,7 @@ export const viewCookie = 'gifts-shared-view'
 export const endedCookie = 'gifts-shared-ended'
 
 const answerAge = 60 * 60
-/** An answer opens nothing during its last instant, in milliseconds. */
+/** A « Non » opens nothing during its last instant, in milliseconds. */
 export const answerMargin = 1000
 const tokenPattern = /^[\w-]{43}$/
 const entryPattern = /^[0-9a-f-]{36}$/
@@ -55,21 +55,28 @@ function answerIds({ request }: HttpContext, link: Link) {
 
 /**
  * The most careful answer of this browser: « Oui » first. An entry it says is over is no answer: it
- * hid it without reaching the server. Only the time left counts: an answer about to end no longer
- * opens a page.
+ * hid it without reaching the server. An answer counts until its very end; a page asks for `margin`, so
+ * that a « Non » about to end no longer opens it. « Oui » hides: it needs none.
  */
-export async function givenAnswer(ctx: HttpContext, client: QueryClientContract, link: Link) {
+export async function givenAnswer(
+  ctx: HttpContext,
+  client: QueryClientContract,
+  link: Link,
+  margin = 0
+) {
+  const now = Date.now()
   const answers = await client
     .query<Answer>()
     .from('sessions')
     .whereIn('id', answerIds(ctx, link))
-    .where('expires_at', '>', new Date(Date.now() + answerMargin))
+    .where('expires_at', '>', new Date(now))
     .orderBy('revealed_entry')
     .select('revealed_entry', 'expires_at')
   const cookies = ctx.request.cookiesList()
   return (
     answers.find(
-      ({ revealed_entry: entry }) => !entry || !(`${endedCookie}-${entry}` in cookies)
+      ({ revealed_entry: entry, expires_at: end }) =>
+        !entry || (end > now + margin && !(`${endedCookie}-${entry}` in cookies))
     ) ?? null
   )
 }

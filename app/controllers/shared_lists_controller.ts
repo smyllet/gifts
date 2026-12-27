@@ -3,7 +3,13 @@ import type { HttpContext } from '@adonisjs/core/http'
 import router from '@adonisjs/core/services/router'
 import db from '@adonisjs/lucid/services/db'
 import { visibleLists } from '#services/lists'
-import { givenAnswer, keepAnswer, sendAnswer, takeBack } from '#services/share_answers'
+import {
+  answerMargin,
+  givenAnswer,
+  keepAnswer,
+  sendAnswer,
+  takeBack,
+} from '#services/share_answers'
 import { sharedList } from '#services/share_links'
 import { sharedPage } from '#services/share_presenter'
 import { inNeutralView, inView, isNeutral } from '#services/neutral_view'
@@ -22,7 +28,7 @@ export default class SharedListsController {
       const list = await sharedList(trx, ctx.params.token)
       if (!list) return null
       if (me === undefined) {
-        const answer = await givenAnswer(ctx, trx, list)
+        const answer = await givenAnswer(ctx, trx, list, answerMargin)
         const confirmedNotRecipient = Boolean(answer?.revealed_entry)
         const entry = answer?.revealed_entry ?? null
         const page = await sharedPage(ctx, trx, list, {

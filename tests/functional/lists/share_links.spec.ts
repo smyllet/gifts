@@ -376,6 +376,41 @@ test.group('Sharing links', (group) => {
     assert.isNotNull(await question())
   })
 
+  test('SHR-5 « Oui » hides until its very end: {what} in its last second')
+    .with([
+      { what: 'a « Non »', answer: 'no', names: 1, late: false },
+      { what: 'a « Non » of a browser with two names', answer: 'no', names: 2, late: false },
+      { what: 'a « Non » under the other name only', answer: 'no', names: 2, late: true },
+      { what: 'another « Oui »', answer: 'yes', names: 1, late: false },
+      { what: 'another « Oui » of a browser with two names', answer: 'yes', names: 2, late: false },
+    ])
+    .run(async ({ assert, client }, { answer, names, late }) => {
+      const { path } = await givenList(client)
+      const browser = cookieJar(client)
+      const other = cookieJar(client)
+      const [first, second] = [await browser.ask('get', path), await browser.ask('get', path)]
+      browser.receive(first)
+      other.receive(second)
+      mock.timers.enable({ apis: ['Date'], now: Date.now() })
+      await reply(browser, path, 'yes')
+      if (names === 2) browser.receive(second)
+      assert.lengthOf(visitorsOf(browser), names)
+      mock.timers.tick(59 * 60_000)
+      const sender = late ? other : browser
+      await sharedPage(client, sender, path)
+      mock.timers.tick(59_500)
+      await expectStatus(sender.send('post', `${path}/answer`, { answer }), 204)
+      const props = await sharedPage(client, browser, path)
+      assert.isNull(props.secrets)
+      assert.isNull(props.question)
+      if (late) return
+      // Nor did it start another hour.
+      mock.timers.tick(500)
+      const over = await sharedPage(client, browser, path)
+      assert.isNull(over.secrets)
+      assert.isNotNull(over.question)
+    })
+
   test('SHR-5 the answer is worth for one link and one browser only', async ({
     assert,
     client,
