@@ -22,9 +22,9 @@ import {
   signIn,
 } from '#tests/helpers/link_previews'
 import { shopPage } from '#tests/helpers/link_site'
-import { picture, sendImage } from '#tests/helpers/wishes'
+import { beginImage, picture, sendImage } from '#tests/helpers/wishes'
 
-const [, lea, paul, zoe, noe] = demoPeople
+const [admin, lea, paul, zoe, noe] = demoPeople
 const html = { 'Content-Type': 'text/html' }
 const illustrated = '<title>Théière</title><meta property="og:image" content="/photo.jpg">'
 
@@ -511,6 +511,65 @@ test.group('Reading places', (group) => {
     await late.stop()
     assert.deepEqual(late.errors, [])
     assert.lengthOf(await db.from('images'), 2)
+  })
+
+  test(
+    'Pictures received or waiting are few in memory, and the next one is refused at once: {full}'
+  )
+    .with([
+      { full: 'the share of the Account', senders: [lea], next: lea },
+      { full: 'the instance', senders: [lea, paul, zoe], next: admin },
+    ])
+    .run(async ({ assert, client }, { senders, next }) => {
+      const signed = new Map<string, Record<string, string>>()
+      for (const person of [admin, lea, paul, zoe]) {
+        const { cookies } = await signIn(client, person)
+        signed.set(person.id, cookies)
+      }
+      const content = await picture()
+      const { started, release } = holdEnd('conversion')
+      const statuses: number[] = []
+      const sendings: Promise<unknown>[] = []
+      const held = senders.flatMap((person) => [person, person, person]).slice(0, 8)
+      for (const { id } of held)
+        sendings.push(
+          sendImage(client, signed.get(id)!, content).then((response) =>
+            statuses.push(response.status())
+          )
+        )
+      await started
+      await pause(300)
+      assert.deepEqual(statuses, [])
+      const refused = await sendImage(client, signed.get(next.id)!, content)
+      refused.assertStatus(429)
+      refused.assertBody({
+        message: 'Trop de photos arrivent en même temps. Réessaie dans un instant.',
+      })
+      release()
+      await Promise.all(sendings)
+      assert.deepEqual(
+        statuses,
+        Array.from({ length: held.length }, () => 201)
+      )
+      const later = await sendImage(client, signed.get(next.id)!, content)
+      later.assertStatus(201)
+    })
+
+  test('A picture that never ends arriving takes a share of the memory, until it is given up', async ({
+    assert,
+    client,
+  }) => {
+    const { cookies } = await signIn(client, lea)
+    const content = await picture()
+    const uploads = []
+    for (let count = 0; count < 3; count++) uploads.push(await beginImage(cookies, content))
+    await pause(300)
+    for (const upload of uploads) assert.isUndefined(upload.refusal())
+    const refused = await sendImage(client, cookies, content)
+    refused.assertStatus(429)
+    for (const upload of uploads) await upload.giveUp()
+    const later = await sendImage(client, cookies, content)
+    later.assertStatus(201)
   })
 
   test('A picture that cannot be stored says nothing of the server, nor does the log: {broken}')

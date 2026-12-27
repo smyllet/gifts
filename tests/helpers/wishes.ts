@@ -1,8 +1,15 @@
 import { randomUUIDv7 } from 'node:crypto'
+import { once } from 'node:events'
+import { request, type ServerResponse } from 'node:http'
 import type { ApiClient } from '@japa/api-client'
+import { CookieClient } from '@adonisjs/core/http'
+import { Encryption } from '@adonisjs/core/encryption'
+import app from '@adonisjs/core/services/app'
+import server from '@adonisjs/core/services/server'
 import db from '@adonisjs/lucid/services/db'
 import sharp from 'sharp'
 import { convertImage, storeImage } from '#services/images'
+import env from '#start/env'
 import { withSessionCookies } from './auth.js'
 
 /** A plain picture. Its left half is red and its right half blue, to follow its orientation. */
@@ -16,6 +23,51 @@ export async function picture(width = 60, height = 40, format: 'jpeg' | 'png' | 
     .composite([{ input: half, gravity: 'east' }])
     .toFormat(format)
     .toBuffer()
+}
+
+/** Begins to send a picture, and never ends. `closed` resolves once the server knows it is given up. */
+export async function beginImage(cookies: Record<string, string>, content: Buffer) {
+  const node = server.getNodeServer()!
+  const { port } = node.address() as { port: number }
+  const jar = new CookieClient(await app.container.make(Encryption))
+  const sending = request({
+    port,
+    host: env.get('HOST'),
+    method: 'POST',
+    path: '/images',
+    headers: {
+      'Accept': 'application/json',
+      'Content-Type': 'multipart/form-data; boundary=limite',
+      'Content-Length': 1_000_000,
+      'X-CSRF-TOKEN': cookies['XSRF-TOKEN'],
+      'Cookie': Object.entries(cookies)
+        .map(([name, value]) => {
+          const sent = name === 'gifts-session' ? jar.sign(name, value) : jar.encrypt(name, value)
+          return `${name}=${encodeURIComponent(sent!)}`
+        })
+        .join('; '),
+    },
+  })
+  sending.on('error', () => {})
+  let refusal: number | undefined
+  sending.on('response', ({ statusCode }) => {
+    refusal = statusCode
+  })
+  sending.write(
+    '--limite\r\nContent-Disposition: form-data; name="image"; filename="a.jpg"\r\n' +
+      'Content-Type: image/jpeg\r\n\r\n'
+  )
+  sending.write(content)
+  const [, response] = (await once(node, 'request')) as [unknown, ServerResponse]
+  const closed = once(response, 'close')
+  return {
+    /** The status of an answer that came too soon, if any. */
+    refusal: () => refusal,
+    async giveUp() {
+      sending.destroy()
+      await closed
+    },
+  }
 }
 
 export function sendImage(

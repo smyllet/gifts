@@ -73,6 +73,22 @@ export class ReadingPlaces {
  */
 export const picturePlaces = new ReadingPlaces(2)
 
+const accounts: string[] = []
+
+/**
+ * Runs `receive` with room for a picture sent, which stays whole in memory from its first bytes until
+ * it is converted: up to 15 MiB each, so 8 in all, and 3 for an Account. Nothing beyond.
+ */
+export async function withPictureRoom<T>(accountId: string, receive: () => Promise<T>) {
+  if (accounts.length >= 8 || accounts.filter((id) => id === accountId).length >= 3) return 'full'
+  accounts.push(accountId)
+  try {
+    return await receive()
+  } finally {
+    accounts.splice(accounts.indexOf(accountId), 1)
+  }
+}
+
 /** Aborted once nobody waits for this answer any more, which may already be the case. */
 export function abandonment(response: ServerResponse) {
   const abandoned = new AbortController()

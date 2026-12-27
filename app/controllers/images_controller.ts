@@ -10,15 +10,19 @@ import {
   storeImage,
 } from '#services/images'
 import { inNeutralView, readPage } from '#services/neutral_view'
-import { abandonment, picturePlaces } from '#services/reading_places'
+import { abandonment, picturePlaces, withPictureRoom } from '#services/reading_places'
 
 export default class ImagesController {
   async store(ctx: HttpContext) {
     const abandoned = abandonment(ctx.response.response)
-    // A slow sending holds no place: the picture waits for one once it is whole.
-    const upload = await readUpload(ctx)
-    const image = typeof upload === 'string' ? upload : await this.#convert(ctx, upload, abandoned)
+    // A slow sending holds no reading place: the picture waits for one once it is whole.
+    const image = await withPictureRoom(ctx.auth.user!.id, async () => {
+      const upload = await readUpload(ctx)
+      return typeof upload === 'string' ? upload : this.#convert(ctx, upload, abandoned)
+    })
     if (abandoned.aborted || !image) return
+    if (image === 'full')
+      return ctx.response.tooManyRequests({ message: ctx.i18n.t('wishes.photo_full') })
     if (typeof image === 'string')
       return ctx.response.unprocessableEntity({ message: ctx.i18n.t(`wishes.photo_${image}`) })
     const id = await storeImage(image, (row) =>
