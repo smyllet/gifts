@@ -22,6 +22,7 @@ import {
   createWishValidator,
   favoriteValidator,
   priceCents,
+  receivedValidator,
   updateWishValidator,
 } from '#validators/wish'
 
@@ -69,6 +70,7 @@ export default class WishesController {
       title: wish.title,
       note: wish.note,
       favorite: Boolean(wish.is_favorite),
+      received: wish.received_at !== null,
       price: priceRange(ctx, wish, variants),
       link: shownLink(wish.url),
       image: image && {
@@ -142,6 +144,14 @@ export default class WishesController {
         .where('id', wish.id)
         .update({ is_favorite: isFavorite, updated_at: new Date().toISOString() })
       return { message: ctx.i18n.t(isFavorite ? 'wishes.favored' : 'wishes.unfavored') }
+    })
+  }
+
+  async received(ctx: HttpContext) {
+    const { isReceived } = await receivedValidator.validate(ctx.request.body(), this.messages(ctx))
+    return changeListOfWish(ctx, async (trx, wish) => {
+      await SecrecyService.receiveWish(trx, wish.id, isReceived)
+      return { message: ctx.i18n.t(isReceived ? 'wishes.noted_received' : 'wishes.not_received') }
     })
   }
 

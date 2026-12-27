@@ -11,6 +11,7 @@ export type Wish = {
   price_cents: number | null
   image_id: string | null
   is_favorite: number
+  received_at: string | null
 }
 export type Variant = {
   id: string
@@ -63,7 +64,8 @@ export function visibleWishes(client: QueryClientContract, me: string) {
       'wishes.url',
       'wishes.price_cents',
       'wishes.image_id',
-      'wishes.is_favorite'
+      'wishes.is_favorite',
+      'wishes.received_at'
     )
 }
 
@@ -171,6 +173,36 @@ async function saveVariants(
         .where('id', variant.id)
         .update({ ...row, updated_at: new Date().toISOString() })
     else await trx.table('wish_variants').insert({ id: randomUUIDv7(), wish_id: wishId, ...row })
+  }
+}
+
+/**
+ * Copies these Wishes at the end of another List, in the order of their own. A picture is shared by
+ * both: it stays as long as one of them shows it.
+ */
+export async function copyWishes(
+  trx: TransactionClientContract,
+  from: string,
+  to: string,
+  wishIds: string[]
+) {
+  const wishes = await trx
+    .from('wishes')
+    .where('list_id', from)
+    .whereIn('id', wishIds)
+    .orderBy(['position', 'id'])
+    .select('id', 'title', 'note', 'url', 'price_cents', 'image_id', 'is_favorite')
+  const variants = await variantsOf(trx, wishIds)
+  const last = await trx.from('wishes').where('list_id', to).max('position as position').first()
+  let position = last?.position ?? -1
+  for (const { id: source, ...wish } of wishes) {
+    const id = randomUUIDv7()
+    await trx.table('wishes').insert({ ...wish, id, list_id: to, position: ++position })
+    const own = variants.filter(({ wish_id: wishId }) => wishId === source)
+    for (const [rank, variant] of own.entries())
+      await trx
+        .table('wish_variants')
+        .insert({ ...variant, id: randomUUIDv7(), wish_id: id, position: rank })
   }
 }
 

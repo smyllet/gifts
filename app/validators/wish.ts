@@ -118,4 +118,5 @@ export const createSurpriseValidator = vine.create({
 export const updateSurpriseValidator = vine.create(surpriseFields)
 
 export const favoriteValidator = vine.create({ isFavorite: vine.boolean({ strict: true }) })
+export const receivedValidator = vine.create({ isReceived: vine.boolean({ strict: true }) })
 export const orderValidator = vine.create({ wishIds: vine.array(vine.string()) })

@@ -5,7 +5,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { SecrecyService } from '#secrecy/secrecy_service'
 import { accountTransaction } from '#services/account_session'
 import { actedFor, changeList, notFound } from '#services/list_change'
-import { listLabels, occasion, ofPerson } from '#services/list_presenter'
+import { isPast, listLabels, occasion, ofPerson, reminder } from '#services/list_presenter'
 import { groupsOf, sharedGroups, visibleLists, type Person } from '#services/lists'
 import { managersFor } from '#services/managers'
 import { neutralView, readPage, strays, toNeutral } from '#services/neutral_view'
@@ -13,7 +13,7 @@ import { pageShell } from '#services/page_shell'
 import { giftContext, giftSecrets } from '#services/reservation_presenter'
 import { surpriseSection } from '#services/surprise_presenter'
 import { wishCards, wishLabels, wishWarning } from '#services/wish_presenter'
-import { createListValidator, updateListValidator } from '#validators/list'
+import { archiveListValidator, createListValidator, updateListValidator } from '#validators/list'
 
 const url = router.urlBuilder
 
@@ -79,6 +79,18 @@ export default class ListsController {
             title: i18n.t('lists.delete_title', { name: list.name }),
           }
         : null,
+      archive: changes
+        ? {
+            url: url.urlFor('lists.archive', { id: list.id }),
+            body: { isArchived: !archived },
+            text: i18n.t(archived ? 'lists.reopen' : 'lists.archive'),
+            title: i18n.t(archived ? 'lists.reopen_title' : 'lists.archive_title'),
+            help: i18n.t(archived ? 'lists.reopen_help' : 'lists.archive_help'),
+            submit: i18n.t(archived ? 'lists.reopen_submit' : 'lists.archive'),
+          }
+        : null,
+      copyUrl: changes ? url.urlFor('list_copies.create', { id: list.id }) : null,
+      reminder: editable ? reminder(ctx, list, person, own) : null,
       wishes: await wishCards(ctx, trx, list.id, editable),
       wishActions: editable
         ? {
@@ -130,6 +142,40 @@ export default class ListsController {
       await trx.from('list_groups').where('list_id', list.id).delete()
       await this.share(trx, list.id, groupIds)
       return { message: ctx.i18n.t('lists.saved') }
+    })
+  }
+
+  async archive(ctx: HttpContext) {
+    const { isArchived } = await archiveListValidator.validate(
+      ctx.request.body(),
+      this.messages(ctx)
+    )
+    return changeList(
+      ctx,
+      async (trx, list) => {
+        if (isArchived !== (list.archived_at !== null)) {
+          const now = new Date().toISOString()
+          await trx
+            .from('lists')
+            .where('id', list.id)
+            .update({ archived_at: isArchived ? now : null, updated_at: now })
+        }
+        return { message: ctx.i18n.t(isArchived ? 'lists.archived_done' : 'lists.reopened') }
+      },
+      { archived: true }
+    )
+  }
+
+  /** For good. A List whose date was moved to a later day in the meantime keeps its reminder. */
+  dismissReminder(ctx: HttpContext) {
+    return changeList(ctx, async (trx, list) => {
+      if (isPast(list.occasion_on))
+        await trx
+          .from('lists')
+          .where('id', list.id)
+          .whereNull('reminder_dismissed_at')
+          .update({ reminder_dismissed_at: new Date().toISOString() })
+      return { message: ctx.i18n.t('lists.reminder_dismissed') }
     })
   }
 

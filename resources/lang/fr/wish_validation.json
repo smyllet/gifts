@@ -40,6 +40,10 @@
       "required": "Indique si c’est un coup de cœur.",
       "boolean": "Indique si c’est un coup de cœur."
     },
+    "isReceived": {
+      "required": "Indique si le souhait est reçu.",
+      "boolean": "Indique si le souhait est reçu."
+    },
     "variants": {
       "required": "Indique de 2 à 10 versions, ou aucune.",
       "array": "Indique de 2 à 10 versions, ou aucune.",

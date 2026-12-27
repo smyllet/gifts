@@ -14,7 +14,11 @@ export default class ReservationsController {
       const { status, variantId } = await updateReservationValidator.validate(request.body(), {
         messagesProvider: i18n.createMessagesProvider('reservation_validation'),
       })
-      if (variantId && !(await SecrecyService.setVariant(trx, viewer, reservation, variantId))) {
+      const refusal =
+        variantId && (await SecrecyService.setVariant(trx, viewer, reservation, variantId))
+      if (refusal === 'closed')
+        return response.conflict({ message: i18n.t('reservations.variant_closed') })
+      if (refusal) {
         const message = i18n.t('reservations.choose_variant')
         return response.unprocessableEntity({ errors: [{ field: 'variantId', message }] })
       }

@@ -48,6 +48,7 @@ export function wishEdit({ i18n }: HttpContext, wish: Wish, variants: Variant[])
   return {
     url: url.urlFor('wishes.update', { id: wish.id }),
     favoriteUrl: url.urlFor('wishes.favorite', { id: wish.id }),
+    receivedUrl: url.urlFor('wishes.received', { id: wish.id }),
     removalTitle: i18n.t('wishes.remove_title', { title: wish.title }),
     actionsLabel: i18n.t('wishes.actions', { title: wish.title }),
     values: {
@@ -86,6 +87,7 @@ export async function wishCards(
       title: wish.title,
       price: priceRange(ctx, wish, own),
       favorite: Boolean(wish.is_favorite),
+      received: wish.received_at !== null,
       image: wish.image_id && imageUrl(wish.image_id, 400),
       edit: editable ? wishEdit(ctx, wish, own) : null,
     }
@@ -112,6 +114,9 @@ const labels = [
   'favorite',
   'favorite_add',
   'favorite_remove',
+  'received',
+  'received_add',
+  'received_remove',
   'photo_add',
   'photo_change',
   'photo_remove',

@@ -65,7 +65,17 @@ export async function giftContext(
       storeUrl: string,
       closed: boolean,
       variants: Variant[] = []
-    ) => giftState(ctx, gift, storeUrl, closed, reservations.get(gift.id), givers, variants),
+    ) =>
+      giftState(
+        ctx,
+        gift,
+        storeUrl,
+        closed,
+        reservations.get(gift.id),
+        // Nobody chooses a Variant any more once the gift is closed.
+        closed ? [] : givers,
+        variants
+      ),
   }
 }
 
@@ -80,7 +90,6 @@ export async function giftSecrets(
   const wishes = await visibleWishes(client, ctx.auth.user!.personId)
     .where('wishes.list_id', list.id)
     .if(wishId, (query) => query.where('wishes.id', wishId!))
-    .select('wishes.received_at')
   const variants = await variantsOf(
     client,
     wishes.map(({ id }) => id)
@@ -93,7 +102,7 @@ export async function giftSecrets(
         gifts.state(
           wish,
           router.urlBuilder.urlFor('wish_reservations.store', { id: wish.id }),
-          list.archived_at !== null || Reflect.get(wish, 'received_at') !== null,
+          list.archived_at !== null || wish.received_at !== null,
           variants.filter(({ wish_id: id }) => id === wish.id)
         ),
       ])

@@ -19,10 +19,12 @@ function daysLeft(day: string) {
   return Math.round((Date.parse(day) - Date.parse(today())) / dayInMs)
 }
 
+type Dated = Pick<List, 'id' | 'name' | 'occasion_on'>
+
 /** Next occasions first, then Lists without a date, then past occasions from the latest. */
-export function bySoonest(a: List, b: List) {
+export function bySoonest(a: Dated, b: Dated) {
   const now = today()
-  const rank = ({ occasion_on: day }: List) => (day === null ? 1 : day >= now ? 0 : 2)
+  const rank = ({ occasion_on: day }: Dated) => (day === null ? 1 : day >= now ? 0 : 2)
   const order = rank(a) - rank(b)
   if (order) return order
   const days = (a.occasion_on ?? '').localeCompare(b.occasion_on ?? '')
@@ -46,6 +48,26 @@ export function occasion({ i18n }: HttpContext, day: string | null) {
     ...(thisYear || (left >= 0 && left < 365) ? {} : { year: 'numeric' }),
   }).format(new Date(day))
   return { date, countdown: left < 0 ? null : i18n.t('lists.countdown', { days: left }) }
+}
+
+/** What proposes to put a List away, from the day after its occasion until someone dismisses it. */
+export function reminder(
+  { i18n }: HttpContext,
+  list: List,
+  person: { name: string },
+  own: boolean
+) {
+  const due = !list.reminder_dismissed_at && isPast(list.occasion_on)
+  if (!due) return null
+  return {
+    title: i18n.t('lists.reminder_title', { name: list.name }),
+    text: i18n.t(own ? 'lists.reminder' : 'lists.reminder_managed', { name: person.name }),
+    url: router.urlBuilder.urlFor('lists.dismissReminder', { id: list.id }),
+  }
+}
+
+export function isPast(day: string | null) {
+  return day !== null && day < today()
 }
 
 /** The first three pictures and the number of Wishes of each List, the same for every reader. */
@@ -93,6 +115,12 @@ const labels = [
   'edit',
   'delete',
   'delete_short',
+  'copy',
+  'copy_title',
+  'copy_to',
+  'copy_new',
+  'copy_submit',
+  'reminder_dismiss',
   'save',
   'empty_mine',
   'managed',

@@ -167,10 +167,10 @@ function groups(ctx: HttpContext, gifts: KeptGift[], cards: Awaited<ReturnType<t
 
 function day(gift: KeptGift, name: string, id: string) {
   const on = gift.list ? gift.list.occasion_on : gift.copy.occasionOn
-  return { id, name, occasion_on: on, person_id: '', archived_at: null }
+  return { id, name, occasion_on: on }
 }
 
-/** The List as it is now when the giver sees it, or as it was copied. */
+/** The List as it is now when the reader can open it, or as it was copied. */
 function moment(ctx: HttpContext, { list, copy }: KeptGift) {
   return {
     name: list ? list.name : copy.listName,
@@ -274,8 +274,8 @@ function giftCard(ctx: HttpContext, gift: KeptGift, giver: Person, givers: Perso
       ...actions,
       change: {
         ...change,
-        // Nothing left to buy once it is in the past.
-        buy: isPast(gift) ? null : change.buy,
+        // Nothing left to buy in the past, unless the List was only put away.
+        buy: isPast(gift) && state !== 'archived' ? null : change.buy,
         release:
           state === 'withdrawn'
             ? { ...change.release, help: i18n.t('gifts.release_help') }
