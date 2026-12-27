@@ -91,7 +91,7 @@ Unique (`manager_person_id`, `managed_person_id`). Index sur `managed_person_id`
 | `name` | texte, 1–80 | |
 | `occasion_on` | jour, null | |
 | `archived_at` | date, null | |
-| `reminder_dismissed_at` | date, null | [14](features/14-after-occasion.md#rappel) |
+| `reminder_dismissed_at` | date, null | Écarté une fois pour toutes, [14](features/14-after-occasion.md#rappel) |
 
 ### `list_groups`
 (`list_id`, `group_id`) unique, cascade des deux côtés. Le Destinataire doit appartenir au Groupe : quand il en sort, ses lignes pour ce Groupe sont supprimées dans la même transaction.
@@ -104,7 +104,7 @@ Unique (`manager_person_id`, `managed_person_id`). Index sur `managed_person_id`
 | `note` | texte, 0–1000, null | |
 | `url` | texte, 0–2000, null | `https` seulement |
 | `price_cents` | entier ≥ 0, null | Euros, indicatif |
-| `image_id` | → `images`, null | Une image ne sert qu'à un emplacement |
+| `image_id` | → `images`, null | Une image envoyée ne sert qu'à un emplacement ; un Souhait repris partage celle de l'original |
 | `is_favorite` | booléen, faux | |
 | `position` | entier | Dans la Liste. Les trous sont permis |
 | `received_at` | date, null | |

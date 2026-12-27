@@ -12,16 +12,16 @@ Ranger une Liste après la fête et réutiliser ce qui n'a pas été offert, san
 - Les Surprises ne se marquent pas reçues : le Destinataire ne doit pas apprendre qu'elles existaient. Celui qui l'a offerte la retrouve dans « Passés » quand la Liste est archivée.
 
 ### Rappel
-Le lendemain de la date d'occasion, la Liste du Destinataire propose « Noël est passé. Note ce que tu as reçu, puis range la liste ». Elle ne dépend que de la date, et peut être écartée.
+Le lendemain de la date d'occasion, la Liste du Destinataire propose « Noël est passé. Note ce que tu as reçu, puis range la liste ». Elle ne dépend que de la date, et peut être écartée : elle ne revient alors plus, pour aucun de ceux qui gèrent la Liste, même si la date change.
 
 ### Archiver
 - L'archivage est toujours manuel. La Liste devient en lecture seule, quitte l'accueil des autres (404 pour eux), et son lien de partage ne répond plus.
 - Le Destinataire et ses Managers la retrouvent dans « Archivées » et peuvent la rouvrir : partages, lien et Réservations reviennent tels quels.
-- Les Réservations restent lisibles dans « Passés » de ceux qui offraient. Ils peuvent encore changer l'état et libérer.
+- Les Réservations restent lisibles dans « Passés » de ceux qui offraient. Ils peuvent encore changer l'état et libérer, mais plus choisir une autre Variante, comme pour un Souhait reçu. Ils y lisent leur copie, et non le nom ou la date actuels de la Liste.
 - **Le secret reste pour toujours**, archivée ou non.
 
 ### Reprendre les Souhaits
-- « Reprendre dans une autre liste » : on coche des Souhaits (ceux qui ne sont pas reçus sont cochés d'avance), puis une Liste existante **de la même Personne** ou une nouvelle.
+- « Reprendre dans une autre liste » : on coche des Souhaits (ceux qui ne sont pas reçus sont cochés d'avance), puis une Liste existante **de la même Personne** ou une nouvelle, qui est un Brouillon sans date.
 - Sont copiés : titre, note, lien, prix, image, Variantes, coup de cœur. Jamais : l'état reçu, les Réservations, les Surprises.
 - L'original ne change pas. Rien n'avertit qu'un Souhait copié était réservé dans l'ancienne Liste.
 - On peut reprendre depuis une Liste archivée ou non. La Liste d'arrivée ne doit pas être archivée.
