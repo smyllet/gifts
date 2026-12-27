@@ -41,9 +41,7 @@ const HOLLOW_REASONS = [
 const OWNER = '(?:(?:l|la|un|mon|son|cet|notre|votre) )?'
 const STATE = '(?:(?:du|proprietaire|est|reste|toujours|encore) )*'
 const POSTPONED_AGREEMENTS = [
-  String.raw`(?:accord|aval|feu vert) ${STATE}(?:en attente|en suspens|a venir|plus tard|(?:reporte|differe)e?)\b`,
-  // A decision put off to a named date or lot is a decision; "plus tard" is not.
-  String.raw`decision ${STATE}(?:(?:en attente|en suspens|a venir|plus tard) (?:de|du|d|apres|avant|jusqu|tant|car|le|on)|(?:reporte|differe)e a plus tard)\b`,
+  String.raw`(?:accord|aval|feu vert|decision) ${STATE}(?:en attente|en suspens|a venir|plus tard|(?:reporte|differe)e?)\b`,
   String.raw`(?:c|accord|aval|feu vert|decision|validation|approbation|confirmation|reponse) ${STATE}en cours(?:$| de (?:discussion|reflexion|validation)\b)`,
 ].map((pattern) => new RegExp(`^${OWNER}${pattern}`))
 
