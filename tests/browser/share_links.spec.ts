@@ -870,3 +870,33 @@ test('A Guest is never told how to install the application, on {device}')
     const cookies = await context.cookies()
     assert.isFalse(cookies.some(({ name }) => name === 'gifts-install-help'))
   })
+
+test('An error of the server is not called a cut network, by the page of a link nor by the panel', async ({
+  assert,
+  browserContext,
+}) => {
+  const owner = 'Mirabelle-902a'
+  const { page } = await member(assert, browserContext, owner)
+  const { link, list } = sharedList('902a', owner)
+  const refuse = (target: Page, pattern: string) =>
+    target.route(pattern, (route) => route.fulfill({ status: 500, json: {} }))
+  await refuse(page, '**/share-link')
+  await page.goto(list)
+  await page.getByRole('button', { name: 'Actions de la liste' }).click()
+  await page.getByRole('menuitem', { name: 'Lien de partage' }).click()
+  const panel = page.getByRole('dialog')
+  const revoke = panel.getByRole('button', { name: 'Désactiver le lien' })
+  await revoke.click()
+  await panel.getByText('Son adresse ne marchera plus').waitFor()
+  await revoke.click()
+  await panel.getByText('L’action a échoué. Réessaie.').waitFor()
+  assert.equal(await page.getByText(cut).count(), 0)
+
+  await using guestContext = await browserContext.browser()!.newContext(phone)
+  const { page: guest } = await visitor(guestContext, link)
+  await refuse(guest, '**/answer')
+  await no(guest).click()
+  await guest.getByText('L’action a échoué. Réessaie.').waitFor()
+  assert.equal(await guest.getByText(cut).count(), 0)
+  assert.notMatch(await guest.content(), /réservé/i)
+})
