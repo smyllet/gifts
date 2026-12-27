@@ -14,6 +14,8 @@ import { visibleWishes } from '#services/wishes'
 
 export const imageSizes = [1200, 400] as const
 export type ImageSize = (typeof imageSizes)[number]
+export const isImageSize = (size: number): size is ImageSize =>
+  imageSizes.some((known) => known === size)
 export type ImageProblem = 'invalid' | 'too_heavy' | 'too_large'
 
 const maxBytes = 15 * 1024 * 1024
@@ -191,6 +193,24 @@ export async function mayReadImage(
     .select('images.id')
     .first()
   return Boolean(image) || (secrets && SecrecyService.showsImage(client, personViewer(me), id))
+}
+
+/** Whether a current Wish of this List, or one of its Variants, shows this image. */
+export async function isWishImage(client: QueryClientContract, listId: string, id: string) {
+  const wish = await client
+    .from('wishes')
+    .where('wishes.list_id', listId)
+    .where((query) =>
+      query
+        .where('wishes.image_id', id)
+        .orWhereIn(
+          'wishes.id',
+          client.from('wish_variants').where('image_id', id).select('wish_id')
+        )
+    )
+    .select('wishes.id')
+    .first()
+  return Boolean(wish)
 }
 
 /** The file of an image this reader may read: see `mayReadImage`. Never called in a transaction. */

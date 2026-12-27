@@ -65,5 +65,9 @@ export function comparable(response: ApiResponse) {
   const headers = { ...response.headers() }
   for (const name of ['set-cookie', 'date', 'x-request-id', 'content-security-policy'])
     delete headers[name]
-  return { status: response.status(), headers, body: response.text() }
+  return {
+    status: response.status(),
+    headers,
+    body: response.text().replaceAll(/nonce="[^"]*"/g, ''),
+  }
 }

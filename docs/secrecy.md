@@ -69,6 +69,7 @@ Le secret ne repose pas sur l'attention de celui qui écrit une page.
   - `{ kind: 'guest', confirmedNotRecipient: boolean }`.
 
   Il n'existe aucune méthode de lecture sans lecteur.
+- Un Invité n'a qu'une méthode, `takenWishes`. Elle rend des identifiants de Souhaits (`string[] | null`) : ce type ne laisse aucune place à un nom, un état, une Variante ou une Surprise.
 - Pour une Liste, il rend `null` quand le lecteur n'a droit à rien. Le transformer envoie alors `secrets: null`, la même valeur pour D, pour la Vue neutre et pour l'Invité qui n'a pas répondu.
 - Les actions de D qui touchent une Réservation (modifier, retirer, marquer reçu, supprimer la Liste) appellent `SecrecyService` dans leur transaction. Ces méthodes ne rendent **rien** (`Promise<void>`) : l'appelant ne peut donc pas laisser fuir une différence.
 - Le contrôle d'accès et la lecture du Secret voient le **même état** de la base : une seule requête, ou une seule transaction, celle de l'appelant s'il en a une. Sinon un lecteur qui perd la Liste entre les deux recevrait ce qui a été réservé ou proposé ensuite. Une méthode de lecture qui ne sert qu'aux écritures exige une transaction par son type.

@@ -2,7 +2,13 @@ import app from '@adonisjs/core/services/app'
 import router from '@adonisjs/core/services/router'
 import { controllers } from '#generated/controllers'
 import { middleware } from '#start/kernel'
-import { throttleDeviceLookup, throttleImages, throttleLinks, throttleLogin } from '#start/limiter'
+import {
+  throttleDeviceLookup,
+  throttleImages,
+  throttleLinks,
+  throttleLogin,
+  throttleSharedLists,
+} from '#start/limiter'
 
 router.get('/health/live', [controllers.HealthChecks, 'live']).as('health_checks.live')
 router.get('/login', [controllers.Sessions, 'create']).as('sessions.create')
@@ -25,6 +31,17 @@ router
   .where('kind', /^(invitation|recovery|device)$/)
   .as('one_time_links.accept')
   .use(throttleLinks)
+router
+  .get('/p/:token', [controllers.SharedLists, 'show'])
+  .as('shared_lists.show')
+  .use(throttleSharedLists)
+router
+  .post('/p/:token/answer', [controllers.SharedLists, 'answer'])
+  .as('shared_lists.answer')
+  .use(throttleSharedLists)
+router
+  .get('/p/:token/images/:id/:size', [controllers.SharedImages, 'show'])
+  .as('shared_images.show')
 
 router
   .group(() => {
@@ -35,6 +52,10 @@ router
     router.put('/lists/:id', [controllers.Lists, 'update']).as('lists.update')
     router.delete('/lists/:id', [controllers.Lists, 'destroy']).as('lists.destroy')
     router.put('/lists/:id/order', [controllers.ListOrders, 'update']).as('list_orders.update')
+    router.post('/lists/:id/share-link', [controllers.ShareLinks, 'store']).as('share_links.store')
+    router
+      .delete('/lists/:id/share-link', [controllers.ShareLinks, 'destroy'])
+      .as('share_links.destroy')
     router.post('/lists/:id/wishes', [controllers.Wishes, 'store']).as('wishes.store')
     router.post('/lists/:id/surprises', [controllers.Surprises, 'store']).as('surprises.store')
     router.get('/wishes/:id', [controllers.Wishes, 'show']).as('wishes.show')

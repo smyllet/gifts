@@ -68,6 +68,24 @@ const routes = {
     tokens: [[0,"link"],[1,"kind"],[1,"token"]],
     types: placeholder as Registry['one_time_links.accept']['types'],
   },
+  'shared_lists.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/p/:token',
+    tokens: [[0,"p"],[1,"token"]],
+    types: placeholder as Registry['shared_lists.show']['types'],
+  },
+  'shared_lists.answer': {
+    methods: ["POST"],
+    pattern: '/p/:token/answer',
+    tokens: [[0,"p"],[1,"token"],[0,"answer"]],
+    types: placeholder as Registry['shared_lists.answer']['types'],
+  },
+  'shared_images.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/p/:token/images/:id/:size',
+    tokens: [[0,"p"],[1,"token"],[0,"images"],[1,"id"],[1,"size"]],
+    types: placeholder as Registry['shared_images.show']['types'],
+  },
   'home': {
     methods: ["GET","HEAD"],
     pattern: '/',
@@ -109,6 +127,18 @@ const routes = {
     pattern: '/lists/:id/order',
     tokens: [[0,"lists"],[1,"id"],[0,"order"]],
     types: placeholder as Registry['list_orders.update']['types'],
+  },
+  'share_links.store': {
+    methods: ["POST"],
+    pattern: '/lists/:id/share-link',
+    tokens: [[0,"lists"],[1,"id"],[0,"share-link"]],
+    types: placeholder as Registry['share_links.store']['types'],
+  },
+  'share_links.destroy': {
+    methods: ["DELETE"],
+    pattern: '/lists/:id/share-link',
+    tokens: [[0,"lists"],[1,"id"],[0,"share-link"]],
+    types: placeholder as Registry['share_links.destroy']['types'],
   },
   'wishes.store': {
     methods: ["POST"],

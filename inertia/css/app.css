@@ -1761,7 +1761,8 @@ a[href],
   color: var(--color-muted-foreground);
 }
 
-.list-page .app-content {
+.list-page .app-content,
+.shared-page {
   background: color-mix(in srgb, var(--avatar-background) 32%, var(--color-card));
 }
 
@@ -2563,6 +2564,69 @@ a[href],
 
 .order .ui-button:disabled {
   opacity: 0.3;
+}
+
+/* The page of a sharing link, which has no navigation. */
+.shared-page {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 20px max(14px, 50% - 34rem) 28px;
+  overflow-wrap: anywhere;
+}
+
+.shared-page:focus {
+  outline: none;
+}
+
+.shared-page .brand {
+  gap: 12px;
+}
+
+.list-hero.is-card {
+  width: 100%;
+  max-width: none;
+  padding: 18px;
+  border-radius: 2rem;
+  background: var(--avatar-background);
+}
+
+.guest-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 16px;
+}
+
+.guest-ask p,
+.guest-ask .btn-pair {
+  flex: 1 1 16rem;
+}
+
+.shared-page .wish-link {
+  width: 100%;
+  text-align: start;
+  cursor: pointer;
+}
+
+.shared-note {
+  white-space: pre-line;
+}
+
+.device-dialog .linkbox {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  border: 1.5px solid rgb(20 33 61 / 10%);
+  border-radius: 1rem;
+  background: var(--color-background);
+  color: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 
 @media (width >= 48rem) {

@@ -9,16 +9,22 @@ declare global {
     /** Set by the `<head>` of `resources/views/inertia_layout.edge`, before any script loads. */
     accountGuard: {
       check(): void
-      admits(marker: Marker, neutral: boolean | undefined, address: string): boolean
-      show(marker: Marker, neutral?: boolean): void
+      admits(
+        marker: Marker,
+        neutral: boolean | undefined,
+        revealed: string | null | undefined,
+        address: string
+      ): boolean
+      show(marker: Marker, neutral?: boolean, revealed?: string | null): void
     }
   }
 }
 
-function shownPage({ accountMarker, neutral }: Page['props']) {
+function shownPage({ accountMarker, neutral, revealed }: Page['props']) {
   return [
     accountMarker as Marker,
     (neutral as Pick<NeutralView, 'active'> | null | undefined)?.active,
+    revealed as string | null | undefined,
   ] as const
 }
 

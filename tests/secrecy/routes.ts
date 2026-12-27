@@ -205,6 +205,26 @@ export const routeCoverage: Record<string, Coverage> = {
     scenario:
       'A browser in the neutral view gets no Secret at any address, nor in any answer: {who}',
   },
+  'share_links.store': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
+  'share_links.destroy': {
+    scenario:
+      'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',
+  },
+  'shared_lists.show': {
+    scenario:
+      'SEC-4 the sharing link tells a guest who {who} the same whether gifts are reserved or not',
+  },
+  'shared_lists.answer': {
+    scenario:
+      'SEC-4 the sharing link tells a guest who {who} the same whether gifts are reserved or not',
+  },
+  'shared_images.show': {
+    scenario:
+      'SEC-4 the sharing link tells a guest who {who} the same whether gifts are reserved or not',
+  },
   'health_checks.live': { exemption: 'The stateless probe returns a constant response.' },
 }
 

@@ -1,0 +1,17 @@
+{
+  "title": "Lien de partage",
+  "help_off": "Pour montrer cette liste à quelqu’un qui n’a pas l’application. Le lien reste valable jusqu’à ce que tu le désactives.",
+  "help_on": "Toute personne qui a ce lien peut voir la liste, sans Compte.",
+  "create": "Créer le lien",
+  "created": "Lien créé.",
+  "copy": "Copier le lien",
+  "copied": "Lien copié.",
+  "revoke": "Désactiver le lien",
+  "revoked": "Lien désactivé.",
+  "question": "Cette liste est pour {name}. C’est toi ?",
+  "yes": "Oui, c’est moi",
+  "no": "Non",
+  "taken": "Déjà réservé",
+  "taken_help": "Les cadeaux déjà réservés sont indiqués. Pour offrir quelque chose, préviens la personne qui t’a envoyé ce lien.",
+  "hide": "Cacher les réservations"
+}

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@adonisjs/inertia/vue'
 import { Head } from '@inertiajs/vue3'
-import { ArrowLeft, ArrowUpDown, Eye, Pencil, Plus, Trash2 } from 'lucide-vue-next'
+import { ArrowLeft, ArrowUpDown, Eye, Pencil, Plus, Share2, Trash2 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import ActionMenu from '~/components/action_menu.vue'
 import AdminAction from '~/components/admin_action.vue'
@@ -10,6 +10,7 @@ import GiftPanels from '~/components/gift_panels.vue'
 import NeutralPanel from '~/components/neutral_panel.vue'
 import PersonAvatar from '~/components/person_avatar.vue'
 import SecrecyBanner from '~/components/secrecy_banner.vue'
+import SharePanel from '~/components/share_panel.vue'
 import SurpriseSection from '~/components/surprise_section.vue'
 import { Button } from '~/components/ui/button'
 import Card from '~/components/ui/card.vue'
@@ -28,6 +29,7 @@ import type {
   NeutralView,
   PageShell,
   PersonAppearance,
+  ShareLink,
   WishCard as Wish,
 } from '~/types'
 
@@ -47,6 +49,7 @@ const props = defineProps<
       groups: Array<{ id: string; name: string }>
       selectedGroups: string[]
     } | null
+    share: ShareLink | null
     removal: { url: string; title: string } | null
     wishes: Wish[]
     secrets: ListSecrets | null
@@ -64,6 +67,7 @@ const deletion = ref<InstanceType<typeof AdminAction>>()
 const panels = ref<InstanceType<typeof WishPanels>>()
 const gifts = ref<InstanceType<typeof GiftPanels>>()
 const neutralPanel = ref<InstanceType<typeof NeutralPanel>>()
+const sharePanel = ref<InstanceType<typeof SharePanel>>()
 const order = ref<InstanceType<typeof WishOrder>>()
 const back = computed(() =>
   props.manages
@@ -104,6 +108,9 @@ function menuTrigger(id: string) {
           @select="order?.open(menuTrigger(triggerId))"
         >
           <ArrowUpDown aria-hidden="true" />{{ wishLabels.order }}
+        </DropdownMenuItem>
+        <DropdownMenuItem v-if="share" @select="sharePanel?.open(menuTrigger(triggerId))">
+          <Share2 aria-hidden="true" />{{ share.title }}
         </DropdownMenuItem>
         <DropdownMenuItem v-if="neutral" @select="neutralPanel?.open(menuTrigger(triggerId))">
           <Eye aria-hidden="true" />{{ neutral.label }}
@@ -209,6 +216,7 @@ function menuTrigger(id: string) {
       :labels="labels"
       :announce="(message) => (status = message)"
     />
+    <SharePanel v-if="share" ref="sharePanel" :share="share" :labels="labels" />
     <template v-if="wishActions">
       <WishPanels
         ref="panels"

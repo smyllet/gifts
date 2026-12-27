@@ -14,6 +14,11 @@ export const throttleDeviceLookup = limiter.define('device-lookup', (ctx) => {
     : limiter.allowRequests(20).every('10 minutes')
 })
 
+// A page and an answer count together, the pictures do not: the limit only knows the address.
+export const throttleSharedLists = limiter.define('shared-lists', () =>
+  limiter.allowRequests(60).every('1 minute')
+)
+
 // Each picture is decoded and kept for a day at least, attached or not.
 export const throttleImages = limiter.define('images', ({ auth }) =>
   limiter.allowRequests(60).every('10 minutes').usingKey(auth.user!.id)

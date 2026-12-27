@@ -125,7 +125,7 @@ Rien ici ne dépend des Réservations ([secrecy.md](secrecy.md#les-chemins-déto
 Fichiers `images/<id>-1200.webp` et `images/<id>-400.webp`. Une image est gardée tant qu'un Souhait, une Variante, une Surprise ou la copie d'une Réservation la référence.
 
 ### `share_links`
-`list_id` (**unique**, cascade), `token` (unique). Le jeton est stocké en clair pour pouvoir recopier le lien ; il ne donne accès qu'à des données de cette même base.
+`list_id` (**unique**, cascade), `token` (unique). Le jeton est stocké en clair pour pouvoir recopier le lien ; il ne donne accès qu'à des données de cette même base. Jeton de 32 octets tirés au hasard.
 
 ## Le secret
 Ces deux tables ne sont lues que par `app/secrecy/`.
@@ -176,4 +176,8 @@ Ces deux tables ne sont lues que par `app/secrecy/`.
 ## Tables des paquets
 `sessions` (`@adonisjs/session`) et `rate_limits` (`@adonisjs/limiter`), selon leurs migrations.
 
-L'application ajoute une colonne à `sessions` : `neutral_entry` (texte, null), l'identifiant de l'entrée en [Vue neutre](features/05-lists.md#vue-neutre) en cours, null en vue ordinaire. Elle disparaît avec la session.
+L'application ajoute à `sessions` la colonne `neutral_entry` (texte, null), l'identifiant de l'entrée en [Vue neutre](features/05-lists.md#vue-neutre) en cours, null en vue ordinaire. Elle disparaît avec la session.
+
+La réponse d'un Invité à la question d'un [lien de partage](features/10-share-links.md) est une ligne de `sessions` à part, nommée `<lien>.<navigateur>`, avec deux colonnes de plus :
+- `share_link_id` (→ `share_links`, cascade, null) : le lien ; null pour toute autre session. Révoquer le lien efface ses réponses ;
+- `revealed_entry` (texte, null) : tiré au hasard à chaque « Non », null après « Oui ».

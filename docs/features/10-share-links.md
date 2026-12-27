@@ -13,7 +13,8 @@ Montrer une Liste à quelqu'un sans Compte, sans que le Destinataire se gâche l
 ### Créer et révoquer
 - Seuls le Destinataire et ses Managers créent le lien, un par Liste. Il reste valable jusqu'à sa révocation ; on peut le recopier à tout moment. En créer un nouveau après révocation donne une autre adresse.
 - Un Brouillon peut avoir un lien. Une Liste archivée ou supprimée répond comme un lien révoqué.
-- Le Destinataire et ses Managers voient que le lien existe. Aucune statistique de visite.
+- Créer un lien qui existe déjà rend le même. Une page déjà affichée quand le lien est révoqué reste à l'écran jusqu'à la prochaine action ou au prochain chargement.
+- Le Destinataire et ses Managers voient que le lien existe, sauf en Vue neutre. Aucune statistique de visite.
 
 ### Ce que voit un Invité
 - D'abord la **Vue neutre**, avec la question, toujours posée : « Cette liste est pour Léa. C'est toi ? »
@@ -21,19 +22,26 @@ Montrer une Liste à quelqu'un sans Compte, sans que le Destinataire se gâche l
   - **« Non »** : les Souhaits pris portent « Déjà réservé ». Pas de nom, pas de différence entre réservé et acheté.
 - Les réponses ont le même poids à l'écran. Fermer la question équivaut à ne pas répondre.
 - La réponse est donnée au serveur, gardée dans la session de l'Invité **pour ce lien seulement**, et oubliée après **une heure** : la tablette familiale peut changer de mains. « Cacher les réservations » ramène tout de suite à la Vue neutre et vide l'historique de navigation.
+- L'heure part de la réponse ; les visites ne la prolongent pas. Une page révélée restée ouverte se cache d'elle-même quand l'heure est passée, et la question revient. « Cacher les réservations » agit de même dans les autres onglets du lien.
+- La réponse la plus prudente l'emporte. Pendant l'heure qui suit un « Oui », un « Non » envoyé d'un ancien onglet ne change rien. Un second « Non » ne prolonge pas le premier.
+- « Cacher les réservations » masque l'écran avant la réponse du serveur, et le laisse masqué en cas d'échec.
 - L'Invité ne voit jamais : les Surprises, le nom de qui que ce soit d'autre que le Destinataire, les Groupes, ni qu'il existe d'autres Listes.
 - Il ne peut rien faire d'autre que lire. Le texte l'invite à prévenir la personne qui lui a envoyé le lien s'il veut offrir quelque chose.
 
 ### Membre connecté
 Son identité est connue, on ne lui pose pas la question :
 - Destinataire, ou Compte qui voit déjà la Liste : envoyé vers la page normale de la Liste. Le Destinataire y trouve donc toujours sa propre vue ;
-- autre Compte : vue d'un Invité qui a répondu « Non ».
+- autre Compte : vue d'un Invité qui a répondu « Non », sans « Cacher les réservations », puisqu'il n'a pas donné de réponse.
+
+La même règle vaut pour les images. Si la Vue neutre est active dans ce navigateur, l'autre Compte lit la page neutre, sans question. Une réponse envoyée par un Compte n'est pas gardée. Se connecter dans un autre onglet retire la page révélée à un Invité.
 
 ### Aperçus et recherche
 L'aperçu dans une messagerie contient le nom de la Liste et celui du Destinataire, sans image ni nombre. La page n'est jamais indexée. `Referrer-Policy: no-referrer` : l'adresse du lien n'est pas transmise aux sites marchands.
 
 ## Données
 `share_links`. La réponse de l'Invité n'est pas en base, hors de sa session.
+
+Cette session est une ligne de `sessions` propre au lien et au navigateur, qui disparaît avec le lien. Elle est séparée de la session ordinaire de l'Invité, gardée dans un cookie : une demande lente réécrirait ce cookie après « Cacher les réservations ».
 
 ## Routes et pages
 | Méthode | Route | Action | Page |
