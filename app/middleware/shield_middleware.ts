@@ -1,4 +1,4 @@
-import { isLivenessRoute } from '#middleware/session_middleware'
+import { isStatelessRoute } from '#middleware/session_middleware'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import i18nManager from '@adonisjs/i18n/services/main'
@@ -13,7 +13,7 @@ declare module '@adonisjs/core/http' {
 
 export default class ApplicationShieldMiddleware {
   async handle(ctx: HttpContext, next: NextFn) {
-    if (isLivenessRoute(ctx)) return next()
+    if (isStatelessRoute(ctx)) return next()
 
     ctx.i18n = i18nManager.locale()
     const middleware = await ctx.containerResolver.make(ShieldMiddleware)

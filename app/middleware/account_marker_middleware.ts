@@ -1,6 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
-import { isLivenessRoute } from '#middleware/session_middleware'
+import { isStatelessRoute } from '#middleware/session_middleware'
 import { toSameAddress } from '#services/return_path'
 import {
   clearAccountMarker,
@@ -15,7 +15,7 @@ import {
  */
 export default class AccountMarkerMiddleware {
   async handle(ctx: HttpContext, next: NextFn) {
-    if (isLivenessRoute(ctx)) return next()
+    if (isStatelessRoute(ctx)) return next()
 
     const received = receivedAccountMarker(ctx)
     if (!(await ctx.auth.check())) {

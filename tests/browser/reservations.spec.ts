@@ -12,6 +12,7 @@ import {
   everythingIn,
   expectNoLeftover,
   focused,
+  forgetAssets,
   leaveGroup,
   member,
   phone,
@@ -428,7 +429,7 @@ test('AUTH-16 no tab shows the previous Account’s Reservations: {ending}, then
     }
 
     // Slow answers: whatever shows before them comes from the tab alone.
-    await other.route('**/*', async (route) => {
+    await browserContext.route('**/*', async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 300))
       await route.continue()
     })
@@ -586,8 +587,11 @@ test('AUTH-16 no tab shows the previous Account’s Reservations: script {file} 
     other.setDefaultTimeout(5000)
     await other.goto(browser.list)
     let missing = 0
+    let spared = false
     const released = Promise.withResolvers<void>()
-    await other.route(new RegExp(`/assets/${file}[-_][^/]*\\.js$`), async (route) => {
+    await forgetAssets(other)
+    await browserContext.route(new RegExp(`/assets/${file}[-_][^/]*\\.js$`), async (route) => {
+      if (spared) return route.fallback()
       missing++
       if (fate === 'lost') return route.abort()
       await released.promise
@@ -597,7 +601,12 @@ test('AUTH-16 no tab shows the previous Account’s Reservations: script {file} 
     await other.getByText('Tu l’offres · Réservé').waitFor()
     if (fate === 'lost') await other.waitForLoadState('networkidle')
     assert.isAbove(missing, 0)
-    await expectNoLeftover(assert, other, browser, released.resolve)
+    await expectNoLeftover(assert, other, browser, released.resolve, async (act) => {
+      spared = true
+      await act()
+      spared = false
+      await forgetAssets(other)
+    })
   })
 
 test('AUTH-16 no tab shows the previous Account’s Reservations: a visit is {fate}')
@@ -622,7 +631,7 @@ test('AUTH-16 no tab shows the previous Account’s Reservations: a visit is {fa
     // The error page is answered, but its component has yet to load.
     const requested = Promise.withResolvers<void>()
     const released = Promise.withResolvers<void>()
-    await other.route(/\/assets\/error-[^/]*\.js$/, async (route) => {
+    await browserContext.route(/\/assets\/error-[^/]*\.js$/, async (route) => {
       requested.resolve()
       if (fate === 'stopped by a lost script') return route.abort()
       await released.promise
@@ -661,13 +670,13 @@ test('AUTH-16 two tabs of the same Account keep their own history', async ({
 
   // Back and Forward still answer from the tab itself, without asking the server.
   await other.bringToFront()
-  await other.route('**/*', (route) => route.abort())
+  await browserContext.route('**/*', (route) => route.abort())
   await other.goBack()
   await other.getByRole('heading', { name: 'Solstice' }).waitFor()
   await other.goForward()
   await other.getByRole('heading', { name: 'Solstice' }).waitFor({ state: 'detached' })
   await other.getByRole('button', { name: 'Je l’offre' }).waitFor()
-  await other.unroute('**/*')
+  await browserContext.unroute('**/*')
   await other.reload()
   await other.getByText('Tu l’offres · Réservé').waitFor()
   assert.deepEqual(
@@ -736,7 +745,7 @@ test('AUTH-16 a late answer of the previous Account {times} does not leave the t
     await signIn(owner, ownerName)
 
     let asked = 0
-    await other.route(list, (route) =>
+    await browserContext.route(list, (route) =>
       ++asked > late ? route.fallback() : route.fulfill({ status: 200, headers, body })
     )
     await other.goto(list, { waitUntil: 'commit' })
@@ -746,7 +755,7 @@ test('AUTH-16 a late answer of the previous Account {times} does not leave the t
       assert.equal(asked, 4)
       assert.isFalse(await other.locator('body').isVisible())
       // Only the late answers kept it hidden.
-      await other.unroute(list)
+      await browserContext.unroute(list)
       await other.reload()
     }
     await other.getByRole('heading', { level: 1, name: 'Solstice' }).waitFor()

@@ -269,7 +269,9 @@ test(
     hidden.push(await hiddenPart(submit))
 
     await page.keyboard.press('Enter')
-    const failure = panel.getByRole('alert').filter({ hasText: 'L’action a échoué. Réessaie.' })
+    const failure = panel
+      .getByRole('alert')
+      .filter({ hasText: 'Pas de connexion. Réessaie dans un instant' })
     await failure.waitFor()
     hidden.push(await hiddenPart(failure))
     assert.deepEqual(hidden, [0, 0, 0])

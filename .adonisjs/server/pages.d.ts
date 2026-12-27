@@ -15,6 +15,7 @@ declare module '@adonisjs/inertia/types' {
     'admin/people/show': ExtractProps<(typeof import('../../inertia/pages/admin/people/show.vue'))['default']>
     'auth/device_code': ExtractProps<(typeof import('../../inertia/pages/auth/device_code.vue'))['default']>
     'auth/invitation': ExtractProps<(typeof import('../../inertia/pages/auth/invitation.vue'))['default']>
+    'auth/link_refused': ExtractProps<(typeof import('../../inertia/pages/auth/link_refused.vue'))['default']>
     'auth/login': ExtractProps<(typeof import('../../inertia/pages/auth/login.vue'))['default']>
     'error': ExtractProps<(typeof import('../../inertia/pages/error.vue'))['default']>
     'gifts/index': ExtractProps<(typeof import('../../inertia/pages/gifts/index.vue'))['default']>

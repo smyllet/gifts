@@ -4,7 +4,7 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import AdminAction from '~/components/admin_action.vue'
 import PersonAvatar from '~/components/person_avatar.vue'
 import Panel from '~/components/panel.vue'
-import { jsonRequest } from '~/composables/json_request'
+import { failureText, jsonRequest } from '~/composables/json_request'
 import type { FieldError, GiftAction, GiftState, GiftTexts, KeptGiftTexts } from '~/types'
 
 /** The actions of the giver on the Wishes and the Surprises of a page. */
@@ -75,8 +75,8 @@ async function send(
     // Refused: someone was faster, and the page is out of date.
     const title = titleOf(trigger)
     router.reload({ onSuccess: () => keepFocus(title), onFinish: () => (pending.value = null) })
-  } catch {
-    props.announce(props.labels.failure!)
+  } catch (reason) {
+    props.announce(failureText(reason, props.labels.failure!))
     pending.value = null
   }
 }

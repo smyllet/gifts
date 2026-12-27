@@ -9,6 +9,7 @@ import {
   type Group,
   type Person,
 } from '#services/lists'
+import { installHelpOnce } from '#services/install_help'
 import { managedBy } from '#services/managers'
 import { pageShell } from '#services/page_shell'
 
@@ -21,6 +22,7 @@ export default class HomeController {
       ...pageShell(ctx),
       greeting: i18n.t('auth.greeting', { name: person.name }),
       groups: await this.groups(ctx, me),
+      installHelp: installHelpOnce(ctx),
       labels: {
         no_lists: i18n.t('lists.no_lists'),
         no_groups: i18n.t('lists.no_groups'),

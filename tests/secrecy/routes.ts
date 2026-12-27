@@ -205,6 +205,15 @@ export const routeCoverage: Record<string, Coverage> = {
     scenario:
       'A browser in the neutral view gets no Secret at any address, nor in any answer: {who}',
   },
+  'manifest.show': {
+    scenario: 'The files of the installed app are the same for everyone, without a session',
+  },
+  'service_worker.show': {
+    scenario: 'The files of the installed app are the same for everyone, without a session',
+  },
+  'offline.show': {
+    scenario: 'The files of the installed app are the same for everyone, without a session',
+  },
   'share_links.store': {
     scenario:
       'SEC-3 every write of {who} answers and leaves the same pages whether gifts are reserved or not',

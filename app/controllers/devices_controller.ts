@@ -18,6 +18,7 @@ export default class DevicesController {
       instructions: i18n.t('auth.device_code_help'),
       codeLabel: i18n.t('auth.device_code_label'),
       submitLabel: i18n.t('auth.continue'),
+      failure: i18n.t('interface.internal_error'),
       action: router.urlBuilder.urlFor('devices.create'),
     })
   }

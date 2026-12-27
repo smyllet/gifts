@@ -5,6 +5,9 @@ type ParamValue = string | number | bigint | boolean
 export type ScannedRoutes = {
   ALL: {
     'health_checks.live': { paramsTuple?: []; params?: {} }
+    'manifest.show': { paramsTuple?: []; params?: {} }
+    'service_worker.show': { paramsTuple?: []; params?: {} }
+    'offline.show': { paramsTuple?: []; params?: {} }
     'sessions.create': { paramsTuple?: []; params?: {} }
     'sessions.options': { paramsTuple?: []; params?: {} }
     'sessions.store': { paramsTuple?: []; params?: {} }
@@ -77,6 +80,9 @@ export type ScannedRoutes = {
   }
   GET: {
     'health_checks.live': { paramsTuple?: []; params?: {} }
+    'manifest.show': { paramsTuple?: []; params?: {} }
+    'service_worker.show': { paramsTuple?: []; params?: {} }
+    'offline.show': { paramsTuple?: []; params?: {} }
     'sessions.create': { paramsTuple?: []; params?: {} }
     'invitations.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'recoveries.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
@@ -101,6 +107,9 @@ export type ScannedRoutes = {
   }
   HEAD: {
     'health_checks.live': { paramsTuple?: []; params?: {} }
+    'manifest.show': { paramsTuple?: []; params?: {} }
+    'service_worker.show': { paramsTuple?: []; params?: {} }
+    'offline.show': { paramsTuple?: []; params?: {} }
     'sessions.create': { paramsTuple?: []; params?: {} }
     'invitations.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'recoveries.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }

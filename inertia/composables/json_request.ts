@@ -1,15 +1,33 @@
-function send(method: string, url: string, body: BodyInit, more: RequestInit = {}) {
+import { usePage } from '@inertiajs/vue3'
+
+/** No whole answer came: the network is cut, whatever the server thinks of the request. */
+export class NetworkError extends Error {}
+
+/** What a failed action says: the cut network first, else the words of the action itself. */
+export function failureText(error: unknown, otherwise: string) {
+  return error instanceof NetworkError ? usePage().props.networkFailure : otherwise
+}
+
+async function send(method: string, url: string, body: BodyInit, more: RequestInit = {}) {
   const xsrf = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/)?.[1]
-  return fetch(url, {
-    ...more,
-    method,
-    headers: {
-      'Accept': 'application/json',
-      'X-XSRF-TOKEN': xsrf ? decodeURIComponent(xsrf) : '',
-      ...more.headers,
-    },
-    body,
-  })
+  try {
+    const response = await fetch(url, {
+      ...more,
+      method,
+      headers: {
+        'Accept': 'application/json',
+        'X-XSRF-TOKEN': xsrf ? decodeURIComponent(xsrf) : '',
+        ...more.headers,
+      },
+      body,
+    })
+    // The network can also be cut in the middle of the answer.
+    await response.clone().arrayBuffer()
+    return response
+  } catch (error) {
+    if (more.signal?.aborted) throw error
+    throw new NetworkError()
+  }
 }
 
 export async function jsonRequest(method: string, url: string, body: unknown = {}) {

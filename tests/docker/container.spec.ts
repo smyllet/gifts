@@ -146,6 +146,20 @@ test.group('Docker image', () => {
       const assetResponse = await fetch(`${baseUrl1}${assetMatch![0]}`)
       assert.equal(assetResponse.status, 200)
 
+      // The installed app: its icons are in the image, and its cache follows the built files
+      const manifest = await fetch(`${baseUrl1}/manifest.webmanifest`)
+      const { icons } = (await manifest.json()) as { icons: Array<{ src: string }> }
+      for (const src of [
+        ...icons.map((icon) => icon.src),
+        '/icons/apple-touch-icon.png',
+        '/offline',
+      ]) {
+        const response = await fetch(`${baseUrl1}${src}`)
+        assert.equal(response.status, 200, src)
+      }
+      const worker = await fetch(`${baseUrl1}/sw.js`)
+      assert.match(await worker.text(), /const cacheName = "gifts-[0-9a-f]{32}-[0-9a-f]{16}"/)
+
       assert.equal(
         docker([
           'exec',

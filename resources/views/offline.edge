@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{ title }} - {{ brand }}</title>
+    {{-- No other file: the network is cut. The colors and sizes are those of `app.css`. --}}
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 1.25rem;
+        box-sizing: border-box;
+        min-height: 100dvh;
+        max-width: 26rem;
+        margin: 0 auto;
+        padding: 1.25rem 0.875rem 1.75rem;
+        font: 1.125rem / 1.45 system-ui, sans-serif;
+        color: #14213d;
+        background: #f7f9fc;
+        overflow-wrap: anywhere;
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.875rem;
+        line-height: 1.15;
+      }
+      button {
+        min-height: 48px;
+        padding: 0.5rem 1.25rem;
+        border: 0;
+        border-radius: 1rem;
+        font: inherit;
+        font-weight: 700;
+        color: #ffffff;
+        background: #1d4ed8;
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 3px solid #1d4ed8;
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>{{ title }}</h1>
+    </main>
+    <button type="button">{{ retry }}</button>
+    <script>
+      document.querySelector('button').addEventListener('click', () => location.reload())
+    </script>
+  </body>
+</html>

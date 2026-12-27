@@ -5,6 +5,15 @@ export interface ApiDefinition {
   healthChecks: {
     live: typeof routes['health_checks.live']
   }
+  manifest: {
+    show: typeof routes['manifest.show']
+  }
+  serviceWorker: {
+    show: typeof routes['service_worker.show']
+  }
+  offline: {
+    show: typeof routes['offline.show']
+  }
   sessions: {
     create: typeof routes['sessions.create']
     options: typeof routes['sessions.options']

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@adonisjs/inertia/vue'
 import type { Component } from 'vue'
+import NetworkNotice from '~/components/network_notice.vue'
 import AdminNavigation from './admin_navigation.vue'
 import type { AdminNavigation as AdminLinks } from '~/types'
 
@@ -55,5 +56,6 @@ defineProps<{
       </nav>
       <AdminNavigation v-if="adminNavigation" :navigation="adminNavigation" sidebar />
     </div>
+    <NetworkNotice />
   </div>
 </template>
