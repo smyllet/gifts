@@ -4,6 +4,7 @@ import { Button } from '~/components/ui/button'
 import { Head, router, usePage } from '@inertiajs/vue3'
 import { nextTick, onMounted, ref } from 'vue'
 import GuestLayout from '~/layouts/guest_layout.vue'
+import { reloadWithCode, waitingCode } from '~/waiting_code'
 
 const props = defineProps<{
   brand: string
@@ -31,12 +32,10 @@ async function refuse(message: string) {
   alert.value?.focus()
 }
 
-const waitingCode = 'gifts-device-code'
-
 /**
  * After an update of the application, a whole page must be loaded. It is this one: the address of
  * the next one holds the code, and the page of the browser or the offline page would show it. The
- * code waits in the tab, and leaves with the first request of the new page.
+ * code leaves with the first request of the new page.
  */
 async function reload() {
   try {
@@ -45,21 +44,15 @@ async function reload() {
     return refuse(page.props.networkFailure)
   }
   try {
-    sessionStorage.setItem(waitingCode, code.value)
+    reloadWithCode(props.action, code.value)
   } catch {
+    // Some browsers limit the changes of their history.
     return refuse(props.failure)
   }
-  window.location.assign(props.action)
 }
 
 onMounted(() => {
-  let waiting: string | null = null
-  try {
-    waiting = sessionStorage.getItem(waitingCode)
-    sessionStorage.removeItem(waitingCode)
-  } catch {
-    // Without this storage, no code can be waiting.
-  }
+  const waiting = waitingCode()
   if (!waiting) return
   code.value = waiting
   submit(() => void refuse(props.failure))
