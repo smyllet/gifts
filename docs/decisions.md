@@ -293,6 +293,27 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - Une fois le cadeau retiré, les actions communes avec L09 (acheter, changer de Variante, libérer) suivent la règle de L11 : 404 sauf pour celui qui offre et ses Managers. « Mes cadeaux » n'attend aucun 403.
 - En Vue neutre, « J'ai vu », comme changer de Variante ou d'état et libérer, répond le même 409 pour tout identifiant et tout contenu, sans lire de Réservation : un 404 pour certains aurait distingué les cadeaux des autres adresses. C'est la règle de L11 pour toute action sur une Surprise ou une Réservation : SUR-2, RSV-7 et RSV-8 se lisent hors Vue neutre. Ouvrir l'écran neutre de « Mes cadeaux » met la session en Vue neutre, comme celui d'une Liste.
 
+## L13 — Liens de partage
+
+- La réponse de l'Invité est une ligne de `sessions` par lien et par navigateur, et non une valeur de sa session. La session d'un Invité vit dans un cookie chiffré : une demande partie avant « Cacher les réservations » l'aurait réécrit ensuite. C'est le problème réglé par L10 avec `neutral_entry`. Révoquer le lien efface ses réponses en cascade, donc un nouveau lien n'en hérite jamais.
+- « Oui » l'emporte sur un « Non » pendant une heure, et répéter la même réponse ne prolonge pas la première : la réponse la plus prudente gagne. Un « Non » que le serveur reçoit après « Cacher » est une nouvelle réponse, comme une sortie de Vue neutre suit l'ordre du serveur dans L10.
+- Le navigateur garde deux cookies lisibles par la page : celui de l'entrée affichable et celui qui la dit finie. Une réponse en retard peut ramener le premier, jamais retirer le second. Ils n'ouvrent aucun droit.
+- Deux premières visites simultanées recevaient chacune un identifiant, et le second effaçait le premier avec son « Oui ». Chaque identifiant a maintenant son cookie, et le serveur les lit tous.
+- L'échéance d'une page révélée vient du serveur et se compte depuis l'envoi de la demande. Comptée à l'arrivée, elle laissait une réponse lente s'afficher après son heure. L'horloge de l'appareil n'est pas comparée à celle du serveur. Comme elle peut reculer, le temps écoulé depuis la demande (`performance.now()`) est contrôlé aussi : le premier des deux qui expire cache. Un « Non » n'ouvre plus rien pendant sa dernière seconde. Cette marge ne sert qu'à l'affichage : pour décider quelle réponse l'emporte, chacune compte jusqu'à son échéance exacte, et un « Oui » cache jusque-là.
+- « Cacher » et l'ouverture du lien par un Compte oublient un « Non » et laissent un « Oui », qui cache déjà : la réponse la plus prudente l'emporte.
+- Un lien mort ne touche à aucun cookie : un cookie effacé distinguait un lien révoqué d'un lien qui n'a jamais existé. La page d'erreur retire elle-même ce que le navigateur montrait, seulement à l'adresse du lien : une image retirée ne dit rien d'un lien encore valide.
+- Une page révélée laissée ouverte plus d'une heure est masquée et redemandée au serveur. La spec ne disait que « oubliée » ; laisser l'écran révélé sur la tablette familiale aurait vidé la règle de son sens. La garde contrôle une fois par seconde, seulement sur une page révélée.
+- « Cacher les réservations » masque l'écran avant la réponse du serveur. En cas d'échec, rien ne réapparaît et un message le dit. La page note elle-même dans un cookie que l'entrée est finie, et le serveur en tient compte : un « Cacher » sans réseau vaut donc aussi pour la visite suivante.
+- `SecrecyService.takenWishes` ne rend que des identifiants. La page ne peut pas laisser fuir ce qu'elle ne reçoit pas.
+- Un Compte qui ne voit pas la Liste lit la page neutre, sans question, si la Vue neutre est active dans son navigateur : le lien l'aurait sinon contournée. Hors Vue neutre, il lit le texte d'aide, sans « Cacher » : il n'a pas donné de réponse à retirer.
+- Une réponse envoyée par un Compte reçoit le même 204 vide et n'est pas gardée, même pour ce navigateur une fois déconnecté.
+- La page garde le repère du Compte (`accountMarker`), seule valeur tirée d'une session : la garde en a besoin pour écarter la page si le Compte change.
+- La page d'erreur d'un lien privé (`/p/`, `/invitation/`, …) ne dépend plus de qui la lit. Elle vide donc aussi l'historique d'un Compte connecté.
+- La révocation ne retire pas une page déjà affichée : elle s'applique à la prochaine action, au prochain chargement et aux images. La surveiller aurait demandé d'interroger le serveur en continu.
+- « Lien de partage » entre dans le menu `⋯` de la Liste. La création et la révocation répondent toujours pareil, qu'il y ait eu un lien ou non.
+- La migration ajoute les colonnes de `sessions` en SQL brut : aucune session n'est recopiée ni perdue.
+- Les données de démo donnent un lien à la première Liste.
+
 ## 2026-12-26 — AUTH-16 couvre tous les onglets
 
 - Le critère le dit désormais pour le bouton « précédent » de chaque onglet, et non du seul onglet qui se déconnecte : la règle de la spec et le code le garantissaient déjà.

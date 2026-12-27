@@ -6,10 +6,11 @@ import app from '@adonisjs/core/services/app'
 import { accountMarkerCookie } from '#services/account_marker'
 import { neutralViewCookie } from '#services/neutral_view'
 
-const isBare = (name: string) => name === accountMarkerCookie || name.startsWith(neutralViewCookie)
+const bare = [accountMarkerCookie, neutralViewCookie, 'gifts-shared-']
+const isBare = (name: string) => bare.some((start) => name.startsWith(start))
 
 /**
- * The marker and the copy of the neutral view are sent bare, since scripts read them. Tests hand all
+ * The marker, the copy of the neutral view and what a sharing link keeps are sent bare. Tests hand all
  * of their cookies back signed or encrypted: these leave as a browser would send them. Runs after
  * `pluginAdonisJS`.
  */

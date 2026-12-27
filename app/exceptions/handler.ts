@@ -80,8 +80,10 @@ export default class HttpExceptionHandler extends ExceptionHandler {
       homeUrl: router.urlBuilder.urlFor('home'),
     }
 
-    const clearGuestHistory = !ctx.auth?.isAuthenticated
-    if (isPrivateLinkPath(ctx.request.url())) {
+    // The page of a private link says nothing of who reads it.
+    const privateLink = isPrivateLinkPath(ctx.request.url())
+    const clearGuestHistory = privateLink || !ctx.auth?.isAuthenticated
+    if (privateLink) {
       if (ctx.request.header('X-Inertia')) return response.send({ message: title })
       return response.send(
         await ctx.view.render('invitation_status', {
