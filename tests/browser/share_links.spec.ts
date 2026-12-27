@@ -92,7 +92,8 @@ async function throughWorker(page: Page) {
   return { worker: answer!.fromServiceWorker(), cache: answer!.headers()['cache-control'] }
 }
 
-const offlinePage = (page: Page) => page.getByRole('heading', { name: 'Pas de connexion', level: 1 })
+const offlinePage = (page: Page) =>
+  page.getByRole('heading', { name: 'Pas de connexion', level: 1 })
 const retry = (page: Page) => page.getByRole('button', { name: 'Réessayer' })
 
 /** Leaves this long to every answer given to the link, and returns when the last one ends. */
