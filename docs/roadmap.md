@@ -64,7 +64,6 @@ _Aucune._
 - **R101** → L18, par décision du propriétaire : si la réponse à la création d'un Souhait se perd, valider de nouveau en crée un second. Le défaut existe depuis L08.
 - **R106** → L18 : si l'application est mise à jour entre l'ouverture de « Saisir un code » et l'envoi, puis que le réseau coupe, le code saisi est perdu et reste dans l'adresse.
 - **R108** → L18 : sur la page d'un lien, si « Non » est enregistré puis que la relecture de la page échoue (erreur 500), la page se recharge sans le message « L'action a échoué ».
-- **R158** → L15 : préciser dans `docs/features/14-after-occasion.md` que « Mes cadeaux » ne montre le nom et la date actuels d'une Liste archivée que si l'Acteur et la Personne qui offre y ont tous deux encore accès. Le code et les tests sont justes.
 
 ## Bilan des lots
 | Lot | PR | Allers-retours | Bloquants trouvés | Remarque |
