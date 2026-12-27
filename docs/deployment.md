@@ -152,7 +152,53 @@ Tout ce qui a été fait après la sauvegarde est perdu. Un appareil retiré ou 
 **Revenir en arrière.** Une ancienne version ne sait pas lire une base déjà migrée. Remettre la version notée dans `GIFTS_VERSION` (`.env`), puis [restaurer](#restaurer) la sauvegarde faite juste avant : la dernière étape démarre l'ancienne version sur ses données. Remettre `latest` avant la mise à jour suivante.
 
 ## Publication
-Un tag `vX.Y.Z` égal à la version de `package.json` relance la CI, puis publie `ghcr.io/smyllet/gifts:X.Y.Z` et `latest`, après un démarrage réel de l'image. Une version publiée n'est jamais remplacée. Seul l'utilisateur pose un tag.
+Un tag `vX.Y.Z` égal à la version de `package.json` relance la CI, construit l'image, la démarre réellement, puis publie `ghcr.io/smyllet/gifts:X.Y.Z` et `latest`. L'image envoyée est celle qui a été construite et essayée, vérifiée par son empreinte. Une version publiée n'est jamais remplacée. Seul l'utilisateur pose un tag.
+
+**L'image est publique, comme le dépôt** : chacun peut la télécharger sans compte. Elle ne contient ni secret ni donnée d'une instance.
+
+**Un artefact n'est pas une version publiée.** L'image passe entre les jobs dans l'artefact `image` du workflow. Toute personne connectée à GitHub peut le télécharger dès la fin de la construction, avant la fin de la CI et de l'essai, et même s'ils échouent ensuite. N'installer que l'image de `ghcr.io`.
+
+### Qui peut publier
+**Tout droit d'écriture sur le dépôt vaut droit de publier.** Une personne qui peut pousser une branche peut y écrire son propre workflow et envoyer une image, sans tag et sans passer par les contrôles ci-dessous. Ne donner ce droit qu'à une personne à qui l'on confierait la publication.
+
+La protection des tags évite les accidents : un tag posé, déplacé ou supprimé par erreur. Elle n'arrête pas une personne malveillante qui a le droit d'écriture. À régler une fois : dans le dépôt, Settings → Rules → Rulesets → *New tag ruleset*, actif, cible `v*`, avec *Restrict creations*, *Restrict updates* et *Restrict deletions*, et le seul administrateur du dépôt en contournement.
+
+### Publier une version
+1. Augmenter `version` dans `package.json` par une PR et la fusionner.
+2. Relever le SHA du commit fusionné et attendre que la CI de `main` soit verte **sur ce SHA** :
+   ```sh
+   git fetch origin
+   git log --oneline --no-abbrev-commit origin/main
+   gh run list --workflow ci.yml --branch main --commit <SHA>
+   ```
+3. Poser le tag sur ce SHA, jamais sur `origin/main`, qui a pu avancer entre-temps :
+   ```sh
+   git tag vX.Y.Z <SHA>
+   git push origin vX.Y.Z
+   ```
+4. Suivre « Publish image » dans l'onglet Actions. La version est publiée quand le job `publish` est vert.
+
+### Après la première publication
+Le workflow crée le paquet : rien à préparer. Le paquet est lié au dépôt et en reprend les droits, donc le workflow peut y écrire les versions suivantes. La documentation de GitHub se contredit sur sa visibilité : [héritée du dépôt](https://docs.github.com/en/packages/managing-github-packages-using-github-actions-workflows/publishing-and-installing-a-package-with-github-actions), ou [privée à la première publication](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility). La vérifier une fois :
+
+1. Sans être connecté à `ghcr.io` : `docker logout ghcr.io`, puis `docker pull ghcr.io/smyllet/gifts:X.Y.Z`.
+2. En cas de refus : page du paquet → *Package settings* → *Danger Zone* → *Change visibility* → *Public*. Ce choix est définitif : un paquet public ne redevient jamais privé.
+
+### Ce qui est refusé
+Rien n'est envoyé dans ces cas :
+- tag qui commence par `v` sans avoir la forme `vX.Y.Z` (`v1.2`, `v1.2.3-rc.1`), ou différent de la version de `package.json`. Un tag sans `v` ne déclenche rien ;
+- commit absent de `main` ;
+- CI en échec, ou image qui ne démarre pas ;
+- image reçue différente de l'image construite ;
+- version déjà publiée ;
+- tags du dépôt impossibles à lire, ou sans celui de la version ;
+- réponse inattendue du registre. Seule une réponse qui dit que le paquet n'existe pas vaut première publication.
+
+`latest` ne recule pas : il n'est déplacé que si la version est plus récente que toutes celles du registre **et** que tous les autres tags `vX.Y.Z` du dépôt, relus juste avant l'envoi. Les publications passent une par une.
+
+Un tag plus récent compte donc même si sa version n'a jamais été publiée : tant qu'il existe, une version plus ancienne est envoyée sans déplacer `latest`. Si cette version ne doit plus sortir, supprimer son tag **avant** de publier l'autre. Ne jamais supprimer le tag d'une version publiée.
+
+Après un refus dû au tag, supprimer le tag et en poser un juste. Après une panne, relancer le workflow. Si la version est partie mais pas `latest`, la relance est refusée : publier la version suivante, qui déplacera `latest`.
 
 ## Aide aux proches
 La page d'invitation et la documentation expliquent comment ajouter l'application à l'écran d'accueil. Sur iPhone, c'est obligatoire pour recevoir des notifications.
