@@ -20,6 +20,7 @@ import {
 } from '#tests/helpers/link_site'
 import { managerApi, managerSession } from '#tests/helpers/managers'
 import { imageStatus, picture, wishForm } from '#tests/helpers/wishes'
+import { emptyFields, fillEmpty } from '../../../inertia/composables/wish_fields.js'
 
 const [, lea, paul] = demoPeople
 const failure = {
@@ -43,13 +44,14 @@ function shop(head: string, image?: Buffer): RequestListener {
   }
 }
 
-test.group('Link preview', (group) => {
-  let site: LinkSite | undefined
-  const open = async (...options: Parameters<typeof openLinkSite>) => {
-    await site?.close()
-    return (site = await openLinkSite(...options))
-  }
+let site: LinkSite | undefined
 
+async function open(...options: Parameters<typeof openLinkSite>) {
+  await site?.close()
+  return (site = await openLinkSite(...options))
+}
+
+test.group('Link preview', (group) => {
   group.each.setup(async () => {
     const clear = async () => {
       await site?.close()
@@ -238,6 +240,39 @@ test.group('Link preview', (group) => {
       const response = await preview(link)
       response.assertStatus(200)
       assert.equal(response.body().title, 'Théière émaillée')
+    })
+
+  test('PRE-2 what a link says fills the empty fields only')
+    .with([
+      { typed: {}, filled: ['title', 'price', 'image'] },
+      { typed: { title: 'Mon titre' }, filled: ['price', 'image'] },
+      { typed: { price: '12' }, filled: ['title', 'image'] },
+      { typed: { image: { id: 'mine', url: '/images/mine/400' } }, filled: ['title', 'price'] },
+      {
+        typed: { title: 'Mon titre', price: '12', image: { id: 'mine', url: '/images/mine/400' } },
+        filled: [],
+      },
+    ])
+    .run(async ({ assert, client }, { typed, filled }) => {
+      await open(
+        shop(
+          productData({
+            name: 'Théière',
+            image: '/photo.jpg',
+            offers: { price: '42.50', priceCurrency: 'EUR' },
+          }),
+          await picture()
+        )
+      )
+      const { preview } = await signIn(client)
+      const response = await preview(link)
+      response.assertStatus(200)
+      const found = response.body()
+      const before = { title: '', ...emptyFields(), url: link, ...typed }
+      const fields = { ...before }
+      assert.equal(fillEmpty(fields, 'title', found, 200), filled.length > 0)
+      const expected = Object.fromEntries(filled.map((name) => [name, found[name]]))
+      assert.deepEqual(fields, { ...before, ...expected })
     })
 
   test('PRE-3 an address that is not a public site is refused before any connection')
@@ -544,7 +579,7 @@ test.group('Link preview', (group) => {
       assert.deepEqual(response.body(), failure)
       assert.isBelow(elapsed, 10_000, url)
     }
-  }).timeout(60_000)
+  })
 
   test('PRE-6 what is too heavy, inflated or of another type gives the general message')
     .with([

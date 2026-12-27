@@ -1,4 +1,7 @@
-import type { FoundFields, WishFields } from '~/types'
+export type WishImage = { id: string; url: string }
+export type WishFields = { price: string; url: string; image: WishImage | null }
+/** What the page of a product says. */
+export type FoundFields = { title: string; price: string; image: WishImage | null }
 
 export const emptyFields = (): WishFields => ({ price: '', url: '', image: null })
 
