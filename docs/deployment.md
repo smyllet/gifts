@@ -51,38 +51,44 @@ Pour un Compte Admin qui a perdu ses appareils, `docker compose exec app node ac
 Sauvegarder, tirer la nouvelle image, redémarrer. Les migrations passent au démarrage. Revenir en arrière demande de restaurer la sauvegarde.
 
 ## Publication
-Un tag `vX.Y.Z` égal à la version de `package.json` relance la CI, puis publie `ghcr.io/smyllet/gifts:X.Y.Z` et `latest`, après un démarrage réel de l'image. L'image envoyée est celle qui vient d'être essayée, sans reconstruction. Une version publiée n'est jamais remplacée. Seul l'utilisateur pose un tag.
+Un tag `vX.Y.Z` égal à la version de `package.json` relance la CI, construit l'image, la démarre réellement, puis publie `ghcr.io/smyllet/gifts:X.Y.Z` et `latest`. L'image envoyée est celle qui a été construite et essayée, vérifiée par son empreinte. Une version publiée n'est jamais remplacée. Seul l'utilisateur pose un tag.
 
-### À régler une fois sur GitHub
-1. **Créer le paquet, privé, avant le premier tag.** Le dépôt est public : créé par le workflow, le paquet pourrait l'être aussi, et un paquet rendu public ne redevient jamais privé. Avec un jeton personnel classique limité à `write:packages`, à révoquer ensuite :
-   ```sh
-   docker login ghcr.io
-   docker pull --platform linux/amd64 hello-world
-   docker tag hello-world ghcr.io/smyllet/gifts:setup
-   docker push ghcr.io/smyllet/gifts:setup
-   docker logout ghcr.io
-   ```
-2. **Vérifier la visibilité.** Profil → Packages → `gifts` → *Package settings* : le paquet est *Private*.
-3. **Autoriser le workflow.** Sur la même page, *Manage Actions access* → *Add repository* → `gifts`, rôle *Write*.
-4. **Protéger les tags.** Dans le dépôt, Settings → Rules → Rulesets → *New tag ruleset* : actif, cible `v*`, avec *Restrict creations*, *Restrict updates* et *Restrict deletions*, et le seul administrateur du dépôt en contournement. Le contrôle du tag vient du commit tagué lui-même : cette règle est la seule barrière contre une personne qui peut écrire dans le dépôt.
+**L'image est publique, comme le dépôt** : chacun peut la télécharger sans compte. Elle ne contient ni secret ni donnée d'une instance.
+
+### Qui peut publier
+**Tout droit d'écriture sur le dépôt vaut droit de publier.** Une personne qui peut pousser une branche peut y écrire son propre workflow et envoyer une image, sans tag et sans passer par les contrôles ci-dessous. Ne donner ce droit qu'à une personne à qui l'on confierait la publication.
+
+La protection des tags évite les accidents : un tag posé, déplacé ou supprimé par erreur. Elle n'arrête pas une personne malveillante qui a le droit d'écriture. À régler une fois : dans le dépôt, Settings → Rules → Rulesets → *New tag ruleset*, actif, cible `v*`, avec *Restrict creations*, *Restrict updates* et *Restrict deletions*, et le seul administrateur du dépôt en contournement.
 
 ### Publier une version
-1. Augmenter `version` dans `package.json` par une PR, la fusionner, attendre que la CI de `main` soit verte.
-2. Poser le tag sur le commit fusionné :
+1. Augmenter `version` dans `package.json` par une PR et la fusionner.
+2. Relever le SHA du commit fusionné et attendre que la CI de `main` soit verte **sur ce SHA** :
    ```sh
    git fetch origin
-   git tag vX.Y.Z origin/main
+   git log --oneline --no-abbrev-commit origin/main
+   gh run list --workflow ci.yml --branch main --commit <SHA>
+   ```
+3. Poser le tag sur ce SHA, jamais sur `origin/main`, qui a pu avancer entre-temps :
+   ```sh
+   git tag vX.Y.Z <SHA>
    git push origin vX.Y.Z
    ```
-3. Suivre « Publish image » dans l'onglet Actions. La version est publiée quand le job `publish` est vert.
+4. Suivre « Publish image » dans l'onglet Actions. La version est publiée quand le job `publish` est vert.
+
+### Après la première publication
+Le workflow crée le paquet : rien à préparer. Le paquet est lié au dépôt et en reprend les droits, donc le workflow peut y écrire les versions suivantes. La documentation de GitHub se contredit sur sa visibilité : [héritée du dépôt](https://docs.github.com/en/packages/managing-github-packages-using-github-actions-workflows/publishing-and-installing-a-package-with-github-actions), ou [privée à la première publication](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility). La vérifier une fois :
+
+1. Sans être connecté à `ghcr.io` : `docker logout ghcr.io`, puis `docker pull ghcr.io/smyllet/gifts:X.Y.Z`.
+2. En cas de refus : page du paquet → *Package settings* → *Danger Zone* → *Change visibility* → *Public*. Ce choix est définitif : un paquet public ne redevient jamais privé.
 
 ### Ce qui est refusé
 Rien n'est envoyé dans ces cas :
 - tag qui commence par `v` sans avoir la forme `vX.Y.Z` (`v1.2`, `v1.2.3-rc.1`), ou différent de la version de `package.json`. Un tag sans `v` ne déclenche rien ;
 - commit absent de `main` ;
 - CI en échec, ou image qui ne démarre pas ;
+- image reçue différente de l'image construite ;
 - version déjà publiée ;
-- paquet absent, inaccessible ou public.
+- réponse inattendue du registre. Seule une réponse qui dit que le paquet n'existe pas vaut première publication.
 
 `latest` ne recule pas : une version plus ancienne que la plus haute déjà publiée est envoyée sans le déplacer. Les publications passent une par une.
 

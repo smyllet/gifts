@@ -6,6 +6,10 @@ on:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   check:
     name: check tag
@@ -32,20 +36,51 @@ jobs:
       contents: read
     uses: ./.github/workflows/ci.yml
 
-  # Built, tried and pushed in one job. An artifact would hand the image over, but anyone can
-  # download the artifacts of a public repository, and the image is private.
-  publish:
-    name: publish
-    needs: [check, ci]
+  # Each job below has its own machine. No dependency is installed on this one: `docker build`
+  # keeps the installation inside the image.
+  build:
+    name: build image
+    needs: check
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
-    concurrency:
-      group: publish-image
-      queue: max
-      cancel-in-progress: false
+    outputs:
+      sha256: ${{ steps.image.outputs.sha256 }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image
+        id: image
+        run: |
+          docker build --platform linux/amd64 --provenance=false --tag gifts:release .
+          docker save --output "$RUNNER_TEMP/image.tar" gifts:release
+          echo "sha256=$(sha256sum < "$RUNNER_TEMP/image.tar" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: image
+          path: ${{ runner.temp }}/image.tar
+          if-no-files-found: error
+
+  # Dependencies run here, so nothing that comes out of this job is used: only its success counts.
+  try:
+    name: try image
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Download the image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: image
+          path: ${{ runner.temp }}/image
+      - name: Load the image that was built, and no other
+        env:
+          IMAGE_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          echo "$IMAGE_SHA256  $RUNNER_TEMP/image/image.tar" | sha256sum --check --strict
+          docker load --input "$RUNNER_TEMP/image/image.tar"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -55,19 +90,49 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
-      - name: Build the image
-        run: |
-          docker build --platform linux/amd64 --provenance=false --iidfile "$RUNNER_TEMP/image-id" .
-          echo "DOCKER_IMAGE=$(cat "$RUNNER_TEMP/image-id")" >> "$GITHUB_ENV"
       - name: Start the image for real
+        env:
+          DOCKER_IMAGE: gifts:release
         run: pnpm test docker
+
+  # The only job that can write: no dependency, and the image must match what `build` announced.
+  # Another job could replace the artifact, never the output of `build`.
+  publish:
+    name: publish
+    needs: [ci, build, try]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: publish-image
+      queue: max
+      cancel-in-progress: false
+    steps:
+      - name: Download the image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: image
+          path: ${{ runner.temp }}/image
+      - name: Load the image that was built, and no other
+        env:
+          IMAGE_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          echo "$IMAGE_SHA256  $RUNNER_TEMP/image/image.tar" | sha256sum --check --strict
+          docker load --input "$RUNNER_TEMP/image/image.tar"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
       - name: Refuse a published version and decide on latest
         id: plan
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/gates/image_release.ts plan
-      - name: Push the image that was started
-        shell: bash
+      - name: Push the image that was built and tried
         env:
           GITHUB_TOKEN: ${{ github.token }}
           IMAGE: ${{ steps.plan.outputs.image }}
@@ -75,9 +140,9 @@ jobs:
           LATEST: ${{ steps.plan.outputs.latest }}
         run: |
           printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker tag "$DOCKER_IMAGE" "$IMAGE:$VERSION"
+          docker tag gifts:release "$IMAGE:$VERSION"
           docker push "$IMAGE:$VERSION"
           if [ "$LATEST" = true ]; then
-            docker tag "$DOCKER_IMAGE" "$IMAGE:latest"
+            docker tag gifts:release "$IMAGE:latest"
             docker push "$IMAGE:latest"
           fi

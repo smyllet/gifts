@@ -7,6 +7,9 @@ import { pathToFileURL } from 'node:url'
 
 const REGISTRY = 'https://ghcr.io'
 const REPOSITORY = 'smyllet/gifts'
+const TAGS_PATH = `/v2/${REPOSITORY}/tags/list`
+const MAX_PAGES = 100
+const TAG_RE = /^\w[\w.-]{0,127}$/
 const VERSION_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 
 interface Credentials {
@@ -26,63 +29,92 @@ export function versionFromTag(tag: string, packageVersion: string): string {
     throw new Error(`tag ${JSON.stringify(tag)} refusé : la forme attendue est vX.Y.Z`)
   }
   if (version !== packageVersion) {
-    throw new Error(`tag ${tag} refusé : package.json indique la version ${packageVersion}`)
+    throw new Error(
+      `tag ${tag} refusé : package.json indique la version ${JSON.stringify(packageVersion)}`
+    )
   }
   return version
 }
 
 function isNewer(version: string, other: string): boolean {
-  const [left, right] = [version, other].map((value) => value.split('.').map(Number))
+  const [left, right] = [version, other].map((value) => value.split('.').map(BigInt))
   const index = left.findIndex((part, position) => part !== right[position])
   return index >= 0 && left[index] > right[index]
 }
 
-function requestToken(scope: string, fetcher: typeof fetch, credentials?: Credentials) {
-  const url = `${REGISTRY}/token?service=ghcr.io&scope=repository:${REPOSITORY}:${scope}`
-  if (!credentials) return fetcher(url)
-  const basic = Buffer.from(`${credentials.user}:${credentials.token}`).toString('base64')
-  return fetcher(url, { headers: { authorization: `Basic ${basic}` } })
+const unexpected = (what: string) =>
+  new Error(`réponse inattendue du registre pour ${REPOSITORY} : ${what}`)
+
+function request(path: string, authorization: string, fetcher: typeof fetch): Promise<Response> {
+  return fetcher(`${REGISTRY}${path}`, {
+    headers: {
+      authorization,
+      accept: [
+        'application/json',
+        'application/vnd.oci.image.index.v1+json',
+        'application/vnd.oci.image.manifest.v1+json',
+        'application/vnd.docker.distribution.manifest.list.v2+json',
+        'application/vnd.docker.distribution.manifest.v2+json',
+      ].join(', '),
+    },
+    redirect: 'error',
+    signal: AbortSignal.timeout(30_000),
+  })
 }
 
-async function assertPrivate(fetcher: typeof fetch): Promise<void> {
-  const { status } = await requestToken('pull', fetcher)
-  if (status === 200) {
-    throw new Error(`le paquet ${REPOSITORY} est public, alors que l'image doit rester privée`)
-  }
-  if (status !== 401 && status !== 403) {
-    throw new Error(`visibilité du paquet ${REPOSITORY} inconnue (HTTP ${status})`)
-  }
+/** The registry says that it does not know this name or manifest. A bare 404 proves nothing. */
+async function isUnknown(response: Response, codes: string[]): Promise<boolean> {
+  if (response.status !== 404) return false
+  const body = (await response.json().catch(() => null)) as { errors?: unknown } | null
+  const errors = body?.errors
+  return Array.isArray(errors) && errors.length === 1 && codes.includes(errors[0]?.code)
 }
 
-/** An absent package is an error too: created by a workflow, it could be public. */
+async function fetchToken({ user, token }: Credentials, fetcher: typeof fetch): Promise<string> {
+  const basic = Buffer.from(`${user}:${token}`).toString('base64')
+  const response = await request(
+    `/token?service=ghcr.io&scope=repository:${REPOSITORY}:pull,push`,
+    `Basic ${basic}`,
+    fetcher
+  )
+  if (response.status !== 200) throw unexpected(`jeton, HTTP ${response.status}`)
+  const body = (await response.json()) as { token?: unknown } | null
+  if (typeof body?.token !== 'string' || !body.token) throw unexpected('jeton absent')
+  return body.token
+}
+
+/** Path of the next page, which can only be another page of this list. */
+function nextPage(link: string | null): string | undefined {
+  if (link === null) return undefined
+  const target = link.match(/^<([^<>]+)>;\s*rel="?next"?$/)?.[1]
+  const url = target && URL.canParse(target, REGISTRY) ? new URL(target, REGISTRY) : undefined
+  if (url?.origin !== REGISTRY || url.pathname !== TAGS_PATH) throw unexpected('page suivante')
+  return `${url.pathname}${url.search}`
+}
+
 async function fetchPublishedTags(
-  credentials: Credentials,
+  authorization: string,
   fetcher: typeof fetch
-): Promise<string[]> {
-  const unavailable = (status: number) =>
-    new Error(
-      `paquet ${REPOSITORY} absent ou inaccessible (HTTP ${status}) : voir « Publication » dans docs/deployment.md`
-    )
-  const auth = await requestToken('pull,push', fetcher, credentials)
-  if (!auth.ok) throw unavailable(auth.status)
-  const { token } = (await auth.json()) as { token?: string }
-
+): Promise<{ tags: string[]; absent: boolean }> {
   const tags: string[] = []
-  let next: string | undefined = `/v2/${REPOSITORY}/tags/list?n=100`
-  while (next) {
-    const response: Response = await fetcher(`${REGISTRY}${next}`, {
-      headers: { authorization: `Bearer ${token}` },
-    })
-    if (!response.ok) throw unavailable(response.status)
-    const page = (await response.json()) as { tags?: unknown }
-    if (!Array.isArray(page.tags)) throw new Error('liste des versions publiées illisible')
-    tags.push(...page.tags)
+  let path: string | undefined = `${TAGS_PATH}?n=100`
+  for (let page = 0; path; page++) {
+    if (page === MAX_PAGES) throw unexpected(`plus de ${MAX_PAGES} pages`)
+    const response = await request(path, authorization, fetcher)
+    if (page === 0 && (await isUnknown(response, ['NAME_UNKNOWN']))) return { tags, absent: true }
+    if (response.status !== 200) throw unexpected(`liste des versions, HTTP ${response.status}`)
 
-    const link = response.headers.get('link')
-    next = link?.match(/^<(\/v2\/[^>]+)>;\s*rel="next"$/)?.[1]
-    if (link && !next) throw new Error('suite de la liste des versions publiées illisible')
+    const body = (await response.json()) as { name?: unknown; tags?: unknown } | null
+    if (body?.name !== REPOSITORY || !Array.isArray(body.tags)) {
+      throw unexpected('liste des versions illisible')
+    }
+    for (const tag of body.tags) {
+      if (typeof tag !== 'string' || !TAG_RE.test(tag)) throw unexpected('version illisible')
+      tags.push(tag)
+    }
+    path = nextPage(response.headers.get('link'))
   }
-  return tags
+  return { tags, absent: false }
 }
 
 export async function planRelease(
@@ -90,13 +122,31 @@ export async function planRelease(
   credentials: Credentials,
   fetcher: typeof fetch = fetch
 ): Promise<ReleasePlan> {
-  await assertPrivate(fetcher)
-  const tags = await fetchPublishedTags(credentials, fetcher)
-  if (tags.includes(version)) {
-    throw new Error(`version ${version} déjà publiée : elle n'est jamais remplacée`)
+  const alreadyPublished = new Error(
+    `version ${version} déjà publiée : elle n'est jamais remplacée`
+  )
+  const authorization = `Bearer ${await fetchToken(credentials, fetcher)}`
+  const { tags, absent } = await fetchPublishedTags(authorization, fetcher)
+  if (tags.includes(version)) throw alreadyPublished
+
+  // The list alone could be late or incomplete: ask for the version itself
+  const manifest = await request(`/v2/${REPOSITORY}/manifests/${version}`, authorization, fetcher)
+  if (manifest.status === 200) throw alreadyPublished
+  const codes = absent ? ['NAME_UNKNOWN', 'MANIFEST_UNKNOWN'] : ['MANIFEST_UNKNOWN']
+  if (!(await isUnknown(manifest, codes))) {
+    throw unexpected(`version ${version}, HTTP ${manifest.status}`)
   }
+
   const published = tags.filter((tag) => VERSION_RE.test(tag))
   return { version, latest: published.every((other) => isNewer(version, other)) }
+}
+
+/** One line whatever the message holds: a line starting with `::` is a command for GitHub Actions. */
+function onOneLine(message: string): string {
+  return message.replace(
+    /[\p{Cc}\u2028\u2029]/gu,
+    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`
+  )
 }
 
 function assertCommitOnMain(): void {
@@ -136,7 +186,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     await main(process.argv[2], process.env)
   } catch (error) {
-    console.error(`Publication refusée : ${error instanceof Error ? error.message : String(error)}`)
+    const message = error instanceof Error ? error.message : String(error)
+    console.error(`Publication refusée : ${onOneLine(message)}`)
     process.exitCode = 1
   }
 }

@@ -393,9 +393,11 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 
 ## L18 — Publication de l'image
 
-- L'image est construite, essayée et envoyée dans un seul job, sous le même identifiant de contenu. La passer d'un job à l'autre par un artefact la rendrait téléchargeable par tous : le dépôt est public, l'image est privée. En contrepartie, l'essai tourne dans le job qui a `packages: write` ; le jeton n'est remis qu'aux deux étapes qui suivent l'essai. La CI relancée construit sa propre image, qui n'est pas publiée.
-- Le workflow refuse un paquet absent ou public. Selon la documentation de GitHub, un paquet créé par un workflow hérite de la visibilité du dépôt, et un paquet public ne redevient pas privé. L'utilisateur crée donc le paquet une fois, à la main.
-- La logique est dans `scripts/gates/image_release.ts` : elle refuse une publication comme les portes refusent une fusion, et se protège de la même façon. Elle n'utilise que Node.js, pour contrôler le tag avant d'installer une dépendance.
-- Les versions publiées se lisent dans le registre, pas dans les tags Git : un tag peut exister sans que sa publication ait abouti. Toute réponse inattendue du registre arrête la publication.
+- L'image Docker est publique, comme le dépôt, et il n'y a pas de second dépôt : c'est le choix du propriétaire.
+- L'image est construite, essayée et envoyée par trois jobs, donc trois machines. L'essai installe les dépendances : dans le job qui publie, elles auraient pu remplacer l'image ou atteindre le jeton. Le job `publish`, seul doté de `packages: write`, n'installe rien et ne lance rien qui vienne des autres.
+- L'image passe d'un job à l'autre dans un artefact, avec son empreinte SHA-256 donnée par le job de construction. Un job qui remplacerait l'artefact ne peut pas changer cette empreinte. La CI relancée construit sa propre image, qui n'est pas publiée.
+- La protection des tags n'est pas une barrière de sécurité : qui peut écrire dans le dépôt peut publier par un autre workflow. La documentation le dit au lieu de promettre le contraire.
+- La logique est dans `scripts/gates/image_release.ts` : elle refuse une publication comme les portes refusent une fusion, et se protège de la même façon. Elle n'utilise que Node.js, pour ne dépendre d'aucune installation.
+- Les versions publiées se lisent dans le registre, pas dans les tags Git : un tag peut exister sans que sa publication ait abouti. Toute réponse inattendue arrête la publication. Le paquet n'est tenu pour absent que si le registre répond 404 avec `NAME_UNKNOWN`.
 - La version est envoyée avant `latest`. Une panne entre les deux laisse `latest` en arrière, jamais sur une image sans version.
 - `queue: max` garde les publications en attente. Par défaut, GitHub annule celle qui attend quand une autre arrive.

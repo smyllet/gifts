@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,43 +10,65 @@ import { planRelease, versionFromTag } from '../../../scripts/gates/image_releas
 const SCRIPT = fileURLToPath(new URL('../../../scripts/gates/image_release.ts', import.meta.url))
 const CREDENTIALS = { user: 'someone', token: 'fictional-token' }
 
+interface Step {
+  id?: string
+  uses?: string
+  run?: string
+  env?: Record<string, string>
+  with?: Record<string, unknown>
+}
+
 function workflow(name: string) {
   return parse(readFileSync(new URL(`../../../.github/workflows/${name}`, import.meta.url), 'utf8'))
 }
 
+type Answer = { status?: number; body?: unknown; link?: string }
+
+const NAME = 'smyllet/gifts'
+const UNKNOWN_NAME = { status: 404, body: { errors: [{ code: 'NAME_UNKNOWN' }] } }
+const UNKNOWN_MANIFEST = { status: 404, body: { errors: [{ code: 'MANIFEST_UNKNOWN' }] } }
+const next = (query: string) => `</v2/${NAME}/tags/list?${query}>; rel="next"`
+
 interface FakeRegistry {
-  pages?: unknown[]
-  isPublic?: boolean
-  anonymousStatus?: number
-  tokenStatus?: number
-  tagsStatus?: number
+  tags?: unknown
+  token?: Answer
+  /** Answers to the successive pages; the last one repeats. */
+  pages?: Answer[]
+  manifest?: Answer
 }
 
-/** Answers like ghcr.io: a token endpoint, then a paginated list of tags. */
-function fakeRegistry({
-  pages = [[]],
-  isPublic = false,
-  anonymousStatus = isPublic ? 200 : 403,
-  tokenStatus = 200,
-  tagsStatus = 200,
-}: FakeRegistry): typeof fetch {
+/** Answers like ghcr.io: a token, the pages of the tag list, then the manifest of the version. */
+function fakeRegistry(registry: FakeRegistry, requests: string[] = []): typeof fetch {
+  const {
+    token = { body: { token: 'registry-token' } },
+    pages = [{ body: { name: NAME, tags: registry.tags } }],
+    manifest = UNKNOWN_MANIFEST,
+  } = registry
+  let page = 0
   return async (input, init) => {
     const url = new URL(String(input))
+    requests.push(url.href)
     const authorization = new Headers(init?.headers).get('authorization')
+    let answer: Answer
     if (url.pathname === '/token') {
-      const status = authorization ? tokenStatus : anonymousStatus
-      return Response.json(status === 200 ? { token: 'registry-token' } : {}, { status })
+      const basic = Buffer.from('someone:fictional-token').toString('base64')
+      answer = authorization === `Basic ${basic}` ? token : { status: 403 }
+    } else if (url.origin !== 'https://ghcr.io' || authorization !== 'Bearer registry-token') {
+      answer = { status: 401 }
+    } else if (url.pathname === `/v2/${NAME}/tags/list`) {
+      answer = pages[Math.min(page++, pages.length - 1)]
+    } else {
+      answer = manifest
     }
-    if (url.pathname !== '/v2/smyllet/gifts/tags/list' || authorization !== 'Bearer registry-token')
-      return Response.json({}, { status: 401 })
-    const page = Number(url.searchParams.get('page') ?? 0)
-    const next = `</v2/smyllet/gifts/tags/list?page=${page + 1}>; rel="next"`
-    return Response.json(
-      { name: 'smyllet/gifts', tags: pages[page] },
-      { status: tagsStatus, headers: page + 1 < pages.length ? { link: next } : {} }
-    )
+    return Response.json(answer.body ?? {}, {
+      status: answer.status ?? 200,
+      headers: answer.link ? { link: answer.link } : {},
+    })
   }
 }
+
+const plan = (version: string, registry: FakeRegistry, requests?: string[]) =>
+  planRelease(version, CREDENTIALS, fakeRegistry(registry, requests))
 
 test.group('Image release', () => {
   test('accepts only a vX.Y.Z tag equal to the package version', ({ assert }) => {
@@ -72,36 +94,121 @@ test.group('Image release', () => {
   })
 
   test('publishes a new version, and moves latest only forward', async ({ assert }) => {
-    const plan = (version: string, ...pages: string[][]) =>
-      planRelease(version, CREDENTIALS, fakeRegistry({ pages }))
+    const cases = [
+      ['0.1.0', ['setup'], true],
+      ['1.10.0', ['1.9.0', 'latest'], true],
+      ['1.9.1', ['1.9.0', '1.10.0', 'latest'], false],
+      ['1.9.1', ['2.0.0', '1.9.0'], false],
+      // Number() would round both to the same value
+      ['9007199254740992.1.0', ['9007199254740993.0.0'], false],
+      ['9007199254740993.0.0', ['9007199254740992.1.0'], true],
+    ] as const
+    for (const [version, tags, latest] of cases)
+      assert.deepEqual(await plan(version, { tags }), { version, latest })
 
-    assert.deepEqual(await plan('0.1.0', ['setup']), { version: '0.1.0', latest: true })
-    assert.deepEqual(await plan('1.10.0', ['1.9.0', 'latest']), { version: '1.10.0', latest: true })
-    assert.deepEqual(await plan('1.9.1', ['1.9.0', '1.10.0', 'latest']), {
-      version: '1.9.1',
-      latest: false,
-    })
     // The newer version is on the second page
-    assert.deepEqual(await plan('1.9.1', ['1.9.0'], ['2.0.0']), { version: '1.9.1', latest: false })
+    const pages = [
+      { body: { name: NAME, tags: ['1.9.0'] }, link: next('last=1.9.0&n=100') },
+      { body: { name: NAME, tags: ['2.0.0'] } },
+    ]
+    assert.deepEqual(await plan('1.9.1', { pages }), { version: '1.9.1', latest: false })
   })
 
   test('never replaces a published version', async ({ assert }) => {
-    const plan = (pages: string[][]) => planRelease('1.2.3', CREDENTIALS, fakeRegistry({ pages }))
-    await assert.rejects(() => plan([['1.2.3']]), /déjà publiée/)
-    await assert.rejects(() => plan([['1.2.2'], ['1.2.3', 'latest']]), /déjà publiée/)
+    const pages = [
+      { body: { name: NAME, tags: ['1.2.2'] }, link: next('last=1.2.2&n=100') },
+      { body: { name: NAME, tags: ['1.2.3', 'latest'] } },
+    ]
+    await assert.rejects(() => plan('1.2.3', { tags: ['1.2.3'] }), /déjà publiée/)
+    await assert.rejects(() => plan('1.2.3', { pages }), /déjà publiée/)
+    // Missing from the list, but its manifest exists
+    await assert.rejects(() => plan('1.2.3', { tags: [], manifest: {} }), /déjà publiée/)
   })
 
-  test('refuses to publish when the package is public, absent or unreadable', async ({
-    assert,
-  }) => {
-    const plan = (registry: FakeRegistry) =>
-      planRelease('1.2.3', CREDENTIALS, fakeRegistry(registry))
-    await assert.rejects(() => plan({ isPublic: true }), /public/)
-    await assert.rejects(() => plan({ anonymousStatus: 500 }), /500/)
-    await assert.rejects(() => plan({ tokenStatus: 403 }), /403/)
-    await assert.rejects(() => plan({ tagsStatus: 404 }), /404/)
-    await assert.rejects(() => plan({ tagsStatus: 500 }), /500/)
-    await assert.rejects(() => plan({ pages: [null] }), /illisible/)
+  test('takes a package for absent only when the registry says so', async ({ assert }) => {
+    // ghcr.io answers MANIFEST_UNKNOWN for the manifest of an unknown name
+    for (const manifest of [UNKNOWN_MANIFEST, UNKNOWN_NAME]) {
+      const absent = { pages: [UNKNOWN_NAME], manifest }
+      assert.deepEqual(await plan('0.1.0', absent), { version: '0.1.0', latest: true })
+    }
+    // The list knows the package, the manifest does not: one of them is wrong
+    await assert.rejects(() => plan('0.1.0', { tags: [], manifest: UNKNOWN_NAME }), /registre/)
+
+    const doubtful: Answer[] = [
+      { status: 404 },
+      { status: 404, body: { errors: [] } },
+      { status: 404, body: { errors: [{ code: 'DENIED' }] } },
+      { status: 404, body: { errors: [{ code: 'NAME_UNKNOWN' }, { code: 'DENIED' }] } },
+      { ...UNKNOWN_NAME, status: 403 },
+      { ...UNKNOWN_NAME, status: 500 },
+      { ...UNKNOWN_NAME, status: 200 },
+    ]
+    for (const answer of doubtful) {
+      await assert.rejects(
+        () => plan('0.1.0', { pages: [answer], manifest: UNKNOWN_NAME }),
+        /registre/
+      )
+      await assert.rejects(
+        () => plan('0.1.0', { pages: [UNKNOWN_NAME], manifest: answer }),
+        /registre|déjà publiée/
+      )
+      await assert.rejects(
+        () => plan('0.1.0', { tags: [], manifest: answer }),
+        /registre|déjà publiée/
+      )
+    }
+    // The package disappears between two pages
+    const vanishing = [
+      { body: { name: NAME, tags: ['2.0.0'] }, link: next('last=2.0.0&n=100') },
+      UNKNOWN_NAME,
+    ]
+    await assert.rejects(
+      () => plan('0.1.0', { pages: vanishing, manifest: UNKNOWN_NAME }),
+      /registre/
+    )
+  })
+
+  test('refuses any answer that is not a complete list of this package', async ({ assert }) => {
+    const answers: Answer[] = [
+      ...[201, 206, 401, 403, 429, 500].map((status) => ({
+        status,
+        body: { name: NAME, tags: [] },
+      })),
+      { body: { tags: [] } },
+      { body: { name: 'smyllet/other', tags: [] } },
+      { body: null },
+      ...[undefined, null, 'latest', [null], [1], [''], ['1.2.3\n'], [['1.2.3']]].map((tags) => ({
+        body: { name: NAME, tags },
+      })),
+    ]
+    for (const answer of answers)
+      await assert.rejects(() => plan('1.2.3', { pages: [answer] }), /registre/)
+
+    for (const token of [{ status: 403 }, { status: 206, body: { token: 'registry-token' } }, {}])
+      await assert.rejects(() => plan('1.2.3', { tags: [], token }), /registre/)
+  })
+
+  test('follows only the next page of this list, a bounded number of times', async ({ assert }) => {
+    const links = [
+      '<https://registry.example.test/v2/smyllet/gifts/tags/list?n=1>; rel="next"',
+      '<//registry.example.test/v2/smyllet/gifts/tags/list?n=1>; rel="next"',
+      '</v2/smyllet/other/tags/list?n=1>; rel="next"',
+      '</v2/smyllet/gifts/tags/list/../../../other/tags/list?n=1>; rel="next"',
+      '</v2/smyllet/gifts/tags/list?n=1>; rel="last"',
+      `${next('n=1')}, ${next('n=2')}`,
+      'nonsense',
+    ]
+    for (const link of links) {
+      const requests: string[] = []
+      const pages = [{ body: { name: NAME, tags: [] }, link }, { body: { name: NAME, tags: [] } }]
+      await assert.rejects(() => plan('1.2.3', { pages }, requests), /registre/)
+      assert.lengthOf(requests, 2, link)
+    }
+
+    const requests: string[] = []
+    const loop = [{ body: { name: NAME, tags: [] }, link: next('n=1') }]
+    await assert.rejects(() => plan('1.2.3', { pages: loop }, requests), /pages/)
+    assert.isBelow(requests.length, 200)
   })
 
   test('check-tag refuses a wrong tag and a commit absent from main', ({ assert, cleanup }) => {
@@ -132,53 +239,226 @@ test.group('Image release', () => {
     assert.equal(accepted.status, 0, accepted.stderr)
     for (const tag of ['v1.2.4', 'v1.2', '']) assert.equal(checkTag(tag).status, 1, tag)
 
+    // A line that starts with `::` is a command for GitHub Actions
+    writeFileSync(join(directory, 'package.json'), '{"version":"1.2.3\\n::error::forged"}')
+    const forged = checkTag('v1.2.3')
+    assert.equal(forged.status, 1)
+    assert.notMatch(forged.stdout + forged.stderr, /^\s*::/m)
+    writeFileSync(join(directory, 'package.json'), '?\n::error::forged')
+    assert.notMatch(checkTag('v1.2.3').stderr, /^\s*::/m)
+    git('checkout', '-q', '--', 'package.json')
+
     git('commit', '-q', '--no-gpg-sign', '--allow-empty', '-m', 'outside main')
     const outside = checkTag('v1.2.3')
     assert.equal(outside.status, 1)
     assert.include(outside.stderr, 'main')
   })
 
-  test('the publish workflow runs on tags only and lets one job write packages', ({ assert }) => {
-    const publish = workflow('publish.yml')
-    assert.deepEqual(publish.on, { push: { tags: ['v*'] } })
-    assert.deepEqual(publish.permissions, {})
-    assert.deepEqual(
-      Object.fromEntries(
-        Object.entries<{ permissions: unknown }>(publish.jobs).map(([id, job]) => [
-          id,
-          job.permissions,
-        ])
-      ),
-      {
-        check: { contents: 'read' },
-        ci: { contents: 'read' },
-        publish: { contents: 'read', packages: 'write' },
-      }
-    )
-    assert.equal(publish.jobs.ci.uses, './.github/workflows/ci.yml')
-    assert.equal(publish.jobs.ci.needs, 'check')
-    assert.deepEqual(publish.jobs.publish.needs, ['check', 'ci'])
-    assert.deepEqual(publish.jobs.publish.concurrency, {
-      'group': 'publish-image',
-      'queue': 'max',
-      'cancel-in-progress': false,
-    })
-  })
-
-  test('the publish workflow pins its actions and keeps expressions out of scripts', ({
+  test('the publish workflow gives each job its rights, and stops at the first failure', ({
     assert,
   }) => {
-    const { jobs } = workflow('publish.yml')
-    const steps = [...jobs.check.steps, ...jobs.publish.steps]
+    const { jobs, ...settings } = workflow('publish.yml')
+    assert.deepEqual(settings, {
+      name: 'Publish image',
+      on: { push: { tags: ['v*'] } },
+      permissions: {},
+      defaults: { run: { shell: 'bash' } },
+    })
+    // Complete settings: an added `if` or `continue-on-error` must show here
+    const jobSettings = Object.fromEntries(
+      Object.entries<Record<string, unknown>>(jobs).map(([id, { steps, ...rest }]) => [id, rest])
+    )
+    const read = { contents: 'read' }
+    assert.deepEqual(jobSettings, {
+      check: {
+        'name': 'check tag',
+        'if': "github.repository == 'smyllet/gifts'",
+        'runs-on': 'ubuntu-latest',
+        'permissions': read,
+      },
+      ci: { name: 'ci', needs: 'check', permissions: read, uses: './.github/workflows/ci.yml' },
+      build: {
+        'name': 'build image',
+        'needs': 'check',
+        'runs-on': 'ubuntu-latest',
+        'permissions': read,
+        'outputs': { sha256: '${{ steps.image.outputs.sha256 }}' },
+      },
+      try: {
+        'name': 'try image',
+        'needs': 'build',
+        'runs-on': 'ubuntu-latest',
+        'permissions': read,
+      },
+      publish: {
+        'name': 'publish',
+        'needs': ['ci', 'build', 'try'],
+        'runs-on': 'ubuntu-latest',
+        'permissions': { contents: 'read', packages: 'write' },
+        'concurrency': { 'group': 'publish-image', 'queue': 'max', 'cancel-in-progress': false },
+      },
+    })
+    const steps = [jobs.check, jobs.build, jobs.try, jobs.publish].flatMap((job) => job.steps)
     for (const step of steps) {
+      assert.notProperty(step, 'if')
+      assert.notProperty(step, 'continue-on-error')
       if (step.uses) assert.match(step.uses, /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/)
       assert.notInclude(step.run ?? '', '${{')
     }
-    const publishing: string[] = jobs.publish.steps.map((step: { run?: string }) => step.run ?? '')
-    const position = (text: string) => publishing.findIndex((run) => run.includes(text))
-    assert.isAbove(position('docker build'), -1)
-    assert.isAbove(position('pnpm test docker'), position('docker build'))
-    assert.isAbove(position('image_release.ts plan'), position('pnpm test docker'))
-    assert.isAbove(position('docker push'), position('image_release.ts plan'))
+  })
+
+  test('the CI can be called, and no job keeps the Git credentials', ({ assert }) => {
+    const ci = workflow('ci.yml')
+    assert.property(ci.on, 'workflow_call')
+    assert.deepEqual(ci.permissions, { contents: 'read' })
+    for (const { jobs } of [ci, workflow('publish.yml')]) {
+      for (const [id, job] of Object.entries<{ steps?: Step[] }>(jobs)) {
+        for (const step of job.steps ?? []) {
+          if (step.uses?.startsWith('actions/checkout@'))
+            assert.isFalse(step.with?.['persist-credentials'], id)
+        }
+      }
+    }
+  })
+
+  test('the job that can write runs nothing from the other jobs', ({ assert }) => {
+    const { jobs } = workflow('publish.yml')
+    const imageSha256 = '${{ needs.build.outputs.sha256 }}'
+    const token = '${{ github.token }}'
+    assert.deepEqual(
+      jobs.publish.steps.map(({ uses, run, env }: Step) => ({
+        does: uses?.split('@')[0] ?? run?.trim().split('\n')[0],
+        env,
+      })),
+      [
+        { does: 'actions/download-artifact', env: undefined },
+        {
+          does: 'echo "$IMAGE_SHA256  $RUNNER_TEMP/image/image.tar" | sha256sum --check --strict',
+          env: { IMAGE_SHA256: imageSha256 },
+        },
+        { does: 'actions/checkout', env: undefined },
+        { does: 'actions/setup-node', env: undefined },
+        { does: 'node scripts/gates/image_release.ts plan', env: { GITHUB_TOKEN: token } },
+        {
+          does: 'printf \'%s\' "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin',
+          env: {
+            GITHUB_TOKEN: token,
+            IMAGE: '${{ steps.plan.outputs.image }}',
+            VERSION: '${{ steps.plan.outputs.version }}',
+            LATEST: '${{ steps.plan.outputs.latest }}',
+          },
+        },
+      ]
+    )
+    const loading = jobs.publish.steps[1]
+    const trying: Step[] = jobs.try.steps
+    // Same file, same check, before anything is installed
+    assert.deepEqual(
+      trying.find((step) => step.run?.includes('docker load')),
+      loading
+    )
+    assert.isBelow(
+      trying.findIndex((step) => step.run === loading.run),
+      trying.findIndex((step) => step.run?.includes('pnpm install'))
+    )
+    assert.deepEqual(trying.at(-1), {
+      name: 'Start the image for real',
+      env: { DOCKER_IMAGE: 'gifts:release' },
+      run: 'pnpm test docker',
+    })
+    for (const job of [jobs.try, jobs.publish]) {
+      const download = job.steps.find((step: Step) => step.uses?.includes('download-artifact'))
+      assert.deepEqual(download.with, { name: 'image', path: '${{ runner.temp }}/image' })
+    }
+    const upload = jobs.build.steps.at(-1)
+    assert.equal(upload.with.name, 'image')
+    assert.equal(upload.with.path, '${{ runner.temp }}/image.tar')
+    assert.notInclude(JSON.stringify(jobs.build.steps), 'pnpm')
+  })
+
+  test('the image sent is the one built, and latest moves only when planned', ({
+    assert,
+    cleanup,
+  }) => {
+    const { jobs } = workflow('publish.yml')
+    const directory = mkdtempSync(join(tmpdir(), 'gifts-release-'))
+    cleanup(() => rmSync(directory, { recursive: true, force: true }))
+    const calls = join(directory, 'calls')
+    // Records its arguments, and writes the archive that `docker save` would
+    writeFileSync(
+      join(directory, 'docker'),
+      `#!/bin/sh
+echo "$*" >> "$CALLS"
+[ "$1" = login ] && cat > /dev/null
+[ "$1" = save ] && echo archive > "$3"
+[ "$1" != "$FAIL_ON" ]
+`,
+      { mode: 0o755 }
+    )
+    // Nothing else in PATH: the real docker must stay out of reach, or this test would publish
+    for (const tool of ['cat', 'cut', 'sha256sum'])
+      symlinkSync(join('/usr/bin', tool), join(directory, tool))
+    const run = (step: Step, env: Record<string, string>) => {
+      writeFileSync(calls, '')
+      // The options that GitHub gives to bash; without --norc, ~/.bashrc could change PATH
+      const options = ['--noprofile', '--norc', '-eo', 'pipefail', '-c']
+      const { status } = spawnSync('/usr/bin/bash', [...options, step.run!], {
+        env: {
+          PATH: directory,
+          CALLS: calls,
+          RUNNER_TEMP: directory,
+          GITHUB_OUTPUT: join(directory, 'output'),
+          ...env,
+        },
+      })
+      return { status, calls: readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean) }
+    }
+
+    const built = run(
+      jobs.build.steps.find((step: Step) => step.id === 'image'),
+      {}
+    )
+    const archive = join(directory, 'image.tar')
+    assert.equal(built.status, 0)
+    assert.deepEqual(built.calls, [
+      'build --platform linux/amd64 --provenance=false --tag gifts:release .',
+      `save --output ${archive} gifts:release`,
+    ])
+    const sha256 = readFileSync(join(directory, 'output'), 'utf8').trim().replace('sha256=', '')
+    assert.match(sha256, /^[0-9a-f]{64}$/)
+
+    const [, load] = jobs.publish.steps
+    mkdirSync(join(directory, 'image'))
+    const received = join(directory, 'image', 'image.tar')
+    writeFileSync(received, readFileSync(archive))
+    assert.deepEqual(run(load, { IMAGE_SHA256: sha256 }), {
+      status: 0,
+      calls: [`load --input ${received}`],
+    })
+    assert.deepEqual(run(load, { IMAGE_SHA256: '' }), { status: 1, calls: [] })
+    writeFileSync(received, 'another image')
+    assert.deepEqual(run(load, { IMAGE_SHA256: sha256 }), { status: 1, calls: [] })
+
+    const send = (LATEST: string, FAIL_ON = '') =>
+      run(jobs.publish.steps.at(-1), {
+        GITHUB_ACTOR: 'someone',
+        GITHUB_TOKEN: 'fictional-token',
+        IMAGE: 'ghcr.io/smyllet/gifts',
+        VERSION: '1.2.3',
+        LATEST,
+        FAIL_ON,
+      })
+    const login = 'login ghcr.io --username someone --password-stdin'
+    const sent = (tag: string) => [
+      `tag gifts:release ghcr.io/smyllet/gifts:${tag}`,
+      `push ghcr.io/smyllet/gifts:${tag}`,
+    ]
+    assert.deepEqual(send('true'), {
+      status: 0,
+      calls: [login, ...sent('1.2.3'), ...sent('latest')],
+    })
+    assert.deepEqual(send('false'), { status: 0, calls: [login, ...sent('1.2.3')] })
+    assert.deepEqual(send(''), { status: 0, calls: [login, ...sent('1.2.3')] })
+    assert.deepEqual(send('true', 'push'), { status: 1, calls: [login, ...sent('1.2.3')] })
   })
 })
