@@ -112,8 +112,8 @@ export async function takeBack(ctx: HttpContext, trx: TransactionClientContract,
 
 /**
  * The most careful answer wins: a « Non » neither replaces a « Oui » nor makes a former « Non » last,
- * and « Cacher » leaves a « Oui ». Any other answer than these three changes nothing. The caller has
- * already written in `trx`.
+ * and « Cacher » leaves a « Oui », which another « Oui » does not make last. Any other answer than
+ * these three changes nothing. The caller has already written in `trx`.
  */
 export async function keepAnswer(
   ctx: HttpContext,
@@ -123,9 +123,10 @@ export async function keepAnswer(
 ) {
   const ids = answerIds(ctx, link)
   if (!ids.length || (answer !== 'yes' && answer !== 'no' && answer !== 'hide')) return
-  if (answer === 'no' && (await givenAnswer(ctx, trx, link))) return
+  const given = await givenAnswer(ctx, trx, link)
+  if (answer === 'no' && given) return
   await takeBack(ctx, trx, link)
-  if (answer === 'hide') return
+  if (answer === 'hide' || (given && !given.revealed_entry)) return
   await trx.from('sessions').whereIn('id', ids).delete()
   await trx.table('sessions').insert({
     id: ids[0],

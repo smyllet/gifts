@@ -96,6 +96,18 @@ function shorten(listId: string, seconds: number) {
   return ends
 }
 
+/** The clock of the device goes back by two hours once the page is asked for. */
+const setBack = () => {
+  const now = Date.now
+  Date.now = () => now() - 7_200_000
+}
+
+/** The other clock of the browser stops, as it can while the device sleeps. */
+const sleep = () => {
+  const stopped = performance.now()
+  performance.now = () => stopped
+}
+
 const enlarge = (page: Page) =>
   page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
 
@@ -246,12 +258,35 @@ test('SHR-11 a revealed page left open hides itself once its hour is over', asyn
   assert.notMatch(await page.content(), /déjà réservé/i)
 })
 
+test('SHR-11 a revealed page left open hides itself in time, {what}')
+  .with([
+    { key: '9017', what: 'though the clock goes back', change: setBack },
+    { key: '9018', what: 'though the device slept', change: sleep },
+  ])
+  .run(async ({ assert, browserContext }, { key, change }) => {
+    const { link, listId } = sharedList(key)
+    const { page } = await visitor(browserContext, link)
+    await reveal(page)
+    shorten(listId, 5)
+    await page.reload()
+    await taken(page).waitFor()
+    // The cookie would end the page by itself, on a clock that this test does not change.
+    const cookies = await browserContext.cookies(link)
+    const view = cookies.find(({ name }) => name === 'gifts-shared-view')
+    await browserContext.addCookies([{ ...view!, expires: -1 }])
+    await page.evaluate(change)
+    await no(page).waitFor()
+    assert.notMatch(await page.content(), /déjà réservé/i)
+  })
+
 test('SHR-11 a page revealed in time that comes once the hour is over is never shown, {how}')
   .with([
-    { key: '900e', how: 'opened anew', whole: true },
-    { key: '900f', how: 'read again by a page left open', whole: false },
+    { key: '900e', how: 'opened anew', whole: true, back: false },
+    { key: '900f', how: 'read again by a page left open', whole: false, back: false },
+    { key: '9019', how: 'opened anew while the clock goes back', whole: true, back: true },
+    { key: '901a', how: 'read again while the clock goes back', whole: false, back: true },
   ])
-  .run(async ({ assert, browserContext }, { key, whole }) => {
+  .run(async ({ assert, browserContext }, { key, whole, back }) => {
     const { link, path, listId } = sharedList(key)
     const { page } = await visitor(browserContext, link)
     const { page: late } = await visitor(browserContext, link)
@@ -259,10 +294,13 @@ test('SHR-11 a page revealed in time that comes once the hour is over is never s
     const sightings = await watchForGifts(late)
     const ends = shorten(listId, 5)
     const held = production.holdAnswer(path)
+    // In the document to come only, already asked for by then.
+    if (back && whole) await late.addInitScript(setBack)
     // The page left open asks « Non » again, then reads itself again.
     const arriving = whole ? late.reload() : no(late).click()
     assert.include(await held.prepared, whole ? 'Déjà réservé' : '"taken":["')
     await page.waitForFunction((end) => Date.now() > end, ends)
+    if (back && !whole) await late.evaluate(setBack)
     held.release()
     await arriving.catch(() => null)
     await no(late).waitFor()
@@ -345,6 +383,24 @@ test('SHR-11 a link that died leaves nothing revealed behind it', async ({
   await page.goBack()
   await page.getByText('Page introuvable').waitFor()
   assert.deepEqual(sightings.slice(0, 1), [])
+})
+
+test('A picture taken off the List hides nothing of a link that still works', async ({
+  assert,
+  browserContext,
+}) => {
+  const { link } = sharedList('901b')
+  const { page } = await visitor(browserContext, link)
+  await reveal(page)
+  const { page: gone } = await visitor(browserContext, `${link}/images/${randomUUIDv7()}/400`, null)
+  await gone.getByText('Page introuvable').waitFor()
+  await gone.waitForLoadState('networkidle')
+  const cookies = await browserContext.cookies(link)
+  const names = cookies.map(({ name }) => name)
+  assert.include(names, 'gifts-shared-view')
+  assert.isFalse(names.some((name) => name.startsWith('gifts-shared-ended-')))
+  await page.reload()
+  await taken(page).waitFor()
 })
 
 test('SHR-6 the Recipient who opens the link takes back what this browser was shown', async ({

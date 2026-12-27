@@ -54,12 +54,17 @@
         let entry = {{{ js.stringify(page.props.revealed ?? null) }}}
 
         // When each entry is over, counted from the request of the page that names it, and not from its
-        // arrival. An entry only ever ends earlier.
+        // arrival. An entry only ever ends earlier. The first clock to say so is right: the one of the
+        // device can go back, and the one of the page, which cannot, can stop while the device sleeps.
         const ends = {}
         const limit = (revealed, lasts, asked) => {
-          if (revealed) ends[revealed] = Math.min(ends[revealed] ?? Infinity, asked + lasts)
+          if (!revealed) return
+          const former = ends[revealed] ?? [Infinity, Infinity]
+          ends[revealed] = asked.map((from, clock) => Math.min(former[clock], from + lasts))
         }
-        limit(entry, {{{ js.stringify(page.props.revealedFor ?? null) }}}, performance.timeOrigin)
+        const isLate = (revealed) =>
+          ![Date.now(), performance.now()].every((now, clock) => now < ends[revealed]?.[clock])
+        limit(entry, {{{ js.stringify(page.props.revealedFor ?? null) }}}, [performance.timeOrigin, 0])
 
         // An answer that comes late brings back the cookie that shows an entry, never takes away the
         // one that ends it. Both stay on the address of the link.
@@ -67,7 +72,7 @@
           if (!revealed) return false
           const cookies = document.cookie.split('; ')
           return (
-            !(Date.now() < ends[revealed]) ||
+            isLate(revealed) ||
             !cookies.includes(`gifts-shared-view=${revealed}`) ||
             cookies.includes(`gifts-shared-ended-${revealed}=1`) ||
             cookies.some((cookie) => cookie.startsWith('gifts-account-marker='))
@@ -87,7 +92,7 @@
           /**
            * A partial answer is merged into the page on screen: both must come from the same session.
            * `address` is the one of the page to come: the tab can still be on the former one. What it
-           * reveals `lasts` for so long from `asked`, when it was asked for.
+           * reveals `lasts` for so long from `asked`, when it was asked for on both clocks.
            */
           admits(marker, active, revealed, lasts, asked, address) {
             limit(revealed, lasts, asked)

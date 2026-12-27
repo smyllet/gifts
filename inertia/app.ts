@@ -9,8 +9,10 @@ import { endSharedView, shownEntry } from '~/shared_view'
 
 if (document.querySelector('meta[name=clear-guest-history]')) {
   router.clearHistory()
-  // The missing page is the same for all: the browser alone knows what this address showed it.
-  endSharedView(location.pathname.split('/').slice(0, 3).join('/'), shownEntry())
+  // The missing page is the same for all: the browser alone knows what this address showed it. A
+  // missing picture says nothing of its link.
+  if (/^\/p\/[^/]+\/?$/.test(location.pathname))
+    endSharedView(location.pathname.replace(/\/$/, ''), shownEntry())
 } else {
   createInertiaApp({
     progress: false,

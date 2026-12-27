@@ -349,6 +349,33 @@ test.group('Sharing links', (group) => {
     assert.isNull(await secretsOf(client, kepts, path))
   })
 
+  test('SHR-5 the same « Oui » again does not make the first one last', async ({
+    assert,
+    client,
+  }) => {
+    const { path } = await givenList(client)
+    const browser = cookieJar(client)
+    const question = async () => {
+      const props = await sharedPage(client, browser, path)
+      return props.question
+    }
+    mock.timers.enable({ apis: ['Date'], now: Date.now() })
+    await reply(browser, path, 'yes')
+    mock.timers.tick(59 * 60_000)
+    // As the page does once its session is over: read again, then answer.
+    assert.isNull(await question())
+    await expectStatus(browser.send('post', `${path}/answer`, { answer: 'yes' }), 204)
+    assert.isNull(await question())
+    mock.timers.tick(60_000)
+    assert.isNotNull(await question())
+    // Another one after its hour starts an hour of its own.
+    await reply(browser, path, 'yes')
+    mock.timers.tick(59 * 60_000)
+    assert.isNull(await question())
+    mock.timers.tick(60_000)
+    assert.isNotNull(await question())
+  })
+
   test('SHR-5 the answer is worth for one link and one browser only', async ({
     assert,
     client,

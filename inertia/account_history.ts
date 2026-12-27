@@ -14,7 +14,7 @@ declare global {
         neutral: boolean | undefined,
         revealed: string | null | undefined,
         lasts: number | null | undefined,
-        asked: number,
+        asked: readonly [date: number, elapsed: number],
         address: string
       ): boolean
       show(marker: Marker, neutral?: boolean, revealed?: string | null): void
@@ -31,14 +31,15 @@ function shownPage({ accountMarker, neutral, revealed }: Page['props']) {
 }
 
 // When the page to come was asked for: by the oldest visit under way, or with the document.
+const opened = [performance.timeOrigin, 0] as const
 let running = 0
-let asked = performance.timeOrigin
+let asked: readonly [date: number, elapsed: number] = opened
 router.on('start', () => {
-  if (running++ === 0) asked = Date.now()
+  if (running++ === 0) asked = [Date.now(), performance.now()]
 })
 router.on('finish', () => {
   running = Math.max(0, running - 1)
-  if (running === 0) asked = performance.timeOrigin
+  if (running === 0) asked = opened
 })
 
 /** Resolves once Inertia may show the page; never does if the page belongs to another session. */
