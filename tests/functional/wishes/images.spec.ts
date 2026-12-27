@@ -75,6 +75,12 @@ test.group('Images', (group) => {
     return clear
   })
 
+  test('A converted picture is not kept in memory', async ({ assert, client }) => {
+    const { cookies } = await signIn(client, lea)
+    await uploadImage(client, cookies)
+    assert.equal(sharp.cache().items.current, 0)
+  })
+
   test('WSH-8 a picture is turned upright, reduced, stripped of its metadata and saved in two sizes', async ({
     assert,
     client,
