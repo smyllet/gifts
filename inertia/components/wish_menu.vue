@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Heart, Pencil, Trash2 } from 'lucide-vue-next'
+import { Heart, PackageCheck, Pencil, Trash2 } from 'lucide-vue-next'
 import GiftMenu from '~/components/gift_menu.vue'
 import DropdownMenuItem from '~/components/ui/dropdown-menu/dropdown_menu_item.vue'
 import type { GiftAction, GiftState, WishEdit } from '~/types'
@@ -7,6 +7,7 @@ import type { GiftAction, GiftState, WishEdit } from '~/types'
 /** The actions on a Wish: those of its giver, then those of the Managers of the Recipient. */
 defineProps<{
   edit: WishEdit | null
+  received: boolean
   wishLabels: Record<string, string>
   gift?: GiftState
   giftLabels?: Record<string, string>
@@ -15,6 +16,7 @@ defineProps<{
 const emit = defineEmits<{
   edit: [trigger: HTMLElement | null]
   favorite: []
+  received: []
   remove: [trigger: HTMLElement | null]
   gift: [action: GiftAction, trigger: HTMLElement | null]
 }>()
@@ -37,6 +39,11 @@ const emit = defineEmits<{
       <DropdownMenuItem @select="emit('favorite')">
         <Heart aria-hidden="true" />{{
           edit.values.isFavorite ? wishLabels.favorite_remove : wishLabels.favorite_add
+        }}
+      </DropdownMenuItem>
+      <DropdownMenuItem @select="emit('received')">
+        <PackageCheck aria-hidden="true" />{{
+          received ? wishLabels.received_remove : wishLabels.received_add
         }}
       </DropdownMenuItem>
       <DropdownMenuItem destructive @select="emit('remove', trigger())">

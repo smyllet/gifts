@@ -10,7 +10,7 @@ Retrouver tout ce qu'on s'est engagé à offrir, et savoir ce qui a changé depu
 ## Règles métier
 ### La page
 - Mes Réservations, regroupées par Destinataire, la prochaine occasion d'abord. Deux onglets : **À offrir** et **Passés**.
-- Passés : Souhait reçu, Liste archivée, ou Souhait retiré qu'on a choisi d'offrir quand même, une fois passée la date d'occasion copiée. Sans date, il reste dans À offrir jusqu'à ce qu'on le libère.
+- Passés, tant qu'on a [accès à la Liste](#précisions) : Souhait reçu, Liste archivée ; et, avec ou sans accès, Souhait retiré qu'on a choisi d'offrir quand même, une fois passée la date d'occasion copiée. Sans date, il reste dans À offrir jusqu'à ce qu'on le libère.
 - Le total des prix connus est affiché par Destinataire, comme une estimation.
 - Un onglet par Personne gérée ; sans Personne gérée, aucun. Seule la gestion en décide, jamais les cadeaux. Les cadeaux destinés à l'Acteur n'y figurent pas, et rien ne le signale. Le total est calculé sans eux.
 - Depuis une ligne : ouvrir le Souhait s'il est encore visible, marquer acheté, libérer.
@@ -31,6 +31,7 @@ Retrouver tout ce qu'on s'est engagé à offrir, et savoir ce qui a changé depu
 - **Accepter ce qu'on a lu** : si le Souhait change entre l'affichage et « J'ai vu », la réponse est un 409 et la page montre le nouvel état.
 - **Total** : la Variante choisie compte d'abord, sinon le Souhait. Un prix absent n'est pas compté. Sans aucun prix, aucun total n'est affiché.
 - **Passés** ne compare plus la copie à l'état actuel.
+- **Liste archivée ou Souhait reçu, sans accès** : quand celui qui offre ou l'Acteur ne voit plus la Liste pour une autre raison que l'archivage, le cadeau est dans « À offrir » avec « Tu n'as plus accès à cette liste », même si elle est archivée ou le Souhait reçu, et on peut toujours le libérer. Une Surprise aussi. Le classer dans « Passés » apprendrait un archivage postérieur au départ.
 - **Vue neutre** : la page et l'adresse d'un cadeau ne montrent ni cadeau, ni nombre, ni total, qu'il y en ait ou non. « J'ai vu », changer de Variante ou d'état et libérer répondent le même 409 pour tout identifiant (réel, disparu, inconnu ou mal formé) et tout contenu envoyé, sans rien chercher.
 
 - **Lien vers le Souhait ou la Surprise** : montré seulement si sa page répondrait 200 au même Acteur.

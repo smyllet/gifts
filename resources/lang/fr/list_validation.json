@@ -11,6 +11,25 @@
       "string": "Indique une date valide.",
       "calendarDay": "Indique une date valide."
     },
+    "isArchived": {
+      "required": "Indique si la liste est archivée.",
+      "boolean": "Indique si la liste est archivée."
+    },
+    "wishIds": {
+      "required": "Choisis au moins un souhait.",
+      "array": "Choisis au moins un souhait.",
+      "array.minLength": "Choisis au moins un souhait.",
+      "distinct": "La liste a changé, recharge la page",
+      "*": {
+        "string": "La liste a changé, recharge la page",
+        "uuid": "La liste a changé, recharge la page"
+      }
+    },
+    "listId": {
+      "required": "Choisis une liste d’arrivée.",
+      "string": "Choisis une liste d’arrivée.",
+      "uuid": "Choisis une liste d’arrivée."
+    },
     "groupIds": {
       "required": "Choisis les Groupes de la liste.",
       "array": "Choisis les Groupes de la liste.",

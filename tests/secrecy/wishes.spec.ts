@@ -84,7 +84,18 @@ test('Hidden Wishes and images change no Wish, order or image route for a member
             inspect(await read(`/wishes/${wish}`), 404)
             inspect(await send('put', `/wishes/${wish}`, form), 404)
             inspect(await send('put', `/wishes/${wish}/favorite`, { isFavorite: true }), 404)
+            inspect(await send('put', `/wishes/${wish}/received`, { isReceived: true }), 404)
             inspect(await send('delete', `/wishes/${wish}`), 404)
+            inspect(await read(`/lists/${list}/copy`), 404)
+            inspect(
+              await send('post', `/lists/${list}/copy`, { wishIds: [wish], listId: null }),
+              404
+            )
+            for (const body of [
+              { wishIds: [own.first, wish], listId: null },
+              { wishIds: [own.first], listId: list },
+            ])
+              inspect(await send('post', `/lists/${own.list}/copy`, body), 422)
             inspect(await send('post', `/lists/${list}/wishes`, form), 404)
             inspect(await send('put', `/lists/${list}/order`, { wishIds: [wish] }), 404)
             for (const id of [image, variantImage]) {
@@ -103,7 +114,13 @@ test('Hidden Wishes and images change no Wish, order or image route for a member
           }
           inspect(await send('put', `/wishes/${seen}`, form), 403)
           inspect(await send('put', `/wishes/${seen}/favorite`, { isFavorite: true }), 403)
+          inspect(await send('put', `/wishes/${seen}/received`, { isReceived: true }), 403)
           inspect(await send('delete', `/wishes/${seen}`), 403)
+          inspect(await read(`/lists/${visible}/copy`), 403)
+          inspect(
+            await send('post', `/lists/${visible}/copy`, { wishIds: [seen], listId: null }),
+            403
+          )
           inspect(await send('post', `/lists/${visible}/wishes`, form), 403)
           inspect(await send('put', `/lists/${visible}/order`, { wishIds: [seen] }), 403)
           const sent = await sendImage(client, cookies, await picture())
@@ -118,6 +135,17 @@ test('Hidden Wishes and images change no Wish, order or image route for a member
           inspect(await send('put', `/lists/${own.list}/order`, { wishIds }), 200)
           inspect(await read(`/wishes/${own.first}`), 200, imageId)
           inspect(await read(`/lists/${own.list}`), 200, imageId)
+          inspect(await send('put', `/wishes/${own.first}/received`, { isReceived: true }), 200)
+          inspect(await read(`/lists/${own.list}/copy`), 200, imageId)
+          const copied = await send('post', `/lists/${own.list}/copy`, {
+            wishIds: [own.first],
+            listId: null,
+          })
+          const copyId = copied.body().href.split('/').at(-1) as string
+          inspect(copied, 201, copyId)
+          // The picture they share goes with the last of them.
+          inspect(await send('delete', `/lists/${copyId}`), 200)
+          inspect(await read(`/lists/${own.list}/copy`), 200, imageId)
           inspect(await send('post', `/lists/${own.list}/wishes`, form), 201)
           inspect(await send('delete', `/wishes/${own.second}`), 200)
           inspect(await send('delete', `/wishes/${own.first}`), 200)

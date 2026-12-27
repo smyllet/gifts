@@ -159,7 +159,12 @@ export async function prepareGifts(
   await makeList(recipientId, [ids.group], { id: ids.list, name: 'Brumefête' })
   await makeList(recipientId, [], { id: ids.draft, name: 'Brouillon' })
   await makeList(recipientId, [ids.group], { id: ids.archived, name: 'Passée', archived: true })
-  await makeList(recipientId, [ids.group], { id: ids.doomed, name: 'Retirée' })
+  await makeList(recipientId, [ids.group], {
+    id: ids.doomed,
+    name: 'Retirée',
+    // Past, so that its page proposes to put it away.
+    occasionOn: '2020-06-21',
+  })
   await makeList(ids.giver, [ids.group], { id: ids.theirList, name: 'Autre fête' })
   for (const id of [ids.list, ids.archived]) await makeShareLink(id, tokenOf(id))
   await makeWish(ids.list, 'Libre', { id: ids.free })

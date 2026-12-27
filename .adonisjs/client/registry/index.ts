@@ -146,6 +146,30 @@ const routes = {
     tokens: [[0,"lists"],[1,"id"],[0,"order"]],
     types: placeholder as Registry['list_orders.update']['types'],
   },
+  'lists.archive': {
+    methods: ["PUT"],
+    pattern: '/lists/:id/archive',
+    tokens: [[0,"lists"],[1,"id"],[0,"archive"]],
+    types: placeholder as Registry['lists.archive']['types'],
+  },
+  'lists.dismissReminder': {
+    methods: ["PUT"],
+    pattern: '/lists/:id/reminder',
+    tokens: [[0,"lists"],[1,"id"],[0,"reminder"]],
+    types: placeholder as Registry['lists.dismissReminder']['types'],
+  },
+  'list_copies.create': {
+    methods: ["GET","HEAD"],
+    pattern: '/lists/:id/copy',
+    tokens: [[0,"lists"],[1,"id"],[0,"copy"]],
+    types: placeholder as Registry['list_copies.create']['types'],
+  },
+  'list_copies.store': {
+    methods: ["POST"],
+    pattern: '/lists/:id/copy',
+    tokens: [[0,"lists"],[1,"id"],[0,"copy"]],
+    types: placeholder as Registry['list_copies.store']['types'],
+  },
   'share_links.store': {
     methods: ["POST"],
     pattern: '/lists/:id/share-link',
@@ -241,6 +265,12 @@ const routes = {
     pattern: '/wishes/:id/favorite',
     tokens: [[0,"wishes"],[1,"id"],[0,"favorite"]],
     types: placeholder as Registry['wishes.favorite']['types'],
+  },
+  'wishes.received': {
+    methods: ["PUT"],
+    pattern: '/wishes/:id/received',
+    tokens: [[0,"wishes"],[1,"id"],[0,"received"]],
+    types: placeholder as Registry['wishes.received']['types'],
   },
   'images.store': {
     methods: ["POST"],

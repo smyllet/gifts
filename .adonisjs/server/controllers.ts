@@ -18,6 +18,7 @@ export const controllers = {
   Home: () => import('#controllers/home_controller'),
   Images: () => import('#controllers/images_controller'),
   Invitations: () => import('#controllers/invitations_controller'),
+  ListCopies: () => import('#controllers/list_copies_controller'),
   ListOrders: () => import('#controllers/list_orders_controller'),
   Lists: () => import('#controllers/lists_controller'),
   Managers: () => import('#controllers/managers_controller'),

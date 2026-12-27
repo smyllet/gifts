@@ -9,6 +9,7 @@ export type List = {
   name: string
   occasion_on: string | null
   archived_at: string | null
+  reminder_dismissed_at: string | null
 }
 
 /**
@@ -64,7 +65,14 @@ export function visibleLists(
             .whereExists(sharedWithReader)
         )
     )
-    .select('lists.id', 'lists.person_id', 'lists.name', 'lists.occasion_on', 'lists.archived_at')
+    .select(
+      'lists.id',
+      'lists.person_id',
+      'lists.name',
+      'lists.occasion_on',
+      'lists.archived_at',
+      'lists.reminder_dismissed_at'
+    )
 }
 
 /**

@@ -377,7 +377,7 @@ const acts = {
   ack: (id) => { findWish(id).w.ack = 1; return 'C’est noté : tu l’offres quand même.' },
   open: (id) => { location.hash = `souhait/${id}` },
   fav: (id) => { const { w } = findWish(id); w.fav = !w.fav; return w.fav ? 'Coup de cœur ajouté.' : 'Coup de cœur retiré.' },
-  received: (id) => { const { w } = findWish(id); w.received = !w.received; return w.received ? 'Noté comme reçu.' : 'Le souhait est de nouveau disponible.' },
+  received: (id) => { const { w } = findWish(id); w.received = !w.received; return w.received ? 'Noté comme reçu.' : 'Le souhait n’est plus noté comme reçu.' },
   giver: (k) => { ui.giver = k; return '' },
   past: (i) => { ui.past = +i; return '' },
   unshare: (lid) => { delete lists[lid].link; $('#panel').close(); return 'Lien désactivé.' },

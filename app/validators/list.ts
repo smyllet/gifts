@@ -16,5 +16,11 @@ const list = () => ({
   groupIds: vine.array(vine.string().uuid()).distinct(),
 })
 
+export const archiveListValidator = vine.create({ isArchived: vine.boolean({ strict: true }) })
+/** Without `listId`, the copy makes a new List. It is always sent, so that it is never a surprise. */
+export const copyListValidator = vine.create({
+  wishIds: vine.array(vine.string().uuid()).minLength(1).distinct(),
+  listId: vine.string().uuid().nullable(),
+})
 export const createListValidator = vine.create({ personId: vine.string().uuid(), ...list() })
 export const updateListValidator = vine.create(list())

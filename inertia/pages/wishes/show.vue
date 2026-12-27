@@ -8,6 +8,7 @@ import GiftPanels from '~/components/gift_panels.vue'
 import GiftStatus from '~/components/gift_status.vue'
 import NeutralPanel from '~/components/neutral_panel.vue'
 import PersonAvatar from '~/components/person_avatar.vue'
+import ReceivedStatus from '~/components/received_status.vue'
 import SecrecyBanner from '~/components/secrecy_banner.vue'
 import { Button } from '~/components/ui/button'
 import Status from '~/components/ui/status.vue'
@@ -35,6 +36,7 @@ const props = defineProps<
     title: string
     note: string | null
     favorite: boolean
+    received: boolean
     price: string | null
     link: WishLink | null
     image: { url: string; width: number; height: number } | null
@@ -63,7 +65,8 @@ const gift = computed(() => props.secrets?.wishes[props.id])
 const busy = computed(() => Boolean(gift.value && gifts.value?.pending === gift.value))
 const hasAction = computed(() =>
   Boolean(
-    busy.value || gift.value?.give || (gift.value?.change?.buy && !gift.value.reservation?.bought)
+    !props.received &&
+    (busy.value || gift.value?.give || (gift.value?.change?.buy && !gift.value.reservation?.bought))
   )
 )
 </script>
@@ -85,12 +88,14 @@ const hasAction = computed(() =>
       </Button>
       <WishMenu
         :edit="edit"
+        :received="received"
         :wish-labels="wishLabels"
         :gift="gift"
         :gift-labels="secrets?.labels"
         framed
         @edit="panels?.edit(edit!, $event)"
         @favorite="panels?.favorite(edit!)"
+        @received="panels?.received(edit!, !received)"
         @remove="panels?.remove(edit!, $event)"
         @gift="(action, trigger) => gifts?.run(action, gift!, trigger)"
       />
@@ -120,7 +125,8 @@ const hasAction = computed(() =>
           </h1>
           <p v-if="price" class="detail-price">{{ price }}</p>
         </div>
-        <GiftStatus v-if="gift?.reservation" :reservation="gift.reservation" />
+        <ReceivedStatus v-if="received" :label="wishLabels.received!" />
+        <GiftStatus v-else-if="gift?.reservation" :reservation="gift.reservation" />
         <p v-if="note" class="detail-note">{{ note }}</p>
         <section v-if="variants.length" class="list-group" aria-labelledby="choice">
           <h2 id="choice" class="group-title">{{ wishLabels.choice }}</h2>

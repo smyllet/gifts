@@ -47,7 +47,7 @@ export async function sharedPage(
     .from('wishes')
     .where('list_id', list.id)
     .orderBy(['position', 'id'])
-    .select('id', 'title', 'note', 'url', 'price_cents', 'image_id', 'is_favorite')
+    .select('id', 'title', 'note', 'url', 'price_cents', 'image_id', 'is_favorite', 'received_at')
   const variants = await variantsOf(
     trx,
     wishes.map(({ id }) => id)
@@ -69,6 +69,7 @@ export async function sharedPage(
         title: wish.title,
         price: priceRange(ctx, wish, own),
         favorite: Boolean(wish.is_favorite),
+        received: wish.received_at !== null,
         image: image(wish.image_id, 400),
         largeImage: image(wish.image_id, 1200),
         note: wish.note,
@@ -109,6 +110,7 @@ export async function sharedPage(
     },
     wishLabels: {
       favorite: ctx.i18n.t('wishes.favorite'),
+      received: ctx.i18n.t('wishes.received'),
       choice: ctx.i18n.t('wishes.choice'),
       preferred: ctx.i18n.t('wishes.variant_preferred'),
       visit: ctx.i18n.t('wishes.visit'),

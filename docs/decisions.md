@@ -151,7 +151,7 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - La règle « voir » et la règle « modifier » sont dans `app/services/lists.ts`. Toutes les routes des Listes, « Mes listes » et l'accueil les appellent. Une appartenance perdue ferme l'accès même si une ligne de partage subsistait.
 - La spec classe les prochaines occasions, puis les Listes sans date. Les occasions passées viennent ensuite, la plus récente d'abord. Les Personnes d'un Groupe suivent l'ordre de leur première Liste, puis leur nom.
 - L'année n'est écrite que si la date n'est ni dans l'année en cours ni dans les douze mois à venir.
-- Une Liste archivée ne se modifie pas : le serveur répond 409 à ceux qui auraient le droit de la modifier. Elle peut être supprimée. L'archivage lui-même arrive en L14.
+- Une Liste archivée ne se modifie pas : le serveur répond 409 à ceux qui auraient le droit de la modifier. Elle peut être supprimée, rouverte, et ses Souhaits repris (L14).
 - Seuls le Destinataire et ses Managers voient avec quels Groupes une Liste est partagée. Un autre lecteur apprendrait sinon l'existence d'un Groupe dont il ne fait pas partie.
 - Le texte d'un Brouillon mentionne les Managers seulement s'il y en a. Un Manager lit « seuls Papy et ses Managers la voient ».
 - Créer une Liste pour une Personne que l'on ne gère pas répond 404, que cette Personne existe ou non. Un Groupe refusé donne le même message, qu'il existe ou non.
@@ -313,6 +313,26 @@ Le propriétaire a confirmé que retirer une passkey ou déconnecter les autres 
 - « Lien de partage » entre dans le menu `⋯` de la Liste. La création et la révocation répondent toujours pareil, qu'il y ait eu un lien ou non.
 - La migration ajoute les colonnes de `sessions` en SQL brut : aucune session n'est recopiée ni perdue.
 - Les données de démo donnent un lien à la première Liste.
+
+## L14 — Après l'occasion
+
+- Archiver ne touche ni aux partages ni aux Réservations : la visibilité seule change, et rouvrir n'a donc rien à rétablir.
+- Une Liste archivée répond 409 à toute écriture de ceux qui peuvent la gérer, sauf rouvrir, supprimer et reprendre. Ceux qui offrent peuvent encore indiquer l'achat, revenir à Réservé et libérer.
+- Une fois le Souhait reçu ou la Liste archivée, la Variante ne se change plus et ce choix n'est plus proposé : elle suivrait un Souhait figé. Le refus est un 409 qui donne la vraie raison, reçu ou archivée, à qui voit encore la Liste. Celui qui ne la voit plus après l'archivage reçoit le refus de L09 pour un Souhait hors de vue (422).
+- Dans « Passés », L12 ne proposait plus d'indiquer l'achat. La spec de ce lot le demande pour une Liste archivée : l'action y revient, mais pas pour un cadeau reçu.
+- « Mes cadeaux » ne lit le nom et la date actuels de la Liste que si celui qui offre et l'Acteur peuvent encore tous deux ouvrir sa page (A140). Après l'archivage, celui qui offre lit donc sa copie, sans lien ni identifiant, et son Manager aussi, même s'il gère le Destinataire. Un Manager du Destinataire qui offre lui-même garde l'accès.
+- « Reçu » ne date pas le Souhait autrement que par `received_at`, et l'appel à `SecrecyService` ne rend rien. Noter deux fois garde la première date.
+- Le rappel compare le jour de l'occasion au jour courant dans `APP_TIMEZONE`. L'écarter vaut pour tous ceux qui gèrent la Liste et pour toujours, même si la date change ensuite. Un envoi avant l'échéance n'écrit rien.
+- La nouvelle Liste d'une reprise s'appelle « <nom> (suite) », coupée à 80 caractères. C'est un Brouillon sans date : reprendre le partage ou la date serait une surprise.
+- Une Liste d'arrivée inconnue, archivée, d'une autre Personne ou identique à celle de départ reçoit le même refus, pour ne rien dire d'une Liste que l'on ne voit pas.
+- Un Souhait repris partage l'image de l'original. L'entretien et le droit de lecture partent déjà de tous les Souhaits qui la montrent : la copier n'aurait ajouté que des fichiers.
+- Aucune spec ne fixe un nombre maximal de Souhaits : la reprise n'en ajoute pas.
+- La maquette montre la reprise dans un panneau ; la spec, qui l'emporte, lui donne une page. En Vue neutre, son adresse mène à la Liste neutre.
+- En Vue neutre, toute écriture d'une Liste ou d'un Souhait existants reçoit le 409 des actions de réservation, même pour un Manager : L05 en fait une vue de lecture seule. Le contrôle est au point d'entrée commun (`list_change.ts`), après l'accès (404, 403) et avant l'état archivé. Un formulaire mal formé garde son 422, et n'écrit rien. Le Destinataire n'a pas de Vue neutre : il n'est jamais refusé. Créer une Liste vide n'y passe pas et reste possible.
+- Annuler « Reçu » répond « Le souhait n’est plus noté comme reçu. » dans tous les cas : parler de disponibilité serait faux quand une Réservation est gardée, et le dire autrement révélerait celle-ci.
+- Celui qui offre et n'a plus accès à une Liste garde son cadeau dans « À offrir », avec « Tu n'as plus accès à cette liste », même si elle est archivée, Surprise comprise (R151, décision du propriétaire) : le classer dans « Passés » lui apprendrait un archivage postérieur à son départ.
+- La page d'un lien de partage montre « Reçu » à la place de « Déjà réservé », à tout Invité : 14 en fait une information publique, et un Souhait reçu y semblerait encore à offrir.
+- Un Souhait reçu ne figure plus parmi les Souhaits pris rendus à un Invité (R156) : l'écran ne le montrait pas, mais la réponse du serveur disait encore s'il avait été réservé.
 
 ## 2026-12-26 — AUTH-16 couvre tous les onglets
 

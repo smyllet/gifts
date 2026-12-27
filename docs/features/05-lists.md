@@ -41,7 +41,7 @@ Ce que chacun voit des Réservations est dans [secrecy.md](../secrecy.md#qui-voi
 Un Manager du Destinataire, ou tout membre qui voit la Liste, peut choisir « Vue neutre » dans `⋯` : la Liste apparaît sans aucun secret, pour être parcourue avec un enfant. Elle est calculée par le serveur (`?view=neutral`), reste neutre en passant d'un Souhait à l'autre, et ne propose aucune action de réservation. « Quitter la vue neutre » demande une confirmation, pour éviter un geste accidentel de l'enfant.
 
 - L'entrée aussi demande une confirmation, qui dit ce qui va disparaître. Quand le Destinataire n'a pas de Compte, le bandeau de la Liste propose le raccourci.
-- La Vue neutre sert à parcourir : ni modifier, ni ajouter, ni partager, ni supprimer, même pour un Manager. Les seules actions restantes sont la lecture et « Quitter ».
+- La Vue neutre sert à parcourir : ni modifier, ni ajouter, ni partager, ni supprimer, même pour un Manager. Les seules actions restantes sont la lecture et « Quitter ». Le serveur refuse aussi toute écriture d'une Liste ou d'un Souhait existants par un Manager (409), avec le message commun des actions de réservation, après le contrôle d'accès.
 - Le Destinataire n'a pas de Vue neutre : avec ou sans `view`, sa page est la même.
 - Toute adresse qui contient `view`, même avec une valeur inconnue ou vide, est neutre : une faute de frappe ne montre jamais de secret.
 - Tous les liens de l'écran gardent la vue. Un navigateur entré en Vue neutre y reste, dans tous ses onglets : adresse tapée, prélecture, rechargement même partiel, « Précédent », « Suivant », nouvel onglet ou page introuvable ramènent à la version neutre. Seuls « Quitter la vue neutre » et la fin de la session l'en font sortir.

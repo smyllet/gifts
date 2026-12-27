@@ -1,12 +1,24 @@
 <script setup lang="ts">
 import { Link } from '@adonisjs/inertia/vue'
-import { Head } from '@inertiajs/vue3'
-import { ArrowLeft, ArrowUpDown, Eye, Pencil, Plus, Share2, Trash2 } from 'lucide-vue-next'
+import { Head, router } from '@inertiajs/vue3'
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowLeft,
+  ArrowUpDown,
+  CopyPlus,
+  Eye,
+  Pencil,
+  Plus,
+  Share2,
+  Trash2,
+} from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import ActionMenu from '~/components/action_menu.vue'
 import AdminAction from '~/components/admin_action.vue'
 import GiftAction from '~/components/gift_action.vue'
 import GiftPanels from '~/components/gift_panels.vue'
+import ListReminder from '~/components/list_reminder.vue'
 import NeutralPanel from '~/components/neutral_panel.vue'
 import PersonAvatar from '~/components/person_avatar.vue'
 import SecrecyBanner from '~/components/secrecy_banner.vue'
@@ -25,6 +37,7 @@ import { useFlashStatus } from '~/composables/flash_status'
 import { useGiftStatus } from '~/composables/gift_status'
 import AppLayout from '~/layouts/app_layout.vue'
 import type {
+  ListReminder as Reminder,
   ListSecrets,
   NeutralView,
   PageShell,
@@ -51,6 +64,16 @@ const props = defineProps<
     } | null
     share: ShareLink | null
     removal: { url: string; title: string } | null
+    archive: {
+      url: string
+      body: { isArchived: boolean }
+      text: string
+      title: string
+      help: string
+      submit: string
+    } | null
+    copyUrl: string | null
+    reminder: Reminder | null
     wishes: Wish[]
     secrets: ListSecrets | null
     neutral: NeutralView | null
@@ -63,6 +86,7 @@ const props = defineProps<
 const status = useFlashStatus()
 const announceGift = useGiftStatus(status, props)
 const edition = ref<InstanceType<typeof AdminAction>>()
+const archiving = ref<InstanceType<typeof AdminAction>>()
 const deletion = ref<InstanceType<typeof AdminAction>>()
 const panels = ref<InstanceType<typeof WishPanels>>()
 const gifts = ref<InstanceType<typeof GiftPanels>>()
@@ -115,6 +139,13 @@ function menuTrigger(id: string) {
         <DropdownMenuItem v-if="neutral" @select="neutralPanel?.open(menuTrigger(triggerId))">
           <Eye aria-hidden="true" />{{ neutral.label }}
         </DropdownMenuItem>
+        <DropdownMenuItem v-if="copyUrl" @select="router.visit(copyUrl)">
+          <CopyPlus aria-hidden="true" />{{ labels.copy }}
+        </DropdownMenuItem>
+        <DropdownMenuItem v-if="archive" @select="archiving?.open(menuTrigger(triggerId))">
+          <component :is="archive.body.isArchived ? Archive : ArchiveRestore" aria-hidden="true" />
+          {{ archive.text }}
+        </DropdownMenuItem>
         <DropdownMenuItem
           v-if="removal"
           destructive
@@ -156,6 +187,12 @@ function menuTrigger(id: string) {
     </template>
     <div class="page-sections">
       <Status v-model="status" class="toast" />
+      <ListReminder
+        v-if="reminder"
+        :reminder="reminder"
+        :labels="labels"
+        :announce="(message) => (status = message)"
+      />
       <section class="list-group" aria-labelledby="wishes">
         <h2 id="wishes" :class="own ? 'sr-only' : 'group-title'">{{ labels.wishes }}</h2>
         <ul v-if="wishes.length" class="wish-stack">
@@ -168,11 +205,13 @@ function menuTrigger(id: string) {
           >
             <WishMenu
               :edit="wish.edit"
+              :received="Boolean(wish.received)"
               :wish-labels="wishLabels"
               :gift="secrets?.wishes[wish.id]"
               :gift-labels="secrets?.labels"
               @edit="panels?.edit(wish.edit!, $event)"
               @favorite="panels?.favorite(wish.edit!)"
+              @received="panels?.received(wish.edit!, !wish.received)"
               @remove="panels?.remove(wish.edit!, $event)"
               @gift="(action, trigger) => gifts?.run(action, secrets!.wishes[wish.id]!, trigger)"
             />
@@ -247,6 +286,19 @@ function menuTrigger(id: string) {
       :initial="name"
       :labels="labels"
       :submit-label="labels.save"
+      :announce="(message) => (status = message)"
+    />
+    <AdminAction
+      v-if="archive"
+      ref="archiving"
+      manual
+      method="PUT"
+      :title="archive.title"
+      :url="archive.url"
+      :body="archive.body"
+      :labels="labels"
+      :submit-label="archive.submit"
+      :help="archive.help"
       :announce="(message) => (status = message)"
     />
     <AdminAction

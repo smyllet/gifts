@@ -13,7 +13,7 @@ Montrer une Liste à quelqu'un sans Compte, sans que le Destinataire se gâche l
 ### Créer et révoquer
 - Seuls le Destinataire et ses Managers créent le lien, un par Liste. Il reste valable jusqu'à sa révocation ; on peut le recopier à tout moment. En créer un nouveau après révocation donne une autre adresse.
 - Un Brouillon peut avoir un lien. Une Liste archivée ou supprimée répond comme un lien révoqué.
-- Créer un lien qui existe déjà rend le même. Une page déjà affichée quand le lien est révoqué reste à l'écran jusqu'à la prochaine action ou au prochain chargement.
+- Créer un lien qui existe déjà rend le même. Reprendre des Souhaits dans une autre Liste n'y copie pas le lien. Une page déjà affichée quand le lien est révoqué reste à l'écran jusqu'à la prochaine action ou au prochain chargement.
 - Désactiver le lien demande une confirmation, qui nomme la Liste et dit que l'adresse ne marchera plus. Son texte ne dépend de rien d'autre.
 - Le Destinataire et ses Managers voient que le lien existe, sauf en Vue neutre. Un Manager en Vue neutre ne peut ni le créer ni le révoquer, même depuis un panneau déjà ouvert : il reçoit le refus 409 des [Réservations](07-reservations.md), après le contrôle d'accès. Le Destinataire n'est jamais refusé. Aucune statistique de visite.
 
@@ -26,6 +26,7 @@ Montrer une Liste à quelqu'un sans Compte, sans que le Destinataire se gâche l
 - L'heure part de la réponse ; les visites ne la prolongent pas. Une page révélée porte l'échéance fixée par le serveur : livrée en retard ou restée ouverte, elle est masquée dès qu'elle est passée, même si l'horloge de l'appareil recule, et la question revient. « Cacher les réservations » agit de même dans les autres onglets du lien.
 - La réponse la plus prudente l'emporte. Pendant l'heure qui suit un « Oui », un « Non » envoyé d'un ancien onglet ne change rien. Un second « Non » ne prolonge pas le premier, un second « Oui » non plus. Deux premières visites simultanées comptent pour un seul navigateur : la réponse donnée dans l'une vaut pour l'autre.
 - « Cacher les réservations » masque l'écran avant la réponse du serveur, et le laisse masqué en cas d'échec. Même sans réseau, ce « Non » n'ouvre plus rien dans ce navigateur, ni par « Précédent », ni à la visite suivante. Un « Oui » reste : il cache déjà.
+- Un Souhait [reçu](14-after-occasion.md#reçu) porte « Reçu », avant comme après la réponse, à la place de « Déjà réservé » : c'est une information publique, la même qu'il ait été réservé ou non. La réponse du serveur ne les distingue pas non plus.
 - Sans réseau, une réponse affiche le message des [actions qui échouent faute de réseau](12-pwa.md#règles-métier). La question reste posée et rien n'est révélé.
 - L'Invité ne voit jamais : les Surprises, le nom de qui que ce soit d'autre que le Destinataire, les Groupes, ni qu'il existe d'autres Listes.
 - Il ne peut rien faire d'autre que lire. Le texte l'invite à prévenir la personne qui lui a envoyé le lien s'il veut offrir quelque chose.

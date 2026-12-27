@@ -38,6 +38,8 @@
   "taken": "{name} vient de le réserver.",
   "already_mine": "Tu l’offres déjà.",
   "closed": "Ce souhait ne peut plus être réservé.",
+  "variant_received": "Tu ne peux plus changer de version : ce souhait est noté comme reçu.",
+  "variant_archived": "Tu ne peux plus changer de version : la liste est archivée.",
   "choose_variant": "Choisis une des versions proposées.",
   "choose_giver": "Choisis une des Personnes proposées.",
   "forbidden": "Seuls la Personne qui l’offre et ses Managers peuvent changer cette réservation."

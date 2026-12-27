@@ -20,6 +20,8 @@ const props = defineProps<{
   labels: Record<string, string>
   method: 'POST' | 'PUT' | 'DELETE'
   url: string
+  /** What the action sends whatever is typed. */
+  body?: Record<string, unknown>
   field?: 'name' | 'exact' | 'profile' | 'list'
   choiceField?: 'personIds' | 'groupIds'
   avatar?: PersonAppearance
@@ -153,7 +155,7 @@ async function submit() {
   const stillOpen = () => current === opening && dialog.value?.element?.open
   busy.value = true
   error.value = ''
-  const body: Record<string, unknown> = {}
+  const body: Record<string, unknown> = { ...props.body }
   if (props.field === 'name' || props.field === 'exact') body.name = value.value
   if (props.field === 'profile')
     Object.assign(body, { name: value.value, color: color.value, shape: shape.value })

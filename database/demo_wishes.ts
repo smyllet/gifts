@@ -6,6 +6,7 @@ export type DemoWish = {
   url?: string
   image?: string
   favorite?: boolean
+  received?: true
   variants?: Array<{ name: string; price?: number; image?: string; preferred?: boolean }>
 }
 
@@ -67,6 +68,20 @@ export const demoWishes: DemoWish[] = [
     title: 'Un plaid en laine',
     variants: [{ name: 'Vert mousse', price: 4500, preferred: true }, { name: 'Écru' }],
   },
+  // After the occasion: a List with its reminder, then one put away.
+  { list: 9, title: 'Un arrosoir en zinc', price: 2800, received: true },
+  { list: 9, title: 'Des lampes pour la terrasse', price: 3600, image: 'lampes', favorite: true },
+  {
+    list: 9,
+    title: 'Un service pour les goûters dehors',
+    image: 'assiettes',
+    variants: [
+      { name: 'Quatre assiettes', price: 2000 },
+      { name: 'Six assiettes', price: 2900, image: 'assiettes', preferred: true },
+    ],
+  },
+  { list: 10, title: 'Une écharpe rayée', price: 3000, image: 'echarpe', received: true },
+  { list: 10, title: 'Une théière de voyage', price: 4500, image: 'theiere' },
 ]
 
 /**
@@ -141,6 +156,9 @@ export const demoFollowed: Array<
     bought: true,
     now: { received: true },
   },
+  // In a List put away since.
+  { list: 11, title: 'Une lampe de bureau', price: 3900, bought: true, now: { received: true } },
+  { list: 11, title: 'Un jeu de cartes illustré', price: 1200, now: {} },
 ]
 
 /**

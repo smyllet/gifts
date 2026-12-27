@@ -55,6 +55,12 @@ router
     router.put('/lists/:id', [controllers.Lists, 'update']).as('lists.update')
     router.delete('/lists/:id', [controllers.Lists, 'destroy']).as('lists.destroy')
     router.put('/lists/:id/order', [controllers.ListOrders, 'update']).as('list_orders.update')
+    router.put('/lists/:id/archive', [controllers.Lists, 'archive']).as('lists.archive')
+    router
+      .put('/lists/:id/reminder', [controllers.Lists, 'dismissReminder'])
+      .as('lists.dismissReminder')
+    router.get('/lists/:id/copy', [controllers.ListCopies, 'create']).as('list_copies.create')
+    router.post('/lists/:id/copy', [controllers.ListCopies, 'store']).as('list_copies.store')
     router.post('/lists/:id/share-link', [controllers.ShareLinks, 'store']).as('share_links.store')
     router
       .delete('/lists/:id/share-link', [controllers.ShareLinks, 'destroy'])
@@ -79,6 +85,7 @@ router
       .as('reservations.destroy')
     router.delete('/neutral-view', [controllers.NeutralView, 'destroy']).as('neutral_view.destroy')
     router.put('/wishes/:id/favorite', [controllers.Wishes, 'favorite']).as('wishes.favorite')
+    router.put('/wishes/:id/received', [controllers.Wishes, 'received']).as('wishes.received')
     router.post('/images', [controllers.Images, 'store']).as('images.store').use(throttleImages)
     router.get('/images/:id/:size', [controllers.Images, 'show']).as('images.show')
     router.get('/gifts', [controllers.Gifts, 'index']).as('gifts.index')

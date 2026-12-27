@@ -136,6 +136,18 @@ export const routeCoverage: Record<string, Coverage> = {
   'lists.destroy': {
     scenario: 'Hidden Lists change neither the home nor any List route for a member',
   },
+  'lists.archive': {
+    scenario: 'Hidden Lists change neither the home nor any List route for a member',
+  },
+  'lists.dismissReminder': {
+    scenario: 'Hidden Lists change neither the home nor any List route for a member',
+  },
+  'list_copies.create': {
+    scenario: 'Hidden Wishes and images change no Wish, order or image route for a member',
+  },
+  'list_copies.store': {
+    scenario: 'Hidden Wishes and images change no Wish, order or image route for a member',
+  },
   'wishes.store': {
     scenario: 'Hidden Wishes and images change no Wish, order or image route for a member',
   },
@@ -149,6 +161,9 @@ export const routeCoverage: Record<string, Coverage> = {
     scenario: 'Hidden Wishes and images change no Wish, order or image route for a member',
   },
   'wishes.favorite': {
+    scenario: 'Hidden Wishes and images change no Wish, order or image route for a member',
+  },
+  'wishes.received': {
     scenario: 'Hidden Wishes and images change no Wish, order or image route for a member',
   },
   'list_orders.update': {

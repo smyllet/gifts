@@ -972,6 +972,31 @@ a[href],
   color: var(--color-accent-foreground);
 }
 
+/* Proposed, never required: quieter than what the List holds. */
+.list-reminder {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 8px 10px 16px;
+}
+
+.list-reminder > svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  color: var(--color-accent-foreground);
+}
+
+.list-reminder-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.list-reminder-title {
+  font-weight: 700;
+}
+
 /* The result of an action, wherever the page is scrolled: above the navigation and the action bar. */
 .toast:not(:empty) {
   position: fixed;
@@ -1751,6 +1776,21 @@ a[href],
   background: var(--color-background);
   box-shadow: 0 1px 3px rgb(20 33 61 / 12%);
   object-fit: cover;
+}
+
+.admin-choice .photo-dot {
+  border: 0;
+  box-shadow: none;
+}
+
+/* A panel's content on a page of its own: the rows reach 12px beyond the text. */
+.copy-form {
+  padding: 22px 18px 18px;
+}
+
+.device-fields.copy-form .admin-choice .row-icon {
+  width: 40px;
+  height: 40px;
 }
 
 .photo-dot + .photo-dot {

@@ -21,6 +21,7 @@ declare module '@adonisjs/inertia/types' {
     'gifts/index': ExtractProps<(typeof import('../../inertia/pages/gifts/index.vue'))['default']>
     'gifts/show': ExtractProps<(typeof import('../../inertia/pages/gifts/show.vue'))['default']>
     'home': ExtractProps<(typeof import('../../inertia/pages/home.vue'))['default']>
+    'lists/copy': ExtractProps<(typeof import('../../inertia/pages/lists/copy.vue'))['default']>
     'lists/mine': ExtractProps<(typeof import('../../inertia/pages/lists/mine.vue'))['default']>
     'lists/show': ExtractProps<(typeof import('../../inertia/pages/lists/show.vue'))['default']>
     'me/show': ExtractProps<(typeof import('../../inertia/pages/me/show.vue'))['default']>

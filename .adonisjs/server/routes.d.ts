@@ -27,6 +27,10 @@ export type ScannedRoutes = {
     'lists.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'lists.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'list_orders.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'lists.archive': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'lists.dismissReminder': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'list_copies.create': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'list_copies.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'share_links.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'share_links.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'wishes.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -43,6 +47,7 @@ export type ScannedRoutes = {
     'reservations.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'neutral_view.destroy': { paramsTuple?: []; params?: {} }
     'wishes.favorite': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'wishes.received': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'images.store': { paramsTuple?: []; params?: {} }
     'images.show': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'size': ParamValue} }
     'gifts.index': { paramsTuple?: []; params?: {} }
@@ -93,6 +98,7 @@ export type ScannedRoutes = {
     'home': { paramsTuple?: []; params?: {} }
     'my_lists.index': { paramsTuple?: []; params?: {} }
     'lists.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'list_copies.create': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'wishes.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'surprises.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'images.show': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'size': ParamValue} }
@@ -120,6 +126,7 @@ export type ScannedRoutes = {
     'home': { paramsTuple?: []; params?: {} }
     'my_lists.index': { paramsTuple?: []; params?: {} }
     'lists.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'list_copies.create': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'wishes.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'surprises.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'images.show': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'size': ParamValue} }
@@ -139,6 +146,7 @@ export type ScannedRoutes = {
     'one_time_links.accept': { paramsTuple: [ParamValue,ParamValue]; params: {'kind': ParamValue,'token': ParamValue} }
     'shared_lists.answer': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'lists.store': { paramsTuple?: []; params?: {} }
+    'list_copies.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'share_links.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'wishes.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'surprises.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -159,10 +167,13 @@ export type ScannedRoutes = {
   PUT: {
     'lists.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'list_orders.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'lists.archive': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'lists.dismissReminder': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'wishes.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'surprises.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'reservations.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'wishes.favorite': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'wishes.received': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'me.update': { paramsTuple?: []; params?: {} }
     'me.devices.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin/people.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

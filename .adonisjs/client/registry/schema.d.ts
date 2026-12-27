@@ -307,6 +307,58 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/list_orders_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'lists.archive': {
+    methods: ["PUT"]
+    pattern: '/lists/:id/archive'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/list').archiveListValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/list').archiveListValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/lists_controller').default['archive']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/lists_controller').default['archive']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/lists_controller').default['archive']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'lists.dismissReminder': {
+    methods: ["PUT"]
+    pattern: '/lists/:id/reminder'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/lists_controller').default['dismissReminder']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/lists_controller').default['dismissReminder']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/lists_controller').default['dismissReminder']>>>
+    }
+  }
+  'list_copies.create': {
+    methods: ["GET","HEAD"]
+    pattern: '/lists/:id/copy'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/list_copies_controller').default['create']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/list_copies_controller').default['create']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/list_copies_controller').default['create']>>>
+    }
+  }
+  'list_copies.store': {
+    methods: ["POST"]
+    pattern: '/lists/:id/copy'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/list').copyListValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/list').copyListValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/list_copies_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/list_copies_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/list_copies_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'share_links.store': {
     methods: ["POST"]
     pattern: '/lists/:id/share-link'
@@ -513,6 +565,19 @@ export interface Registry {
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['favorite']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['favorite']>>> | { status: 422; response: { errors: SimpleError[] } }
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['favorite']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'wishes.received': {
+    methods: ["PUT"]
+    pattern: '/wishes/:id/received'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/wish').receivedValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/wish').receivedValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['received']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['received']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/wishes_controller').default['received']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'images.store': {

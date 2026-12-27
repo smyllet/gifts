@@ -42,7 +42,7 @@ export type KeptGift = {
   variantId: string | null
   isSurprise: boolean
   recipient: (Avatar & { id: string; name: string }) | null
-  /** The List as it is now, or `null` once withdrawn or no longer shown to the giver. */
+  /** The List as it is now, only while its page answers this reader: else the copy says it all. */
   list: List | null
   state: 'open' | 'received' | 'archived' | 'withdrawn' | 'inaccessible'
   acknowledged: boolean
@@ -75,8 +75,9 @@ export class SecrecyService {
 
   /**
    * All a Guest who is not the Recipient learns: which Wishes of a List are taken, in its order. A
-   * list of identifiers has no room for a name, a status, a Variant or a Surprise. `null` for
-   * everyone else, whatever the state.
+   * list of identifiers has no room for a name, a status, a Variant or a Surprise. A received Wish
+   * is never in it: « Reçu » reads the same, reserved or not. `null` for everyone else, whatever
+   * the state.
    */
   static async takenWishes(
     client: QueryClientContract,
@@ -87,6 +88,7 @@ export class SecrecyService {
     const wishes = await client
       .from('wishes')
       .where('list_id', listId)
+      .whereNull('received_at')
       .whereIn('id', client.from('reservations').whereNotNull('wish_id').select('wish_id'))
       .orderBy(['position', 'id'])
       .select('id')
@@ -125,14 +127,11 @@ export class SecrecyService {
   ): Promise<Giftable | null> {
     const me = this.person(viewer)
     if (!me) return null
-    const wish = await visibleWishes(trx, me)
-      .where('wishes.id', wishId)
-      .select('wishes.received_at')
-      .first()
+    const wish = await visibleWishes(trx, me).where('wishes.id', wishId).first()
     const list = wish && (await this.openList(trx, viewer, wish.list_id, giverId))
     if (!wish || !list) return null
-    const received = Reflect.get(wish, 'received_at') !== null
-    return { column: 'wish_id', gift: wish, list, closed: received || list.archived_at !== null }
+    const closed = wish.received_at !== null || list.archived_at !== null
+    return { column: 'wish_id', gift: wish, list, closed }
   }
 
   static async giftableSurprise(
@@ -245,24 +244,26 @@ export class SecrecyService {
     await trx.from('reservations').where('id', id).update({ status, updated_at: now() })
   }
 
-  /** Follows the Wish as it is now, so only while the giver sees it themselves. */
+  /** Follows the Wish as it is now, so only while it can be reserved and the giver sees it themselves. */
   static async setVariant(
     trx: TransactionClientContract,
     viewer: Viewer,
     { id, wishId, giverPersonId, variantId: current, snapshot }: Reservation,
     variantId: string
-  ) {
+  ): Promise<'archived' | 'received' | 'variant' | null> {
     const found = wishId && (await this.giftable(trx, viewer, wishId))
     const me = this.person(viewer)
-    if (!found || !me) return false
+    if (!found || !me) return 'variant'
+    if (found.list.archived_at) return 'archived'
+    if (found.closed) return 'received'
     const givers = await giversFor(trx, me, found.list)
-    if (!givers.some((giver) => giver.id === giverPersonId)) return false
+    if (!givers.some((giver) => giver.id === giverPersonId)) return 'variant'
     const variants = await variantsOf(trx, [found.gift.id])
     const descriptions = variants.map((row) => description(row))
     const chosen = descriptions.find((variant) => variant.id === variantId)
-    if (!chosen) return false
+    if (!chosen) return 'variant'
     // Saved as it was: what changed about it is still to be seen.
-    if (variantId === current) return true
+    if (variantId === current) return null
     const changed = withVariant(snapshot, descriptions, current, chosen)
     await trx
       .from('reservations')
@@ -272,7 +273,7 @@ export class SecrecyService {
         snapshot: JSON.stringify(changed),
         updated_at: now(),
       })
-    return true
+    return null
   }
 
   static async release(trx: TransactionClientContract, { id }: Reservation) {
@@ -370,8 +371,14 @@ export class SecrecyService {
           .select('lists.id')
       )
     const listIds = lists.map(({ id }) => id)
-    // Their pages follow the ordinary rule, which leaves out most archived Lists.
-    const opened = await visibleLists(trx, me).whereIn('lists.id', listIds)
+    // Both must still open it by the ordinary rule, which leaves out most archived Lists.
+    const rows = await visibleLists(trx, me)
+      .whereIn('lists.id', listIds)
+      .whereIn(
+        'lists.id',
+        visibleLists(trx, giverId, { alone: true }).clearSelect().select('lists.id')
+      )
+    const opened = new Set(rows.map(({ id }) => id))
     const wishIds = reservations.flatMap(({ wishId }) => wishId ?? [])
     const wishes = await trx
       .query<Described & { received_at: string | null }>()
@@ -414,6 +421,7 @@ export class SecrecyService {
             : list.archived_at
               ? 'archived'
               : 'open'
+      const readable = list !== null && opened.has(list.id)
       return {
         id,
         status,
@@ -421,7 +429,7 @@ export class SecrecyService {
         variantId,
         isSurprise: surpriseId !== null || copy.surprise === true,
         recipient: recipients.find((person) => person.id === reservation.recipientPersonId) ?? null,
-        list,
+        list: readable ? list : null,
         state,
         acknowledged: reservation.acknowledgedAt !== null,
         now:
@@ -432,7 +440,7 @@ export class SecrecyService {
                 reservation
               )
             : null,
-        giftId: gift && opened.some(({ id: open }) => open === list?.id) ? gift.id : null,
+        giftId: gift && readable ? gift.id : null,
       }
     })
   }
@@ -561,6 +569,22 @@ export class SecrecyService {
           .whereNotNull('part.value')
           .select('part.value')
       )
+  }
+
+  /**
+   * Notes a Wish as received, or takes it back. Whoever offers it keeps their Reservation: like the
+   * methods below, it returns nothing that would tell the caller there is one.
+   */
+  static async receiveWish(
+    trx: TransactionClientContract,
+    wishId: string,
+    received: boolean
+  ): Promise<void> {
+    await trx
+      .from('wishes')
+      .where('id', wishId)
+      .if(received, (wish) => wish.whereNull('received_at'))
+      .update({ received_at: received ? now() : null })
   }
 
   // Called before a deletion that empties `wish_id` or `surprise_id`. They return nothing, so that

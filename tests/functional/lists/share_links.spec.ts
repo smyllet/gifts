@@ -290,7 +290,18 @@ test.group('Sharing links', (group) => {
     assert.notInclude(JSON.stringify(rest), red)
     assert.sameMembers(
       [...new Set(wishes.flatMap((wish: object) => Object.keys(wish)))],
-      ['id', 'title', 'price', 'favorite', 'image', 'largeImage', 'note', 'link', 'variants']
+      [
+        'id',
+        'title',
+        'price',
+        'favorite',
+        'received',
+        'image',
+        'largeImage',
+        'note',
+        'link',
+        'variants',
+      ]
     )
     const html = await browser.send('get', path)
     // Two notes on screen, and the label in the props.

@@ -50,9 +50,15 @@ export interface ApiDefinition {
     show: typeof routes['lists.show']
     update: typeof routes['lists.update']
     destroy: typeof routes['lists.destroy']
+    archive: typeof routes['lists.archive']
+    dismissReminder: typeof routes['lists.dismissReminder']
   }
   listOrders: {
     update: typeof routes['list_orders.update']
+  }
+  listCopies: {
+    create: typeof routes['list_copies.create']
+    store: typeof routes['list_copies.store']
   }
   shareLinks: {
     store: typeof routes['share_links.store']
@@ -64,6 +70,7 @@ export interface ApiDefinition {
     update: typeof routes['wishes.update']
     destroy: typeof routes['wishes.destroy']
     favorite: typeof routes['wishes.favorite']
+    received: typeof routes['wishes.received']
   }
   surprises: {
     store: typeof routes['surprises.store']

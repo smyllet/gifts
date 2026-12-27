@@ -67,6 +67,7 @@ function missedRoutes(reads: boolean, admin = false) {
 function partOf(route: string) {
   if (/^surprise/.test(route)) return 'surprises'
   if (/reservations|neutral|^gifts/.test(route)) return 'gifts'
+  if (/^list_copies|archive$|Reminder$|received$/.test(route)) return 'occasion'
   if (/^(share_links|shared_lists)\./.test(route)) return 'links'
   return /^(lists|list_orders|wishes|images)\./.test(route) ? 'lists' : 'people'
 }
@@ -84,6 +85,11 @@ function pagesOf(ids: GiftIds, reader: string, { admin = false, managed = false 
   for (const id of [...reservationIds(ids), unknown]) pages.set(`/gifts/${id}`, 404)
   for (const id of [ids.list, ids.draft, ids.archived, ids.doomed, ids.theirList])
     pages.set(`/lists/${id}`, 200)
+  for (const id of [ids.list, ids.draft, ids.archived, ids.doomed])
+    pages.set(`/lists/${id}/copy`, 200)
+  pages.set(`/lists/${ids.list}/copy?view=neutral`, 200)
+  pages.set(`/lists/${ids.theirList}/copy`, managed ? 200 : 403)
+  pages.set(`/lists/${unknown}/copy`, 404)
   const wishes = [ids.free, ids.reserved, ids.bought, ids.chosen, ids.unshared, ids.old, ids.lost]
   for (const id of [...wishes, ids.theirs]) pages.set(`/wishes/${id}`, 200)
   for (const path of [`/lists/${ids.list}`, `/wishes/${ids.reserved}`])
@@ -172,11 +178,13 @@ test(
     { who: 'the Recipient, on gifts', part: 'gifts', person: memberPerson },
     { who: 'the Recipient, on surprises', part: 'surprises', person: memberPerson },
     { who: 'the Recipient, on lists', part: 'lists', person: memberPerson },
+    { who: 'the Recipient, after the occasion', part: 'occasion', person: memberPerson },
     { who: 'the Recipient, on links', part: 'links', person: memberPerson },
     { who: 'the Recipient, on people', part: 'people', person: memberPerson },
     { who: 'an Admin, on gifts', part: 'gifts', person: adminPerson, admin: true },
     { who: 'an Admin, on surprises', part: 'surprises', person: adminPerson, admin: true },
     { who: 'an Admin, on lists', part: 'lists', person: adminPerson, admin: true },
+    { who: 'an Admin, after the occasion', part: 'occasion', person: adminPerson, admin: true },
     { who: 'an Admin, on links', part: 'links', person: adminPerson, admin: true },
     { who: 'an Admin, on people', part: 'people', person: adminPerson, admin: true },
     { who: 'the Manager of a giver, on gifts', part: 'gifts', person: memberPerson, managed: true },
@@ -188,6 +196,12 @@ test(
     },
     { who: 'the Manager of a giver, on lists', part: 'lists', person: memberPerson, managed: true },
     { who: 'the Manager of a giver, on links', part: 'links', person: memberPerson, managed: true },
+    {
+      who: 'the Manager of a giver, after the occasion',
+      part: 'occasion',
+      person: memberPerson,
+      managed: true,
+    },
     {
       who: 'the Manager of a giver, on people',
       part: 'people',
@@ -211,6 +225,13 @@ test(
     {
       who: 'the Manager of a giver with an Account, on lists',
       part: 'lists',
+      person: memberPerson,
+      managed: true,
+      account: true,
+    },
+    {
+      who: 'the Manager of a giver with an Account, after the occasion',
+      part: 'occasion',
       person: memberPerson,
       managed: true,
       account: true,
@@ -248,6 +269,14 @@ test(
     {
       who: 'an Admin who manages a giver, on lists',
       part: 'lists',
+      person: adminPerson,
+      admin: true,
+      managed: true,
+      account: true,
+    },
+    {
+      who: 'an Admin who manages a giver, after the occasion',
+      part: 'occasion',
       person: adminPerson,
       admin: true,
       managed: true,
@@ -481,6 +510,7 @@ async function writeEverything(
     await write('post', '/lists', { ...shown, groupIds: [ids.group], personId: person.id }, 201)
     await write('delete', `/lists/${ids.doomed}`, {}, 200, [
       `/lists/${ids.doomed}`,
+      `/lists/${ids.doomed}/copy`,
       `/wishes/${ids.lost}`,
     ])
   }
@@ -499,7 +529,7 @@ async function writeEverything(
     const link = await share(doomed, ids.doomed)
     for (const answer of ['no', 'yes', 'hide', 'x'])
       await write('post', `${link}/answer`, { answer }, 204)
-    await write('delete', doomed, {}, 200, [doomed, link, `/wishes/${ids.lost}`])
+    await write('delete', doomed, {}, 200, [doomed, `${doomed}/copy`, link, `/wishes/${ids.lost}`])
     // The addresses of its pictures die with the link.
     const linked = [...pages.keys()].filter((page) => page.startsWith(linkOf(ids.list)))
     await write('delete', `${list}/share-link`, {}, 200, linked)
@@ -521,12 +551,63 @@ async function writeEverything(
     await share(list, ids.list)
   }
 
+  if (part === 'occasion') {
+    const list = `/lists/${ids.list}`
+    // Received or not yet: neither the answer nor any page tells whether someone gave it.
+    const gifts = [ids.free, ids.reserved, ids.bought, ids.chosen]
+    for (const isReceived of [true, false])
+      for (const id of gifts) await write('put', `/wishes/${id}/received`, { isReceived }, 200)
+    await write('put', `/wishes/${ids.bought}/received`, { isReceived: true }, 200)
+    await write('put', `/wishes/${ids.reserved}/received`, {}, 422)
+    await write('put', `/wishes/${ids.old}/received`, { isReceived: true }, 409)
+    await write('put', `/lists/${ids.doomed}/reminder`, {}, 200)
+    // Put away, the List only opens again, goes, or gives its Wishes to another one.
+    // Its sharing link is dead meanwhile, pictures included, then comes back as it was.
+    const linked = [...pages].filter(([page]) => page.startsWith(linkOf(ids.list)))
+    await write(
+      'put',
+      `${list}/archive`,
+      { isArchived: true },
+      200,
+      linked.map(([page]) => page)
+    )
+    for (const id of gifts) {
+      inspect(await send('put', `/wishes/${id}/received`, { isReceived: true }), 409)
+      inspect(await send('put', `/wishes/${id}/favorite`, { isFavorite: true }), 409)
+      inspect(await send('put', `/wishes/${id}`, wishForm()), 409)
+      inspect(await send('delete', `/wishes/${id}`), 409)
+    }
+    await write('put', `${list}/reminder`, {}, 409)
+    for (const [page, status] of linked) pages.set(page, status)
+    await write('put', `${list}/archive`, { isArchived: false }, 200)
+    for (const wishIds of [[ids.free, ids.surpriseFree], [ids.surpriseFree], [unknown]])
+      await write('post', `${list}/copy`, { wishIds, listId: ids.draft }, 422)
+    for (const listId of [ids.list, ids.archived, ids.theirList, unknown])
+      await write('post', `${list}/copy`, { wishIds: [ids.reserved], listId }, 422)
+    /** What a copy creates is read as well, then again after each later write. */
+    const copy = async (from: string, wishIds: string[], listId: string | null) => {
+      const copied = await write('post', `/lists/${from}/copy`, { wishIds, listId }, 201)
+      const target = copied.body().href as string
+      const wishes = await db.from('wishes').where('list_id', target.split('/').at(-1)!)
+      assert.isAtLeast(wishes.length, wishIds.length)
+      for (const path of [target, `${target}/copy`, ...wishes.map(({ id }) => `/wishes/${id}`)]) {
+        pages.set(path, 200)
+        inspect(await visit(client, cookies, path), 200)
+      }
+    }
+    await copy(ids.archived, [ids.old], null)
+    // Every Wish, given or not, copied to a List that exists and to a new one.
+    for (const listId of [ids.draft, null]) await copy(ids.list, gifts, listId)
+  }
+
   if (part === 'people') {
     const look = { name: 'Orcelin Sureau', color: 'lilac', shape: 'shield' }
     await write('put', '/me', look, 200)
     await write('post', '/me/managers', { personIds: [member.id] }, 200)
     await write('delete', `/me/managers/${member.id}`, {}, 200)
     await write('delete', `/me/managed/${ids.ward}`, {}, 200, giftsOf(ids.ward))
+    const theirCopy = `/lists/${ids.theirList}/copy`
+    pages.set(theirCopy, 403)
     if (managed) await write('delete', `/me/managed/${ids.giver}`, {}, 200, giftsOf(ids.giver))
     await write('put', '/me/devices/device-premier', { name: 'Tablette' }, 200)
     await write('delete', '/me/devices/device-second', {}, 200)
@@ -545,15 +626,16 @@ async function writeEverything(
       await db.from('people').where('name', 'Nébuline').update({ color: 'rose', shape: 'arch' })
       await write('post', '/admin/groups', { name: 'Pervenche' }, 201)
       await write('put', giver, { name: 'Rosétoile', color: 'lime', shape: 'circle' }, 200)
-      for (const path of giftsOf(ids.giver)) pages.set(path, 200)
+      for (const path of [...giftsOf(ids.giver), theirCopy]) pages.set(path, 200)
       await write('post', `${giver}/managers`, { personIds: [person.id] }, 200)
+      pages.set(theirCopy, 403)
       await write('delete', `${giver}/managers/${person.id}`, {}, 200, giftsOf(ids.giver))
       await write('post', `${giver}/groups`, { groupIds: [ids.otherGroup] }, 200)
       await write('post', `${giver}/link`, { kind: account ? 'recovery' : 'invitation' }, 201)
       await write('delete', `${giver}/link`, {}, 200)
       for (const isAdmin of [true, false])
         await write('put', `/admin/people/${member.id}/admin`, { isAdmin }, 200)
-      const theirs = [`/lists/${ids.theirList}`, `/wishes/${ids.theirs}`]
+      const theirs = [`/lists/${ids.theirList}`, theirCopy, `/wishes/${ids.theirs}`]
       await write('delete', `${group}/people/${ids.giver}`, {}, 200, theirs)
       await write('post', `${group}/people`, { personIds: [ids.giver] }, 200)
       await write('put', group, { name: 'Rives du soir' }, 200)
@@ -691,6 +773,12 @@ test('A browser in the neutral view gets no Secret at any address, nor in any an
             inspect(neutral, 200)
             assert.isNull(neutral.body().props.secrets, page)
           }
+          // Only who may copy Wishes has a page for it, and the neutral view sends them away.
+          for (const query of ['', '?view=neutral'])
+            inspect(
+              await visit(client, browser, `/lists/${ids.list}/copy${query}`),
+              manages === 'recipient' ? 302 : 403
+            )
           // « Mes cadeaux » has one neutral page, whoever gives and whatever the address.
           const mine = ['/gifts', '/gifts?tab=past', ...giftsOf(ids.giver), ...giftsOf(ids.gone)]
           for (const id of [...reservationIds(ids), unknown])
@@ -753,6 +841,17 @@ test('A browser in the neutral view gets no Secret at any address, nor in any an
               inspect(refused, 409)
               refusals.push(refused.text())
             }
+          // The Manager of the Recipient changes nothing either, others are still kept out first.
+          const changes = []
+          for (const isReceived of [true, false])
+            for (const id of gifts)
+              changes.push(await send('put', `/wishes/${id}/received`, { isReceived }))
+          for (const isArchived of [true, false])
+            changes.push(await send('put', `${pages[0]}/archive`, { isArchived }))
+          for (const refused of changes) {
+            inspect(refused, manages === 'recipient' ? 409 : 403)
+            if (manages === 'recipient') refusals.push(refused.text())
+          }
           assert.lengthOf(new Set(refusals), 1)
           for (const page of pages) inspect(await send('delete', '/neutral-view', { page }), 303)
           return observations
