@@ -41,6 +41,7 @@ Créées par les premiers lots ; tenir cette liste à jour.
 | `pnpm dev:setup` | Prépare `.env`, la base et les données de démo |
 | `node ace admin:invite "Prénom"` | Crée une Personne et affiche son Invitation pour un Compte Admin |
 | `node ace admin:recover --person=<id>` | Affiche un lien de récupération pour un Compte Admin |
+| `node scripts/icons.ts` | Redessine les icônes de `public/icons/` depuis `assets/icon.svg` |
 | `pnpm dev:login <prénom>` | Affiche un lien de connexion à un Compte de démo |
 
 ## Définition du fini

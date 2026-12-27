@@ -67,6 +67,7 @@ const sharedProps = [
   'wishLabels',
   'accountMarker',
   'errors',
+  'networkFailure',
 ]
 
 /** Every statement a request sends, and how many transactions it opens. */
@@ -262,6 +263,8 @@ test.group('Sharing links', (group) => {
     assert.isNull(props.revealed)
     // Whatever joins these reaches someone without Account: `docs/secrecy.md` comes first.
     assert.sameMembers(Object.keys(props), sharedProps)
+    // The same words on every page, which speak of the network alone.
+    assert.equal(props.networkFailure, 'Pas de connexion. Réessaie dans un instant')
     const html = await browser.send('get', path)
     html.assertStatus(200)
     assert.include(html.text(), 'Cette liste est pour Orcelin.')

@@ -3,7 +3,16 @@ import { DatabaseSync } from 'node:sqlite'
 import { test } from '@japa/runner'
 import type { BrowserContext, Page } from 'playwright'
 import { production } from '../bootstrap.js'
-import { adopt, card, leaveGroup, member, phone, shareList, walkBack } from './gifts.js'
+import {
+  adopt,
+  card,
+  forgetAssets,
+  leaveGroup,
+  member,
+  phone,
+  shareList,
+  walkBack,
+} from './gifts.js'
 
 /** Reports the path of every page whose document ever holds a witness, hidden or not. */
 async function watchForWitness(context: BrowserContext) {
@@ -123,6 +132,8 @@ test('SEC-8 nothing D receives or reads on a whole journey holds a witness', asy
   await memberContext.close()
 
   const sightings = await watchForWitness(browserContext)
+  // The files the worker had kept are asked again, so that each one is recorded.
+  await forgetAssets(page)
   const answers = production.recordAnswers()
   const requested: string[] = []
   const texts: string[] = []

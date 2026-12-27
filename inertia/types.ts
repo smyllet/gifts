@@ -14,6 +14,9 @@ declare module '@inertiajs/core' {
   }
 }
 
+/** How to add the application to the home screen of a phone. */
+export type InstallHelp = { title: string; steps: string[]; note?: string }
+
 export type AdminNavigation = {
   label: string
   subtitle: string

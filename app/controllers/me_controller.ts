@@ -6,6 +6,7 @@ import { appearanceValidator } from '#validators/administration'
 import type { Avatar } from '../../inertia/avatar_palette.js'
 import { avatarLabels } from '#services/person_appearance'
 import { accountSessionIsActive, accountTransaction } from '#services/account_session'
+import { installHelp } from '#services/install_help'
 import { managedBy, managerChoices, managersFor } from '#services/managers'
 import { pageShell } from '#services/page_shell'
 import { revokeOtherSessions } from '#services/revoke_sessions'
@@ -98,6 +99,7 @@ export default class MeController {
       ),
       title: i18n.t('auth.me'),
       person,
+      installHelp: installHelp(ctx),
       avatarLabels: avatarLabels(ctx),
       logoutLabel: i18n.t('auth.sign_out'),
       updateUrl: url.urlFor('me.update'),

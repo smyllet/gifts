@@ -4,6 +4,7 @@ import { assert } from '@japa/assert'
 import { apiClient } from '@japa/api-client'
 import { browserClient } from '@japa/browser-client'
 import { rm } from 'node:fs/promises'
+import { chromium } from 'playwright'
 import bodyParserConfig from '#config/bodyparser'
 import router from '@adonisjs/core/services/router'
 import server from '@adonisjs/core/services/server'
@@ -98,6 +99,8 @@ export const plugins: Config['plugins'] = [
   apiClient(),
   browserClient({
     runInSuites: ['browser'],
+    // Chromium refuses a service worker behind a certificate that only the context accepts.
+    launcher: (options) => chromium.launch({ ...options, args: ['--ignore-certificate-errors'] }),
     contextOptions: { ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 } },
   }),
   pluginAdonisJS(app),

@@ -1,18 +1,34 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3'
+import { Head, router } from '@inertiajs/vue3'
+import { onMounted, onUnmounted } from 'vue'
+import InstallHelpCard from '~/components/install_help.vue'
 import PersonTile from '~/components/person_tile.vue'
 import Card from '~/components/ui/card.vue'
 import { appShell } from '~/composables/app_shell'
 import AppLayout from '~/layouts/app_layout.vue'
-import type { PageShell, PersonLists } from '~/types'
+import type { InstallHelp, PageShell, PersonLists } from '~/types'
 
 const props = defineProps<
   PageShell & {
     greeting: string
     groups: Array<{ id: string; name: string; owner: string | null; people: PersonLists[] }>
     labels: { no_lists: string; no_groups: string; alone: string }
+    installHelp: InstallHelp | null
   }
 >()
+
+// The page keeps the help it opened with; its entry in the history does not.
+const { installHelp: shownHelp } = props
+let stop = () => {}
+onMounted(() => {
+  if (!shownHelp) return
+  // Once this page is itself in the history.
+  stop = router.on('navigate', () => {
+    stop()
+    router.replaceProp('installHelp', null)
+  })
+})
+onUnmounted(() => stop())
 
 function rows(people: PersonLists[]) {
   return [
@@ -29,6 +45,7 @@ function rows(people: PersonLists[]) {
       <span class="brand-mark mobile-brand" aria-hidden="true">{{ brandInitial }}</span>
     </template>
     <div class="page-sections">
+      <InstallHelpCard v-if="shownHelp" :help="shownHelp" />
       <Card v-if="!groups.length" class="empty-card">{{ labels.no_groups }}</Card>
       <section
         v-for="(group, index) in groups"

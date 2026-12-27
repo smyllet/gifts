@@ -27,6 +27,7 @@ Montrer une Liste à quelqu'un sans Compte, sans que le Destinataire se gâche l
 - La réponse la plus prudente l'emporte. Pendant l'heure qui suit un « Oui », un « Non » envoyé d'un ancien onglet ne change rien. Un second « Non » ne prolonge pas le premier, un second « Oui » non plus. Deux premières visites simultanées comptent pour un seul navigateur : la réponse donnée dans l'une vaut pour l'autre.
 - « Cacher les réservations » masque l'écran avant la réponse du serveur, et le laisse masqué en cas d'échec. Même sans réseau, ce « Non » n'ouvre plus rien dans ce navigateur, ni par « Précédent », ni à la visite suivante. Un « Oui » reste : il cache déjà.
 - Un Souhait [reçu](14-after-occasion.md#reçu) porte « Reçu », avant comme après la réponse, à la place de « Déjà réservé » : c'est une information publique, la même qu'il ait été réservé ou non.
+- Sans réseau, une réponse affiche le message des [actions qui échouent faute de réseau](12-pwa.md#règles-métier). La question reste posée et rien n'est révélé.
 - L'Invité ne voit jamais : les Surprises, le nom de qui que ce soit d'autre que le Destinataire, les Groupes, ni qu'il existe d'autres Listes.
 - Il ne peut rien faire d'autre que lire. Le texte l'invite à prévenir la personne qui lui a envoyé le lien s'il veut offrir quelque chose.
 

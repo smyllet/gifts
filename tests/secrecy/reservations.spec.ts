@@ -40,6 +40,9 @@ const unknown = '019b3f42-8500-7010-8000-00000000dead'
 // Reached without a session, by a link the Recipient does not hold, or before signing in.
 const guestRoutes = [
   'health_checks.live',
+  'manifest.show',
+  'service_worker.show',
+  'offline.show',
   'sessions.create',
   'sessions.options',
   'sessions.store',

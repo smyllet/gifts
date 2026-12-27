@@ -5,7 +5,7 @@ import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { Button } from '~/components/ui/button'
 import DialogContent from '~/components/ui/dialog/dialog_content.vue'
 import DialogTitle from '~/components/ui/dialog/dialog_title.vue'
-import { jsonRequest } from '~/composables/json_request'
+import { failureText, jsonRequest, NetworkError } from '~/composables/json_request'
 import type { ShareLink } from '~/types'
 
 /** Creates, shows again and turns off the sharing link of a List, without leaving the panel. */
@@ -65,10 +65,13 @@ async function change(method: 'POST' | 'DELETE') {
     if (!response.ok) error.value = message ?? props.labels.failure
     else {
       let shown = false
-      await new Promise<void>((resolve) => {
+      await new Promise<void>((resolve, reject) => {
         router.reload({
           onSuccess: () => (shown = true),
-          onNetworkError: () => false,
+          onNetworkError: () => {
+            reject(new NetworkError())
+            return false
+          },
           onFinish: () => resolve(),
         })
       })
@@ -77,8 +80,8 @@ async function change(method: 'POST' | 'DELETE') {
         confirming.value = false
       } else error.value = props.labels.failure!
     }
-  } catch {
-    error.value = props.labels.failure!
+  } catch (cause) {
+    error.value = failureText(cause, props.labels.failure!)
   }
   busy.value = false
   await nextTick()

@@ -1,0 +1,57 @@
+{{-- See docs/features/12-pwa.md: only `/assets/*` and `/offline` are ever kept. --}}
+const cacheName = {{{ js.stringify(cacheName) }}}
+const offlinePath = '/offline'
+
+/** Whole and from this very address: never an error, nor the page a redirect leads to. */
+const isKeepable = (response) =>
+  response.status === 200 && response.type === 'basic' && !response.redirected
+
+async function prepare() {
+  const cache = await caches.open(cacheName)
+  const response = await fetch(offlinePath, {
+    cache: 'reload',
+    credentials: 'omit',
+    redirect: 'error',
+  })
+  if (!isKeepable(response)) throw new Error('No offline page')
+  await cache.put(offlinePath, response)
+  await self.skipWaiting()
+}
+
+async function replaceFormer() {
+  const names = await caches.keys()
+  const former = names.filter((name) => name.startsWith('gifts-') && name !== cacheName)
+  await Promise.all(former.map((name) => caches.delete(name)))
+  await self.clients.claim()
+}
+
+/** The network alone answers a page. Without it, the offline page does. */
+async function navigate(request) {
+  try {
+    return await fetch(request)
+  } catch {
+    return (await caches.match(offlinePath, { cacheName })) ?? Response.error()
+  }
+}
+
+/** The name of a built file changes with its content: the one kept is always right. */
+async function asset(event) {
+  const { request } = event
+  // Opened first: a worker replaced in the meantime must not make its cache again.
+  const cache = await caches.open(cacheName)
+  const kept = await cache.match(request, { ignoreVary: true })
+  if (kept) return kept
+  const response = await fetch(request)
+  if (isKeepable(response)) event.waitUntil(cache.put(request, response.clone()).catch(() => {}))
+  return response
+}
+
+self.addEventListener('install', (event) => event.waitUntil(prepare()))
+self.addEventListener('activate', (event) => event.waitUntil(replaceFormer()))
+self.addEventListener('fetch', (event) => {
+  const { request } = event
+  const url = new URL(request.url)
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return
+  if (request.mode === 'navigate') event.respondWith(navigate(request))
+  else if (url.pathname.startsWith('/assets/') && !url.search) event.respondWith(asset(event))
+})

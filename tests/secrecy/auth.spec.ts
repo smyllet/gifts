@@ -302,6 +302,17 @@ test('Device and recovery links refuse a different Account and conceal invalid l
     wrongPage.assertStatus(403)
     wrongPage.assertTextIncludes(demoPeople[1].name)
     assert.notInclude(wrongPage.text(), demoPeople[0].name)
+    const wrongVisit = await client
+      .get(`/${kind}/${token}`)
+      .cookies(other)
+      .header('X-Inertia', 'true')
+      .header('X-Inertia-Version', '1')
+    wrongVisit.assertStatus(403)
+    wrongVisit.assertBodyContains({
+      component: 'auth/link_refused',
+      props: { title: `Session ouverte au nom de ${demoPeople[1].name}`, signsOut: true },
+    })
+    assert.notInclude(wrongVisit.text(), demoPeople[0].name)
     const wrongOptions = await requestOptions(client, endpoint, other)
     wrongOptions.assertStatus(403)
     const wrongAccept = await postWithSession(client, endpoint, other)
@@ -385,5 +396,26 @@ test('Administration actions return only their public result and reload protecte
     assert.notInclude(page.text(), 'CANARY-')
     assert.notInclude(page.text(), 'Nébuline Sureau')
     assert.notInclude(page.text(), 'Pervenche du soir')
+  }
+})
+
+test('The files of the installed app are the same for everyone, without a session', async ({
+  assert,
+  client,
+}) => {
+  const cookies = sessionCookies(await demoSession(client, demoPeople[1]))
+  for (const path of ['/manifest.webmanifest', '/sw.js', '/offline']) {
+    const guest = await client.get(path)
+    const member = await client.get(path).cookies(cookies)
+    for (const response of [guest, member]) {
+      response.assertStatus(200)
+      assert.isUndefined(response.header('set-cookie'))
+      assert.equal(response.text(), guest.text())
+      assert.notInclude(response.text(), demoPeople[1].name)
+    }
+    assert.equal(
+      member.header('content-security-policy')!.replaceAll(/nonce-[^']+/g, ''),
+      guest.header('content-security-policy')!.replaceAll(/nonce-[^']+/g, '')
+    )
   }
 })

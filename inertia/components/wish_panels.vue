@@ -3,7 +3,7 @@ import { router } from '@inertiajs/vue3'
 import { nextTick, ref } from 'vue'
 import AdminAction from '~/components/admin_action.vue'
 import WishForm from '~/components/wish_form.vue'
-import { jsonRequest } from '~/composables/json_request'
+import { failureText, jsonRequest } from '~/composables/json_request'
 import type { WishEdit } from '~/types'
 
 /** The actions on the Wishes of a page: one form and one confirmation for all of them. */
@@ -33,8 +33,8 @@ async function change(url: string, body: Record<string, boolean>) {
     const result = await response.json()
     props.announce(result.message ?? props.labels.failure)
     if (response.ok) router.reload()
-  } catch {
-    props.announce(props.labels.failure!)
+  } catch (reason) {
+    props.announce(failureText(reason, props.labels.failure!))
   }
 }
 

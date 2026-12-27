@@ -7,6 +7,9 @@ import { resolvePageComponent } from '@adonisjs/inertia/helpers'
 import { admitPage, reportPage } from '~/account_history'
 import { endSharedView, shownEntry } from '~/shared_view'
 
+// Refused by some private windows: the application works without it.
+if (import.meta.env.PROD) navigator.serviceWorker?.register('/sw.js').catch(() => {})
+
 if (document.querySelector('meta[name=clear-guest-history]')) {
   router.clearHistory()
   // The missing page is the same for all: the browser alone knows what this address showed it. A

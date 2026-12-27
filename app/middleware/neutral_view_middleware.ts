@@ -1,6 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
-import { isLivenessRoute } from '#middleware/session_middleware'
+import { isStatelessRoute } from '#middleware/session_middleware'
 import { alignCopies } from '#services/neutral_view'
 import { toSameAddress } from '#services/return_path'
 
@@ -10,7 +10,7 @@ import { toSameAddress } from '#services/return_path'
  */
 export default class NeutralViewMiddleware {
   async handle(ctx: HttpContext, next: NextFn) {
-    if (isLivenessRoute(ctx) || !ctx.auth.isAuthenticated) return next()
+    if (isStatelessRoute(ctx) || !ctx.auth.isAuthenticated) return next()
     if (['GET', 'HEAD'].includes(ctx.request.method()) && (await alignCopies(ctx)))
       return toSameAddress(ctx)
     return next()

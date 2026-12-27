@@ -1,0 +1,9 @@
+{
+  "title": "Ajouter {brand} à l’écran d’accueil",
+  "iphone_open": "Ouvre cette page dans Safari.",
+  "iphone_share": "Touche « Partager ». Si tu ne le vois pas, touche d’abord « … ».",
+  "iphone_add": "Choisis « Sur l’écran d’accueil », puis « Ajouter ».",
+  "iphone_note": "Ouvre ensuite {brand} depuis l’écran d’accueil et reconnecte-toi une fois, avec ton visage, ton empreinte ou ton code.",
+  "android_menu": "Ouvre le menu « ⋮ » de ton navigateur.",
+  "android_add": "Choisis « Ajouter à l’écran d’accueil », puis confirme."
+}

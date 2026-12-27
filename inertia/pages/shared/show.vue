@@ -9,7 +9,7 @@ import DialogContent from '~/components/ui/dialog/dialog_content.vue'
 import DialogTitle from '~/components/ui/dialog/dialog_title.vue'
 import ReceivedStatus from '~/components/received_status.vue'
 import WishVisit from '~/components/wish_visit.vue'
-import { jsonRequest } from '~/composables/json_request'
+import { failureText, jsonRequest, NetworkError } from '~/composables/json_request'
 import { endSharedView } from '~/shared_view'
 import type { PersonAppearance, SharedWish } from '~/types'
 
@@ -53,13 +53,16 @@ let opener: HTMLElement | null = null
 /** The link can be dead by now: only a whole page says so. */
 function reload() {
   let done = false
-  return new Promise<boolean>((resolve) => {
+  return new Promise<boolean>((resolve, reject) => {
     router.reload({
       onHttpException: () => {
         window.location.reload()
         return false
       },
-      onNetworkError: () => false,
+      onNetworkError: () => {
+        reject(new NetworkError())
+        return false
+      },
       onSuccess: () => (done = true),
       onFinish: () => resolve(done),
     })
@@ -84,15 +87,16 @@ async function answer(value: Answer) {
   // Nothing revealed is left on screen: the guard would only load the page once more.
   if (hidden.value) window.accountGuard.show(props.accountMarker, props.neutral?.active, null)
   let done = false
+  let failure = props.labels.failure!
   try {
     const response = await send(value)
     if (response.status === 404) return window.location.reload()
     done = response.ok && (await reload())
-  } catch {
-    // Said below.
+  } catch (cause) {
+    failure = failureText(cause, failure)
   }
   busy.value = false
-  if (!done) error.value = props.labels.failure!
+  if (!done) error.value = failure
   await nextTick()
   const next = done ? (hide.value ?? yes.value)?.$el : null
   if (next) next.focus()

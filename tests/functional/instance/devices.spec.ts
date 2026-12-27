@@ -190,6 +190,36 @@ test('Device code validity checks share an IP quota for pages and registration o
   await limiter.clear(['memory'])
 })
 
+test('AUTH-13 a code typed in the form counts once and keeps its message once refused', async ({
+  assert,
+  client,
+}) => {
+  const { default: limiter } = await import('@adonisjs/limiter/services/main')
+  await limiter.clear(['memory'])
+  const visit = () =>
+    client
+      .get('/device')
+      .qs({ code: 'abcde fghjk' })
+      .header('Accept', 'text/html, application/xhtml+xml')
+      .header('X-Inertia', 'true')
+      .header('X-Inertia-Version', '1')
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const refused = await visit()
+    refused.assertStatus(404)
+    refused.assertHeader('x-inertia', 'true')
+    refused.assertHeader('referrer-policy', 'no-referrer')
+    refused.assertBodyContains({
+      component: 'auth/link_refused',
+      url: '/device/ABCDEFGHJK',
+      props: { title: 'Ce lien n’est plus valable' },
+    })
+  }
+  const limited = await visit()
+  limited.assertStatus(429)
+  assert.deepEqual(limited.body(), { message: 'Trop de tentatives. Réessaie dans un instant.' })
+  await limiter.clear(['memory'])
+})
+
 test('Device links record the connected Person as creator on every issuance', async ({
   assert,
   client,

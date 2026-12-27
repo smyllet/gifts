@@ -13,7 +13,7 @@ import { avatarColors, avatarShapes } from '~/avatar_palette'
 import type { AvatarLabels, NeutralView, PersonAppearance } from '~/types'
 import Input from '~/components/ui/input.vue'
 import Status from '~/components/ui/status.vue'
-import { jsonRequest } from '~/composables/json_request'
+import { failureText, jsonRequest } from '~/composables/json_request'
 
 const props = defineProps<{
   title: string
@@ -214,8 +214,8 @@ async function submit() {
         },
       })
     }
-  } catch {
-    if (stillOpen()) error.value = props.labels.failure!
+  } catch (reason) {
+    if (stillOpen()) error.value = failureText(reason, props.labels.failure!)
   } finally {
     if (stillOpen()) {
       busy.value = false

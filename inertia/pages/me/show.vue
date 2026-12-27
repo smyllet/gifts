@@ -20,12 +20,14 @@ import {
   UserRoundCog,
 } from 'lucide-vue-next'
 import { nextTick, ref } from 'vue'
-import { jsonRequest } from '~/composables/json_request'
+import { failureText, jsonRequest } from '~/composables/json_request'
 import { appShell } from '~/composables/app_shell'
 import PersonAvatar from '~/components/person_avatar.vue'
 import AdminAction from '~/components/admin_action.vue'
+import InstallHelpCard from '~/components/install_help.vue'
 import ManagerList from '~/components/manager_list.vue'
 import type {
+  InstallHelp,
   ManagerChoice,
   ManagerEntry,
   AvatarLabels,
@@ -62,6 +64,7 @@ const props = defineProps<
     managerStoreUrl: string
     managerLabels: Record<string, string>
     labels: Record<string, string>
+    installHelp: InstallHelp | null
   }
 >()
 
@@ -187,8 +190,8 @@ async function submit() {
         },
       })
     }
-  } catch {
-    if (isCurrent()) error.value = props.labels.failure!
+  } catch (reason) {
+    if (isCurrent()) error.value = failureText(reason, props.labels.failure!)
   } finally {
     if (isCurrent()) {
       busy.value = false
@@ -310,6 +313,7 @@ async function submit() {
           </li>
         </Card>
       </section>
+      <InstallHelpCard v-if="installHelp" :help="installHelp" />
       <section class="device-fields" aria-labelledby="my-managers">
         <div class="section-header">
           <h2 id="my-managers" tabindex="-1">{{ managerLabels.my_managers }}</h2>

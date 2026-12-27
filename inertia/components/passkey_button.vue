@@ -8,7 +8,7 @@ import {
   startRegistration,
 } from '@simplewebauthn/browser'
 import { nextTick, onMounted, ref } from 'vue'
-import { jsonRequest } from '~/composables/json_request'
+import { failureText, jsonRequest } from '~/composables/json_request'
 
 const props = defineProps<{
   mode: 'login' | 'register'
@@ -68,7 +68,7 @@ async function submit() {
     ) {
       failureMessage.value = props.alreadyRegistered
     }
-    failureMessage.value ||= props.failure
+    failureMessage.value ||= failureText(error, props.failure)
     await nextTick()
     alert.value?.focus()
   } finally {

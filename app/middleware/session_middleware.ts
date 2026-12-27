@@ -6,8 +6,16 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import SessionMiddleware from '@adonisjs/session/session_middleware'
 
-export function isLivenessRoute(ctx: HttpContext) {
-  return ctx.route?.name === 'health_checks.live' && ctx.route.pattern === '/health/live'
+const statelessRoutes: Record<string, string> = {
+  'health_checks.live': '/health/live',
+  'manifest.show': '/manifest.webmanifest',
+  'service_worker.show': '/sw.js',
+  'offline.show': '/offline',
+}
+
+/** Answers the same to everyone: it neither reads nor opens a session, and leaves no cookie. */
+export function isStatelessRoute({ route }: HttpContext) {
+  return Boolean(route?.name) && statelessRoutes[route!.name!] === route!.pattern
 }
 
 let resolveSessionConfig:
@@ -15,7 +23,7 @@ let resolveSessionConfig:
 
 export default class ApplicationSessionMiddleware {
   async handle(ctx: HttpContext, next: NextFn) {
-    if (isLivenessRoute(ctx)) {
+    if (isStatelessRoute(ctx)) {
       return next()
     }
 
