@@ -36,12 +36,12 @@ export async function createShareLink(trx: TransactionClientContract, listId: st
 }
 
 /** What the Recipient and their Managers know of the link. Nobody else learns that it exists. */
-export async function shareLink(ctx: HttpContext, client: QueryClientContract, listId: string) {
-  const row = await client.from('share_links').where('list_id', listId).select('token').first()
+export async function shareLink(ctx: HttpContext, client: QueryClientContract, list: List) {
+  const row = await client.from('share_links').where('list_id', list.id).select('token').first()
   const url = router.urlBuilder
-  const text = (key: string) => ctx.i18n.t(`share.${key}`)
+  const text = (key: string) => ctx.i18n.t(`share.${key}`, { name: list.name })
   return {
-    url: url.urlFor('share_links.store', { id: listId }),
+    url: url.urlFor('share_links.store', { id: list.id }),
     link: row
       ? new URL(url.urlFor('shared_lists.show', { token: row.token }), env.get('APP_URL')).href
       : null,
@@ -51,5 +51,7 @@ export async function shareLink(ctx: HttpContext, client: QueryClientContract, l
     copy: text('copy'),
     copied: text('copied'),
     revoke: text('revoke'),
+    revokeTitle: text('revoke_title'),
+    revokeHelp: text('revoke_help'),
   }
 }

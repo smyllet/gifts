@@ -1998,6 +1998,7 @@ a[href],
 
 .wish-heading {
   display: grid;
+  align-content: start;
   flex: 1;
   gap: 4px;
   min-width: 0;
@@ -2603,6 +2604,26 @@ a[href],
 .guest-ask p,
 .guest-ask .btn-pair {
   flex: 1 1 16rem;
+}
+
+.guest-ask.is-question {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+
+.guest-ask.is-question .btn-pair {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+
+@media (width >= 48rem) {
+  .guest-ask.is-question {
+    grid-template-columns: 1fr 1fr auto;
+  }
+
+  .guest-ask.is-question .btn-pair {
+    grid-area: auto;
+  }
 }
 
 .shared-page .wish-link {

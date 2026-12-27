@@ -9,14 +9,17 @@ import type { QueryClientContract, TransactionClientContract } from '@adonisjs/l
  *
  * `revealed_entry` names what a « Non » opened; it is empty after « Oui ». A page that shows Secrets
  * carries it, and the guard of the `<head>` only leaves it on screen while the browser holds the view
- * cookie of that entry, without the one that ends it. The latter outlives an answer that arrives late
- * and brings the former back. Neither gives any right: the server only reads the row.
+ * cookie of that entry, without the one that ends it, and until the time the page says. The one that
+ * ends outlives an answer that arrives late and brings the view back; the page can also write it alone,
+ * without a network. Neither gives any right: the server reads the row, and the second only hides.
  */
 export const visitorCookie = 'gifts-shared-visitor'
 export const viewCookie = 'gifts-shared-view'
 export const endedCookie = 'gifts-shared-ended'
 
 const answerAge = 60 * 60
+/** An answer opens nothing during its last instant, in milliseconds. */
+export const answerMargin = 1000
 const tokenPattern = /^[\w-]{43}$/
 const entryPattern = /^[0-9a-f-]{36}$/
 
@@ -38,35 +41,55 @@ function sendVisible(ctx: HttpContext, name: string, value: string, maxAge: numb
   ctx.response.plainCookie(name, value, options)
 }
 
-/** Only the time left counts: an answer about to end no longer opens a page. */
-function currentAnswer(client: QueryClientContract, id: string) {
-  return client
-    .query<Answer>()
-    .from('sessions')
-    .where('id', id)
-    .where('expires_at', '>', new Date(Date.now() + 1000))
-    .select('revealed_entry', 'expires_at')
-    .first()
+/**
+ * Every name this browser goes by: two first visits at once each give it one, in a cookie of its own.
+ * All count, so that neither hides what was answered under the other.
+ */
+function answerIds({ request }: HttpContext, link: Link) {
+  return Object.keys(request.cookiesList())
+    .filter((name) => name.startsWith(`${visitorCookie}-`))
+    .map((name) => name.slice(visitorCookie.length + 1))
+    .filter((visitor) => tokenPattern.test(visitor))
+    .map((visitor) => `${link.link_id}.${visitor}`)
 }
 
+/**
+ * The most careful answer of this browser: « Oui » first. An entry it says is over is no answer: it
+ * hid it without reaching the server. Only the time left counts: an answer about to end no longer
+ * opens a page.
+ */
 export async function givenAnswer(ctx: HttpContext, client: QueryClientContract, link: Link) {
-  const visitor = received(ctx, visitorCookie, tokenPattern)
-  return visitor ? currentAnswer(client, `${link.link_id}.${visitor}`) : null
+  const answers = await client
+    .query<Answer>()
+    .from('sessions')
+    .whereIn('id', answerIds(ctx, link))
+    .where('expires_at', '>', new Date(Date.now() + answerMargin))
+    .orderBy('revealed_entry')
+    .select('revealed_entry', 'expires_at')
+  const cookies = ctx.request.cookiesList()
+  return (
+    answers.find(
+      ({ revealed_entry: entry }) => !entry || !(`${endedCookie}-${entry}` in cookies)
+    ) ?? null
+  )
+}
+
+function endEntry(ctx: HttpContext, entry: string) {
+  sendVisible(ctx, `${endedCookie}-${entry}`, '1', answerAge)
 }
 
 /** Takes away what the browser may still show of an entry that is over. */
 export function endFormerView(ctx: HttpContext, entry: string | null = null) {
-  if (!tokenPattern.test(ctx.params.token)) return
   const view = received(ctx, viewCookie, entryPattern)
   if (!view || view === entry) return
   ctx.response.clearCookie(viewCookie, { ...cookieOptions(ctx), httpOnly: false })
-  sendVisible(ctx, `${endedCookie}-${view}`, '1', answerAge)
+  endEntry(ctx, view)
 }
 
 /** What the browser of a Guest keeps along with the page it is about to receive. */
-export function sendAnswer(ctx: HttpContext, answer: Answer | null) {
-  if (!received(ctx, visitorCookie, tokenPattern))
-    ctx.response.plainCookie(visitorCookie, randomBytes(32).toString('base64url'), {
+export function sendAnswer(ctx: HttpContext, link: Link, answer: Answer | null) {
+  if (!answerIds(ctx, link).length)
+    ctx.response.plainCookie(`${visitorCookie}-${randomBytes(32).toString('base64url')}`, '1', {
       ...cookieOptions(ctx),
       encode: false,
     })
@@ -76,9 +99,21 @@ export function sendAnswer(ctx: HttpContext, answer: Answer | null) {
     sendVisible(ctx, viewCookie, entry, Math.floor((answer.expires_at - Date.now()) / 1000))
 }
 
+/** Forgets every « Non » of this browser, and what they opened. « Oui » hides already: it stays. */
+export async function takeBack(ctx: HttpContext, trx: TransactionClientContract, link: Link) {
+  const revealed = () =>
+    trx.from('sessions').whereIn('id', answerIds(ctx, link)).whereNotNull('revealed_entry')
+  const rows = await revealed().select('revealed_entry')
+  await revealed().delete()
+  endFormerView(ctx)
+  for (const { revealed_entry: entry } of rows)
+    if (entry !== received(ctx, viewCookie, entryPattern)) endEntry(ctx, entry)
+}
+
 /**
- * The most careful answer wins: a « Non » neither replaces a « Oui » nor makes a former « Non » last.
- * Any other answer than these three changes nothing. The caller has already written in `trx`.
+ * The most careful answer wins: a « Non » neither replaces a « Oui » nor makes a former « Non » last,
+ * and « Cacher » leaves a « Oui ». Any other answer than these three changes nothing. The caller has
+ * already written in `trx`.
  */
 export async function keepAnswer(
   ctx: HttpContext,
@@ -86,21 +121,17 @@ export async function keepAnswer(
   link: Link,
   answer: unknown
 ) {
-  const visitor = received(ctx, visitorCookie, tokenPattern)
-  if (!visitor || (answer !== 'yes' && answer !== 'no' && answer !== 'hide')) return
-  const id = `${link.link_id}.${visitor}`
-  const former = await currentAnswer(trx, id)
-  if (answer === 'no' && former) return
-  await trx.from('sessions').where('id', id).delete()
-  if (answer !== 'hide')
-    await trx.table('sessions').insert({
-      id,
-      data: '{}',
-      expires_at: new Date(Date.now() + answerAge * 1000),
-      share_link_id: link.link_id,
-      revealed_entry: answer === 'no' ? randomUUIDv7() : null,
-    })
-  endFormerView(ctx)
-  if (former?.revealed_entry)
-    sendVisible(ctx, `${endedCookie}-${former.revealed_entry}`, '1', answerAge)
+  const ids = answerIds(ctx, link)
+  if (!ids.length || (answer !== 'yes' && answer !== 'no' && answer !== 'hide')) return
+  if (answer === 'no' && (await givenAnswer(ctx, trx, link))) return
+  await takeBack(ctx, trx, link)
+  if (answer === 'hide') return
+  await trx.from('sessions').whereIn('id', ids).delete()
+  await trx.table('sessions').insert({
+    id: ids[0],
+    data: '{}',
+    expires_at: new Date(Date.now() + answerAge * 1000),
+    share_link_id: link.link_id,
+    revealed_entry: answer === 'no' ? randomUUIDv7() : null,
+  })
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3'
-import { EyeOff, Gift, Heart } from 'lucide-vue-next'
+import { EyeOff, Gift, Heart, X } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import PersonAvatar from '~/components/person_avatar.vue'
 import { Button } from '~/components/ui/button'
@@ -9,6 +9,7 @@ import DialogContent from '~/components/ui/dialog/dialog_content.vue'
 import DialogTitle from '~/components/ui/dialog/dialog_title.vue'
 import WishVisit from '~/components/wish_visit.vue'
 import { jsonRequest } from '~/composables/json_request'
+import { endSharedView } from '~/shared_view'
 import type { PersonAppearance, SharedWish } from '~/types'
 
 /** What someone without Account sees of a List. Who sees it in the application never gets here. */
@@ -22,7 +23,7 @@ const props = defineProps<{
   date: string
   countdown: string | null
   wishes: SharedWish[]
-  question: { text: string; yes: string; no: string } | null
+  question: { text: string; yes: string; no: string; close: string } | null
   answerUrl: string
   secrets: { taken: string[] } | null
   notice: { taken: string; help: string; hide: string | null } | null
@@ -38,6 +39,8 @@ const busy = ref(false)
 const error = ref('')
 /** « Cacher » takes effect on screen before the server answers, and even if it never does. */
 const hidden = ref(false)
+/** Closing the question answers nothing: it comes back with the next page. */
+const dismissed = ref(false)
 const taken = computed(() => new Set(hidden.value ? [] : props.secrets?.taken))
 const yes = ref<InstanceType<typeof Button>>()
 const hide = ref<InstanceType<typeof Button>>()
@@ -75,6 +78,7 @@ async function answer(value: Answer) {
   busy.value = true
   error.value = ''
   hidden.value = value === 'hide'
+  if (hidden.value) endSharedView(props.answerUrl.replace(/\/answer$/, ''), props.revealed)
   await nextTick()
   // Nothing revealed is left on screen: the guard would only load the page once more.
   if (hidden.value) window.accountGuard.show(props.accountMarker, props.neutral?.active, null)
@@ -94,6 +98,13 @@ async function answer(value: Answer) {
   else if (document.activeElement === document.body) main.value?.focus()
 }
 
+function dismiss() {
+  if (busy.value) return
+  dismissed.value = true
+  error.value = ''
+  main.value?.focus()
+}
+
 async function open(wish: SharedWish, trigger: EventTarget | null) {
   opened.value = wish
   opener = trigger as HTMLElement
@@ -102,6 +113,8 @@ async function open(wish: SharedWish, trigger: EventTarget | null) {
 }
 
 function onClose() {
+  const focused = document.activeElement
+  if (focused && focused !== document.body && !dialog.value?.element?.contains(focused)) return
   opener?.focus()
 }
 
@@ -141,7 +154,12 @@ onUnmounted(() => window.removeEventListener('pagehide', onPageHide))
         </p>
       </div>
     </div>
-    <Card v-if="question" class="guest-ask" role="group" aria-labelledby="question">
+    <Card
+      v-if="question && !dismissed"
+      class="guest-ask is-question"
+      role="group"
+      aria-labelledby="question"
+    >
       <p id="question">
         <strong>{{ question.text }}</strong>
       </p>
@@ -159,6 +177,16 @@ onUnmounted(() => window.removeEventListener('pagehide', onPageHide))
           {{ question.no }}
         </Button>
       </div>
+      <Button
+        type="button"
+        size="icon"
+        variant="ghost"
+        :aria-label="question.close"
+        :aria-disabled="busy"
+        @click="dismiss"
+      >
+        <X aria-hidden="true" />
+      </Button>
     </Card>
     <Card v-else-if="notice" class="guest-ask">
       <p v-if="!hidden">{{ notice.help }}</p>

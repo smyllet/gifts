@@ -1,18 +1,22 @@
 import { mock } from 'node:test'
 import { test } from '@japa/runner'
-import type { ApiClient } from '@japa/api-client'
+import type { ApiClient, ApiResponse } from '@japa/api-client'
+import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import env from '#start/env'
+import { SecrecyService } from '#secrecy/secrecy_service'
 import { demoPeople } from '#services/demo_account'
 import { cookieJar, enterNeutralView } from '#tests/helpers/browser'
 import { appoint, makeGroup, makeList, makePerson, pageProps } from '#tests/helpers/lists'
 import { managerSession } from '#tests/helpers/managers'
 import { clearPeople, makeReservation } from '#tests/helpers/reservations'
 import {
+  type Browser,
   expectStatus,
   makeShareLink,
   reply,
+  receivedCookies,
   secretsOf,
   sharedPage,
   sharingOf,
@@ -25,6 +29,8 @@ const unknown = '019b3f42-8500-7010-8000-00000000dead'
 const noLink = `/p/${'A'.repeat(43)}`
 
 const links = () => db.from('share_links').select('id', 'list_id', 'token')
+const visitorsOf = (browser: Browser) =>
+  Object.keys(browser.cookies()).filter((name) => name.startsWith('gifts-shared-visitor'))
 const tokenOf = (link: string | null) => new URL(link!).pathname
 
 /** The List of Léa: Paul reserved the teapot, Papy bought the kettle, and the lamp is free. */
@@ -55,6 +61,7 @@ const sharedProps = [
   'secrets',
   'notice',
   'revealed',
+  'revealedFor',
   'neutral',
   'labels',
   'wishLabels',
@@ -210,6 +217,39 @@ test.group('Sharing links', (group) => {
       await expectStatus(owner.send(method, `/lists/${old}/share-link`), 409)
   })
 
+  test('SHR-1 a Manager neither creates nor revokes the link in the neutral view', async ({
+    assert,
+    client,
+  }) => {
+    const { owner, author, member, papy, list, group: rives } = await surpriseScene(client)
+    const theirs = await makeList(papy, [rives])
+    const url = `/lists/${theirs}/share-link`
+    const neutral = await enterNeutralView(client, author.cookies, `/lists/${theirs}`)
+    const refuse = async (method: 'post' | 'delete') => {
+      const refused = await cookieJar(client, neutral).send(method, url)
+      refused.assertStatus(409)
+      refused.assertBody({
+        message: 'La vue neutre est activée dans ce navigateur : rien n’a changé.',
+      })
+    }
+    await refuse('post')
+    assert.lengthOf(await links(), 0)
+    await makeShareLink(theirs)
+    await refuse('delete')
+    assert.lengthOf(await links(), 1)
+
+    // The right comes first, and the Recipient has nothing to hide from themself.
+    const zoes = cookieJar(
+      client,
+      await enterNeutralView(client, member.cookies, `/lists/${theirs}`)
+    )
+    await expectStatus(zoes.send('post', url), 403)
+    await expectStatus(zoes.send('delete', `/lists/${unknown}/share-link`), 404)
+    const leas = cookieJar(client, await enterNeutralView(client, owner.cookies, '/gifts'))
+    await expectStatus(leas.send('post', `/lists/${list}/share-link`), 200)
+    await expectStatus(leas.send('delete', `/lists/${list}/share-link`), 200)
+  })
+
   test('SHR-2 before any answer the page asks the question and holds no Secret', async ({
     assert,
     client,
@@ -361,6 +401,127 @@ test.group('Sharing links', (group) => {
     assert.notProperty(browser.cookies(), `gifts-shared-ended-${next.revealed}`)
   })
 
+  test('SHR-5 two first visits at once lose no « Oui »', async ({ assert, client }) => {
+    const { path } = await givenList(client)
+    const browser = cookieJar(client)
+    const [first, second] = [await browser.ask('get', path), await browser.ask('get', path)]
+    browser.receive(first)
+    await expectStatus(browser.send('post', `${path}/answer`, { answer: 'yes' }), 204)
+    browser.receive(second)
+    const settled = await sharedPage(client, browser, path)
+    assert.isNull(settled.question)
+    // From the page that came last, which still asks.
+    await expectStatus(browser.send('post', `${path}/answer`, { answer: 'no' }), 204)
+    const props = await sharedPage(client, browser, path)
+    assert.isNull(props.secrets)
+    assert.isNull(props.question)
+    assert.lengthOf(visitorsOf(browser), 2)
+  })
+
+  test('SHR-5 two first visits at once hide every answer', async ({ assert, client }) => {
+    const { path } = await givenList(client)
+    const browser = cookieJar(client)
+    const [first, second] = [await browser.ask('get', path), await browser.ask('get', path)]
+    browser.receive(first)
+    await browser.send('post', `${path}/answer`, { answer: 'no' })
+    browser.receive(second)
+    assert.isNotNull(await secretsOf(client, browser, path))
+    await browser.send('post', `${path}/answer`, { answer: 'hide' })
+    assert.isNull(await secretsOf(client, browser, path))
+    await browser.send('post', `${path}/answer`, { answer: 'no' })
+    assert.isNotNull(await secretsOf(client, browser, path))
+    await browser.send('post', `${path}/answer`, { answer: 'yes' })
+    assert.isNull(await secretsOf(client, browser, path))
+    assert.isNull(await db.from('sessions').whereNotNull('revealed_entry').first())
+  })
+
+  test('SHR-5 a « Non » still on its way when « Oui » comes reveals nothing', async ({
+    assert,
+    client,
+  }) => {
+    const { path } = await givenList(client)
+    const browser = cookieJar(client)
+    const [first, second] = [await browser.ask('get', path), await browser.ask('get', path)]
+    browser.receive(first)
+    const early = cookieJar(client)
+    early.receive(second)
+    browser.receive(second)
+    await browser.send('post', `${path}/answer`, { answer: 'yes' })
+    // Sent before the browser had its other name.
+    await expectStatus(early.send('post', `${path}/answer`, { answer: 'no' }), 204)
+    const props = await sharedPage(client, browser, path)
+    assert.isNull(props.secrets)
+    assert.isNull(props.question)
+  })
+
+  test('SHR-5 « Cacher » ends a page the browser has yet to receive', async ({
+    assert,
+    client,
+  }) => {
+    const { path } = await givenList(client)
+    const browser = cookieJar(client)
+    await reply(browser, path, 'no')
+    const late = await browser.ask('get', path)
+    await browser.send('post', `${path}/answer`, { answer: 'hide' })
+    browser.receive(late)
+    const entry = browser.cookies()['gifts-shared-view']
+    assert.isString(entry)
+    assert.property(browser.cookies(), `gifts-shared-ended-${entry}`)
+  })
+
+  test('SHR-5 « Cacher » from an old page leaves a « Oui » in place', async ({
+    assert,
+    client,
+  }) => {
+    const { path } = await givenList(client)
+    const browser = cookieJar(client)
+    for (const answer of ['no', 'yes', 'hide', 'no']) await reply(browser, path, answer)
+    const props = await sharedPage(client, browser, path)
+    assert.isNull(props.secrets)
+    assert.isNull(props.question)
+  })
+
+  test('SHR-5 what the browser says is over is not shown, though the server never heard of it', async ({
+    assert,
+    client,
+  }) => {
+    const { path } = await givenList(client)
+    const browser = cookieJar(client)
+    await reply(browser, path, 'no')
+    const { revealed } = await sharedPage(client, browser, path)
+    // What the page keeps on « Cacher les réservations » without a network.
+    const offline = cookieJar(client, {
+      ...browser.cookies(),
+      [`gifts-shared-ended-${revealed}`]: '1',
+    })
+    const props = await sharedPage(client, offline, path)
+    assert.isNull(props.secrets)
+    assert.isNull(props.revealed)
+    assert.isNotNull(props.question)
+    await reply(offline, path, 'no')
+    const next = await sharedPage(client, offline, path)
+    assert.isNotNull(next.secrets)
+    assert.notEqual(next.revealed, revealed)
+  })
+
+  test('SHR-5 the page says how long it may stay on screen, and never too long', async ({
+    assert,
+    client,
+  }) => {
+    const { path } = await givenList(client)
+    const browser = cookieJar(client)
+    mock.timers.enable({ apis: ['Date'], now: Date.now() })
+    const before = await sharedPage(client, browser, path)
+    assert.isNull(before.revealedFor)
+    await reply(browser, path, 'no')
+    mock.timers.tick(40 * 60_000)
+    const { revealedFor } = await sharedPage(client, browser, path)
+    assert.isAbove(revealedFor, 19 * 60_000)
+    assert.isAtMost(revealedFor, 20 * 60_000)
+    mock.timers.tick(revealedFor)
+    assert.isNull(await secretsOf(client, browser, path))
+  })
+
   test('SHR-5 an answer without the identifier of a browser is not kept', async ({
     assert,
     client,
@@ -368,10 +529,11 @@ test.group('Sharing links', (group) => {
     const { path } = await givenList(client)
     const browser = cookieJar(client)
     await browser.send('get', path)
-    browser.forget(['gifts-shared-visitor'])
+    browser.forget(visitorsOf(browser))
     await expectStatus(browser.send('post', `${path}/answer`, { answer: 'no' }), 204)
     assert.isNull(await secretsOf(client, browser, path))
-    const forged = { ...browser.cookies(), 'gifts-shared-visitor': 'x' }
+    browser.forget(visitorsOf(browser))
+    const forged = { ...browser.cookies(), 'gifts-shared-visitor-x': '1' }
     const other = cookieJar(client, forged)
     await expectStatus(other.send('post', `${path}/answer`, { answer: 'no' }), 204)
     assert.isNull(await secretsOf(client, other, path))
@@ -472,10 +634,69 @@ test.group('Sharing links', (group) => {
     const { path, owner, list } = await givenList(client)
     const browser = cookieJar(client)
     await reply(browser, path, 'no')
-    const { 'gifts-shared-visitor': visitor } = browser.cookies()
-    const signedIn = cookieJar(client, { ...owner.cookies, 'gifts-shared-visitor': visitor! })
+    const signedIn = cookieJar(client, { ...browser.cookies(), ...owner.cookies })
     const { path: landed } = await signedIn.open(path)
     assert.equal(landed, `/lists/${list}`)
+  })
+
+  test('SHR-6 an Account that opens the link takes back what this browser was shown')
+    .with([{ who: 'owner' as const }, { who: 'member' as const }, { who: 'boss' as const }])
+    .run(async ({ assert, client }, { who }) => {
+      const scene = await givenList(client)
+      const { path } = scene
+      const guest = cookieJar(client)
+      await reply(guest, path, 'no')
+      const { revealed } = await sharedPage(client, guest, path)
+      assert.isString(revealed)
+      // The page revealed again just before arrives after everything else.
+      const late = await guest.ask('get', path)
+      const signedIn = cookieJar(client, { ...guest.cookies(), ...scene[who].cookies })
+      await signedIn.send('get', path)
+      const kept = Object.entries(signedIn.cookies()).filter(
+        ([name]) => !(name in scene[who].cookies)
+      )
+      const signedOut = cookieJar(client, Object.fromEntries(kept))
+      assert.notProperty(signedOut.cookies(), 'gifts-shared-view')
+      signedOut.receive(late)
+      assert.include(signedOut.cookies(), { [`gifts-shared-ended-${revealed}`]: '1' })
+      const props = await sharedPage(client, signedOut, path)
+      assert.isNull(props.secrets)
+      assert.isNotNull(props.question)
+      assert.isNull(await db.from('sessions').whereNotNull('revealed_entry').first())
+    })
+
+  test('SHR-6 an Account that opens the link leaves a « Oui » in place', async ({
+    assert,
+    client,
+  }) => {
+    const { path, owner } = await givenList(client)
+    const guest = cookieJar(client)
+    await reply(guest, path, 'yes')
+    await cookieJar(client, { ...guest.cookies(), ...owner.cookies }).send('get', path)
+    await guest.send('post', `${path}/answer`, { answer: 'no' })
+    const props = await sharedPage(client, guest, path)
+    assert.isNull(props.secrets)
+    assert.isNull(props.question)
+  })
+
+  test('SHR-6 the way to the List stays neutral when the address asks for it', async ({
+    assert,
+    client,
+  }) => {
+    const { owner, member, boss, list, path } = await givenList(client)
+    for (const query of ['?view=neutral', '?view', '?view=x', '?a=1&view=']) {
+      for (const { cookies } of [owner, member]) {
+        const answer = await client
+          .get(path + query)
+          .cookies(cookies)
+          .redirects(0)
+        answer.assertStatus(302)
+        answer.assertHeader('location', `/lists/${list}?view=neutral`)
+      }
+      // Who does not see the List stays here, where the same words hide the same things.
+      assert.isNull(await secretsOf(client, cookieJar(client, boss.cookies), path + query))
+    }
+    assert.isNotNull(await secretsOf(client, cookieJar(client, boss.cookies), path))
   })
 
   test('SHR-7 a dead link answers {who} like one that never was, on every route')
@@ -497,17 +718,25 @@ test.group('Sharing links', (group) => {
       const [old, lost] = [await makeShareLink(archived), await makeShareLink(deleted)]
       // They answered while the links were alive.
       const guests = cookieJar(client)
-      if (!signed) for (const path of [scene.path, old, lost]) await reply(guests, path, 'no')
+      if (!signed) {
+        for (const path of [old, lost, scene.path]) await reply(guests, path, 'no')
+        await sharedPage(client, guests, scene.path)
+      }
       await db.from('lists').where('id', archived).update({ archived_at: '2026-01-01' })
       await scene.owner.send('delete', `/lists/${deleted}`)
       await scene.owner.send('delete', `/lists/${scene.list}/share-link`)
       const browser = signed ? cookieJar(client, scene[signed].cookies) : guests
       await browser.send('get', '/login')
 
+      // Each address is asked for by the same browser, with the same cookies, at the same instant.
+      mock.timers.enable({ apis: ['Date'], now: Date.now() })
+      const cookies = browser.cookies()
+      if (!signed) assert.property(cookies, 'gifts-shared-view')
       const ask = async (path: string) => {
-        const answer = await browser.send('post', `${path}/answer`, { answer: 'no' })
-        const picture = await browser.send('get', `${path}/images/${image}/400`)
-        const page = await browser.send('get', path)
+        const same = cookieJar(client, cookies)
+        const answer = await same.ask('post', `${path}/answer`, { answer: 'no' })
+        const picture = await same.ask('get', `${path}/images/${image}/400`)
+        const page = await same.ask('get', path)
         for (const response of [answer, picture, page]) {
           response.assertStatus(404)
           response.assertHeader('referrer-policy', 'no-referrer')
@@ -520,7 +749,7 @@ test.group('Sharing links', (group) => {
           const { headers, ...rest } = comparable(response)
           // The count of requests of this browser goes down whatever it asks.
           delete headers['x-ratelimit-remaining']
-          return { ...rest, headers }
+          return { ...rest, headers, cookies: receivedCookies(response) }
         })
       }
       const never = await ask(noLink)
@@ -691,10 +920,7 @@ test.group('Sharing links', (group) => {
     refused.assertHeader('cache-control', 'private, no-store')
     assert.notInclude(refused.text(), 'Brumefête')
     const unknownToo = await client.get(noLink).redirects(0)
-    assert.equal(
-      unknownToo.text().replaceAll(/nonce="[^"]*"/g, ''),
-      refused.text().replaceAll(/nonce="[^"]*"/g, '')
-    )
+    assert.equal(comparable(unknownToo).body, comparable(refused).body)
   })
 
   test('SUR-8 a Surprise never shows by the link, whatever the answer', async ({
@@ -753,23 +979,49 @@ test.group('Sharing links', (group) => {
     assert.isNotNull(await db.from('reservations').where('giver_person_id', paul.id).first())
   })
 
-  test('The token of a link appears in no log', async ({ assert, client }) => {
+  test('The token of a link appears in no log, whatever fails', async ({ assert, client }) => {
     const { path } = await givenList(client)
-    const written: string[] = []
-    const write = process.stdout.write
+    const browser = cookieJar(client)
     const token = path.slice(3)
-    mock.method(process.stdout, 'write', (...args: Parameters<typeof write>) => {
-      written.push(String(args[0]))
-      return Reflect.apply(write, process.stdout, args)
-    })
+    const { pino } = await app.container.make('logger')
+    const written: string[] = []
+    const { level } = pino
+    // Before the transport, which writes from another thread.
+    const key = Object.getOwnPropertySymbols(pino).find((own) => own.description === 'pino.stream')!
+    const stream = Reflect.get(pino, key) as { write(line: string): void }
+    mock.method(stream, 'write', (line: string) => written.push(line))
+    pino.level = 'trace'
     try {
-      await client.get(path).redirects(0)
-      await client.get(`${path}/images/x/400`).redirects(0)
-      await client.get(`${path}/x`).redirects(0)
+      await browser.send('get', path)
+      await browser.send('post', `${path}/answer`, { answer: 'no' })
+      for (const address of ['/images/x/400', '/x', '?token', '/answer'])
+        await expectStatus(browser.send('get', path + address), address === '?token' ? 200 : 404)
+      for (const code of [undefined, 'SQLITE_BUSY']) {
+        const failure = Object.assign(new Error(`No answer for ${path}`), { code })
+        const broken = mock.method(SecrecyService, 'takenWishes', () => Promise.reject(failure))
+        await expectStatus(browser.send('get', path), 500)
+        broken.mock.restore()
+      }
     } finally {
+      pino.level = level
       mock.restoreAll()
     }
-    assert.notInclude(written.join(''), token)
+    const log = written.join('')
+    assert.include(log, 'Private link request failed')
+    assert.include(log, 'Database request failed')
+    assert.notInclude(log, token)
+  })
+
+  test('A comparison sees a nonce that moved', async ({ assert }) => {
+    const answer = (html: string) =>
+      comparable({ status: () => 200, headers: () => ({}), text: () => html } as ApiResponse).body
+    const [guarded, other] = [
+      '<script nonce="a"></script><script></script>',
+      '<script></script><script nonce="b"></script>',
+    ]
+    assert.notEqual(answer(guarded!), answer(other!))
+    assert.notEqual(answer(guarded!), answer(guarded!.replace('nonce="a"', '')))
+    assert.equal(answer(guarded!), answer(guarded!.replace('"a"', '"c"')))
   })
 })
 

@@ -181,3 +181,5 @@ L'application ajoute à `sessions` la colonne `neutral_entry` (texte, null), l'i
 La réponse d'un Invité à la question d'un [lien de partage](features/10-share-links.md) est une ligne de `sessions` à part, nommée `<lien>.<navigateur>`, avec deux colonnes de plus :
 - `share_link_id` (→ `share_links`, cascade, null) : le lien ; null pour toute autre session. Révoquer le lien efface ses réponses ;
 - `revealed_entry` (texte, null) : tiré au hasard à chaque « Non », null après « Oui ».
+
+Un navigateur peut porter plusieurs identifiants pour un lien ; le serveur les lit tous.

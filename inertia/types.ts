@@ -173,6 +173,8 @@ export type ShareLink = {
   copy: string
   copied: string
   revoke: string
+  revokeTitle: string
+  revokeHelp: string
 }
 export type SharedWish = {
   id: string

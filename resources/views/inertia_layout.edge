@@ -53,12 +53,21 @@
         /** What a Guest revealed on the page of a sharing link: the entry its cookies must name. */
         let entry = {{{ js.stringify(page.props.revealed ?? null) }}}
 
+        // When each entry is over, counted from the request of the page that names it, and not from its
+        // arrival. An entry only ever ends earlier.
+        const ends = {}
+        const limit = (revealed, lasts, asked) => {
+          if (revealed) ends[revealed] = Math.min(ends[revealed] ?? Infinity, asked + lasts)
+        }
+        limit(entry, {{{ js.stringify(page.props.revealedFor ?? null) }}}, performance.timeOrigin)
+
         // An answer that comes late brings back the cookie that shows an entry, never takes away the
         // one that ends it. Both stay on the address of the link.
         const isOver = (revealed) => {
           if (!revealed) return false
           const cookies = document.cookie.split('; ')
           return (
+            !(Date.now() < ends[revealed]) ||
             !cookies.includes(`gifts-shared-view=${revealed}`) ||
             cookies.includes(`gifts-shared-ended-${revealed}=1`) ||
             cookies.some((cookie) => cookie.startsWith('gifts-account-marker='))
@@ -77,9 +86,11 @@
           check,
           /**
            * A partial answer is merged into the page on screen: both must come from the same session.
-           * `address` is the one of the page to come: the tab can still be on the former one.
+           * `address` is the one of the page to come: the tab can still be on the former one. What it
+           * reveals `lasts` for so long from `asked`, when it was asked for.
            */
-          admits(marker, active, revealed, address) {
+          admits(marker, active, revealed, lasts, asked, address) {
+            limit(revealed, lasts, asked)
             if (!isCurrent(marker) || (marker && shown && marker !== shown)) leave(marker)
             else if (strays(active) || isOver(revealed)) askAgain(address)
             else return true

@@ -74,7 +74,7 @@ export default class ListsController {
             selectedGroups: groups.map((group) => group.id),
           }
         : null,
-      share: editable ? await shareLink(ctx, trx, list.id) : null,
+      share: editable ? await shareLink(ctx, trx, list) : null,
       removal: changes
         ? {
             url: url.urlFor('lists.destroy', { id: list.id }),

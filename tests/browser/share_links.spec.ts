@@ -2,7 +2,7 @@
 import { randomUUIDv7 } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from '@japa/runner'
-import type { BrowserContext, Page } from 'playwright'
+import type { BrowserContext, Locator, Page } from 'playwright'
 import { production } from '../bootstrap.js'
 import {
   card,
@@ -11,6 +11,8 @@ import {
   phone,
   seriousViolations,
   shareList,
+  signIn,
+  signOut,
   tabTo,
   walkBack,
 } from './gifts.js'
@@ -33,13 +35,13 @@ async function watchForGifts(page: Page) {
   return sightings
 }
 
-/** The List of a Person without Account, whose « Lanterne » is taken, and its sharing link. */
-function sharedList(key: string) {
-  const [owner, giver] = [`Oursonne-${key}`, `Tisserand-${key}`]
+/** A List whose « Lanterne » is taken, and its sharing link. Without `known`, its Recipient has no Account. */
+function sharedList(key: string, known?: string) {
+  const [owner, giver] = [known ?? `Oursonne-${key}`, `Tisserand-${key}`]
   using fixture = new DatabaseSync(production.databasePath)
   fixture.exec('DELETE FROM rate_limits')
   const person = fixture.prepare('INSERT INTO people (id, name) VALUES (?, ?)')
-  for (const name of [owner, giver]) person.run(randomUUIDv7(), name)
+  for (const name of known ? [giver] : [owner, giver]) person.run(randomUUIDv7(), name)
   const { list, lantern } = shareList(key, owner, [giver])
   const [listId, lanternId] = [list, lantern].map((url) => url.split('/').at(-1)!)
   fixture
@@ -60,14 +62,14 @@ function sharedList(key: string) {
 }
 
 /** A guest on the page of the link, with what their console reports. */
-async function visitor(context: BrowserContext, link: string) {
+async function visitor(context: BrowserContext, link: string, title: string | null = 'Solstice') {
   const page = await context.newPage()
   page.setDefaultTimeout(8000)
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (entry) => entry.type() === 'error' && errors.push(entry.text()))
   await page.goto(link)
-  await page.getByRole('heading', { level: 1, name: 'Solstice' }).waitFor()
+  if (title) await page.getByRole('heading', { level: 1, name: title }).waitFor()
   return { page, errors }
 }
 
@@ -79,6 +81,32 @@ const taken = (page: Page) => card(page, 'Lanterne').getByText('Déjà réservé
 async function reveal(page: Page) {
   await no(page).click()
   await taken(page).waitFor()
+}
+
+/** Leaves this long to every answer given to the link, and returns when the last one ends. */
+function shorten(listId: string, seconds: number) {
+  using fixture = new DatabaseSync(production.databasePath)
+  const ends = Date.now() + seconds * 1000
+  const { changes } = fixture
+    .prepare(
+      'UPDATE sessions SET expires_at = ? WHERE share_link_id = (SELECT id FROM share_links WHERE list_id = ?)'
+    )
+    .run(ends, listId)
+  if (!changes) throw new Error('No answer to shorten')
+  return ends
+}
+
+const enlarge = (page: Page) =>
+  page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+
+/** Waits until `target` is whole on screen. */
+async function inSight(target: Locator) {
+  await target.waitFor()
+  const element = await target.elementHandle()
+  await target.page().waitForFunction((shown) => {
+    const { top, bottom } = shown!.getBoundingClientRect()
+    return top >= 0 && bottom <= innerHeight
+  }, element)
 }
 
 test('SHR-11 nothing is revealed again once the reservations are hidden, not even by Back', async ({
@@ -207,17 +235,139 @@ test('SHR-11 a revealed page left open hides itself once its hour is over', asyn
   assert,
   browserContext,
 }) => {
-  const { link } = sharedList('9007')
+  const { link, listId } = sharedList('9007')
   const { page } = await visitor(browserContext, link)
   await reveal(page)
-  {
-    using fixture = new DatabaseSync(production.databasePath)
-    fixture.exec('UPDATE sessions SET expires_at = 0 WHERE share_link_id IS NOT NULL')
-  }
-  // The browser drops its copy when the hour is over, which is all the page waits for.
-  await browserContext.clearCookies({ name: 'gifts-shared-view' })
+  shorten(listId, 5)
+  await page.reload()
+  await taken(page).waitFor()
+  // Without being looked at, clicked or loaded.
   await no(page).waitFor()
   assert.notMatch(await page.content(), /déjà réservé/i)
+})
+
+test('SHR-11 a page revealed in time that comes once the hour is over is never shown, {how}')
+  .with([
+    { key: '900e', how: 'opened anew', whole: true },
+    { key: '900f', how: 'read again by a page left open', whole: false },
+  ])
+  .run(async ({ assert, browserContext }, { key, whole }) => {
+    const { link, path, listId } = sharedList(key)
+    const { page } = await visitor(browserContext, link)
+    const { page: late } = await visitor(browserContext, link)
+    await reveal(page)
+    const sightings = await watchForGifts(late)
+    const ends = shorten(listId, 5)
+    const held = production.holdAnswer(path)
+    // The page left open asks « Non » again, then reads itself again.
+    const arriving = whole ? late.reload() : no(late).click()
+    assert.include(await held.prepared, whole ? 'Déjà réservé' : '"taken":["')
+    await page.waitForFunction((end) => Date.now() > end, ends)
+    held.release()
+    await arriving.catch(() => null)
+    await no(late).waitFor()
+    await late.waitForLoadState('networkidle')
+    assert.notInclude(await late.content(), 'Déjà réservé')
+    assert.deepEqual(sightings.slice(0, 1), [])
+  })
+
+test('SHR-11 « Oui » holds in a tab opened at the same time as the first one', async ({
+  assert,
+  browserContext,
+}) => {
+  const { link, path } = sharedList('9010')
+  const second = await browserContext.newPage()
+  const held = production.holdAnswer(path)
+  const arriving = second.goto(link)
+  await held.prepared
+  // The browser asks twice for one address, but not at once: this one differs.
+  const { page } = await visitor(browserContext, `${link}?first`)
+  await yes(page).click()
+  await yes(page).waitFor({ state: 'detached' })
+  held.release()
+  await arriving
+  const sightings = await watchForGifts(second)
+  await no(second).click()
+  await no(second).waitFor({ state: 'detached' })
+  await second.waitForLoadState('networkidle')
+  for (const tab of [page, second]) {
+    await tab.reload()
+    await card(tab, 'Lanterne').waitFor()
+    assert.notMatch(await tab.content(), /réservé/i)
+    assert.equal(await no(tab).count(), 0)
+  }
+  assert.deepEqual(sightings, [])
+})
+
+test('SHR-11 nothing is revealed again once hidden without a network', async ({
+  assert,
+  browserContext,
+}) => {
+  const { link } = sharedList('9011')
+  const { page } = await visitor(browserContext, link)
+  await reveal(page)
+  await page.goto(`${production.httpsUrl}/login`)
+  await page.goto(link)
+  await taken(page).waitFor()
+  await browserContext.setOffline(true)
+  await hide(page).click()
+  await page.getByText('L’action a échoué. Réessaie.').waitFor()
+  await browserContext.setOffline(false)
+  const sightings = await watchForGifts(page)
+  assert.isAbove(await walkBack(page), 1)
+  await page.goto(link)
+  await no(page).waitFor()
+  const { page: next } = await visitor(browserContext, link)
+  await no(next).waitFor()
+  assert.deepEqual(sightings.slice(0, 1), [])
+})
+
+test('SHR-11 a link that died leaves nothing revealed behind it', async ({
+  assert,
+  browserContext,
+}) => {
+  const { link, listId } = sharedList('9012')
+  const { page } = await visitor(browserContext, link)
+  await reveal(page)
+  await page.goto(`${production.httpsUrl}/login`)
+  {
+    using fixture = new DatabaseSync(production.databasePath)
+    fixture.prepare('DELETE FROM share_links WHERE list_id = ?').run(listId)
+  }
+  const { page: dead } = await visitor(browserContext, `${production.httpsUrl}/login`, null)
+  await dead.goto(link)
+  await dead.getByText('Page introuvable').waitFor()
+  await dead.waitForLoadState('networkidle')
+  const names = await browserContext.cookies(link)
+  assert.isFalse(names.some(({ name }) => name === 'gifts-shared-view'))
+  assert.isTrue(names.some(({ name }) => name.startsWith('gifts-shared-ended-')))
+  const sightings = await watchForGifts(page)
+  await page.goBack()
+  await page.getByText('Page introuvable').waitFor()
+  assert.deepEqual(sightings.slice(0, 1), [])
+})
+
+test('SHR-6 the Recipient who opens the link takes back what this browser was shown', async ({
+  assert,
+  browserContext,
+}) => {
+  const owner = 'Oursonne-9013'
+  const { page: account } = await member(assert, browserContext, owner)
+  await signOut(account)
+  const { link, list } = sharedList('9013', owner)
+  const { page } = await visitor(browserContext, link)
+  await reveal(page)
+  await page.goto(`${production.httpsUrl}/login`)
+  await signIn(account, owner)
+  const sightings = await watchForGifts(page)
+  await page.goto(link)
+  await page.waitForURL(list)
+  await page.getByRole('heading', { level: 1, name: 'Solstice' }).waitFor()
+  await signOut(account)
+  await page.goto(link)
+  await no(page).waitFor()
+  await walkBack(page)
+  assert.deepEqual(sightings.slice(0, 1), [])
 })
 
 test('SHR-11 the reservations stay hidden when « Cacher » fails, and the page says so', async ({
@@ -307,6 +457,53 @@ test('The keyboard answers, opens a Wish and hides the reservations', async ({
   assert.deepEqual(errors, [])
 })
 
+test('The question closes without an answer and comes back with the page', async ({
+  assert,
+  browserContext,
+}) => {
+  const { link } = sharedList('9014')
+  const { page, errors } = await visitor(browserContext, link)
+  const sent: string[] = []
+  page.on('request', (request) => request.method() === 'POST' && sent.push(request.url()))
+  await tabTo(page.getByRole('button', { name: 'Fermer la question' }))
+  await page.keyboard.press('Enter')
+  await no(page).waitFor({ state: 'detached' })
+  await page.locator('#main-content:focus').waitFor()
+  assert.notMatch(await page.content(), /réservé/i)
+  await tabTo(page.getByRole('button', { name: 'Lanterne', exact: true }))
+  await page.reload()
+  await no(page).waitFor()
+  assert.deepEqual(sent, [])
+  assert.deepEqual(errors, [])
+})
+
+test('The price stays under the title, whatever the height of the card next to it', async ({
+  assert,
+  browserContext,
+}) => {
+  const { link, listId } = sharedList('9015')
+  {
+    using fixture = new DatabaseSync(production.databasePath)
+    fixture.prepare('UPDATE wishes SET price_cents = 1200 WHERE list_id = ?').run(listId)
+    fixture
+      .prepare("UPDATE wishes SET title = ? WHERE list_id = ? AND title = 'Écharpe'")
+      .run('Une très longue écharpe de laine '.repeat(4).trim(), listId)
+  }
+  const { page } = await visitor(browserContext, link)
+  for (const viewport of [phone.viewport, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(viewport)
+    const gaps = await page.locator('.wish-heading').evaluateAll((headings) =>
+      headings.map((heading) => {
+        const [title, price] = ['.wish-title bdi', '.wish-price'].map((part) =>
+          heading.querySelector(part)!.getBoundingClientRect()
+        )
+        return Math.round(price!.top - title!.bottom)
+      })
+    )
+    assert.equal(gaps[0], gaps[1], `${viewport.width}px`)
+  }
+})
+
 test('Signing in from another tab takes the page of the Guest away', async ({
   assert,
   browserContext,
@@ -348,6 +545,7 @@ test('The Recipient creates, copies and turns off the link from the List', async
     await panel.getByRole('heading', { name: 'Lien de partage' }).waitFor()
   }
   await open()
+  await focused(panel.getByRole('heading', { name: 'Lien de partage' }))
   await panel.getByText('Le lien reste valable jusqu’à ce que tu le désactives.').waitFor()
   await tabTo(panel.getByRole('button', { name: 'Créer le lien' }))
   await page.keyboard.press('Enter')
@@ -361,8 +559,32 @@ test('The Recipient creates, copies and turns off the link from the List', async
   await page.keyboard.press('Enter')
   await panel.getByText('Lien copié.').waitFor()
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), shown)
-  await tabTo(panel.getByRole('button', { name: 'Désactiver le lien' }))
+  // Turning it off is confirmed first, by a text that names the List.
+  const revoke = panel.getByRole('button', { name: 'Désactiver le lien' })
+  const asked = panel.getByRole('heading', { name: 'Désactiver le lien de « Solstice » ?' })
+  await tabTo(revoke)
   await page.keyboard.press('Enter')
+  await focused(asked)
+  await panel.getByText('Son adresse ne marchera plus').waitFor()
+  assert.deepEqual(await seriousViolations(page), [])
+  await tabTo(panel.getByRole('button', { name: 'Annuler' }))
+  await page.keyboard.press('Enter')
+  await focused(revoke)
+  const kept = await address.innerText()
+  assert.equal(kept.trim(), shown)
+  await page.keyboard.press('Enter')
+  await focused(asked)
+  // A failure says so where it was asked, and changes nothing.
+  await page.route('**/share-link', (route) => route.abort())
+  await tabTo(revoke)
+  await page.keyboard.press('Enter')
+  await panel.getByText('L’action a échoué. Réessaie.').waitFor()
+  await asked.waitFor()
+  await page.unroute('**/share-link')
+  assert.deepEqual(errors.splice(0), ['Failed to load resource: net::ERR_FAILED'])
+  await tabTo(revoke)
+  await page.keyboard.press('Enter')
+  await panel.getByText('Lien désactivé.').waitFor()
   await focused(panel.getByRole('button', { name: 'Créer le lien' }))
   await page.keyboard.press('Escape')
   await panel.waitFor({ state: 'hidden' })
@@ -371,5 +593,32 @@ test('The Recipient creates, copies and turns off the link from the List', async
   const guest = await guestContext.newPage()
   await guest.goto(shown)
   await guest.getByText('Page introuvable').waitFor()
+  assert.deepEqual(errors, [])
+})
+
+test('The sharing panel opens on its title and shows what it did, on a small screen with 200% text', async ({
+  assert,
+  browserContext,
+}) => {
+  const owner = 'Mirabelle-9016'
+  const { page, errors } = await member(assert, browserContext, owner)
+  const { list } = sharedList('9016', owner)
+  await browserContext.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.goto(list)
+  await enlarge(page)
+  await page.getByRole('button', { name: 'Actions de la liste' }).click()
+  await page.getByRole('menuitem', { name: 'Lien de partage' }).click()
+  const panel = page.getByRole('dialog')
+  await inSight(panel.getByRole('heading', { name: 'Lien de partage' }))
+  await tabTo(panel.getByRole('button', { name: 'Copier le lien' }))
+  await page.keyboard.press('Enter')
+  await inSight(panel.getByText('Lien copié.'))
+  await tabTo(panel.getByRole('button', { name: 'Désactiver le lien' }))
+  await page.keyboard.press('Enter')
+  await inSight(panel.getByRole('heading', { name: 'Désactiver le lien de « Solstice » ?' }))
+  await tabTo(panel.getByRole('button', { name: 'Désactiver le lien' }))
+  await page.keyboard.press('Enter')
+  await inSight(panel.getByText('Lien désactivé.'))
   assert.deepEqual(errors, [])
 })

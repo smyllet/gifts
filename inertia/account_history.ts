@@ -13,6 +13,8 @@ declare global {
         marker: Marker,
         neutral: boolean | undefined,
         revealed: string | null | undefined,
+        lasts: number | null | undefined,
+        asked: number,
         address: string
       ): boolean
       show(marker: Marker, neutral?: boolean, revealed?: string | null): void
@@ -28,9 +30,22 @@ function shownPage({ accountMarker, neutral, revealed }: Page['props']) {
   ] as const
 }
 
+// When the page to come was asked for: by the oldest visit under way, or with the document.
+let running = 0
+let asked = performance.timeOrigin
+router.on('start', () => {
+  if (running++ === 0) asked = Date.now()
+})
+router.on('finish', () => {
+  running = Math.max(0, running - 1)
+  if (running === 0) asked = performance.timeOrigin
+})
+
 /** Resolves once Inertia may show the page; never does if the page belongs to another session. */
 export async function admitPage({ props, url }: Page) {
-  if (!window.accountGuard.admits(...shownPage(props), url)) await new Promise<never>(() => {})
+  const lasts = props.revealedFor as number | null | undefined
+  if (!window.accountGuard.admits(...shownPage(props), lasts, asked, url))
+    await new Promise<never>(() => {})
 }
 
 /**

@@ -1,11 +1,11 @@
-import type { ApiClient, ApiResponse } from '@japa/api-client'
+import type { ApiClient } from '@japa/api-client'
 import type { Assert } from '@japa/assert'
 import { test } from '@japa/runner'
 import { demoPeople } from '#services/demo_account'
 import { withSessionCookies } from '#tests/helpers/auth'
 import { cookieJar, enterNeutralView } from '#tests/helpers/browser'
 import { adminPerson, managerSession, memberPerson } from '#tests/helpers/managers'
-import type { Browser } from '#tests/helpers/shares'
+import { receivedCookies, type Browser } from '#tests/helpers/shares'
 import { giftIds, linkOf, prepareGifts, type GiftIds } from '#tests/helpers/two_worlds_gifts'
 import { observer, observeTwoWorlds, withFrozenClock } from './two_worlds.js'
 
@@ -56,28 +56,13 @@ function yieldNoSecret(props: { secrets: unknown }) {
   if (props.secrets !== null) throw new Error('This page answers with secrets')
 }
 
-/**
- * The session of a guest travels in a cookie, encrypted differently each time. The comparison reads
- * what it holds, so that nothing of it is left out.
- */
-function readable(response: ApiResponse) {
-  const kept = response.cookies()
-  return [response.headers()['set-cookie']]
-    .flat()
-    .map((cookie) =>
-      String(cookie).replace(/^([^=]+)=e%3A[^;]+/, (whole, name) =>
-        name === 'XSRF-TOKEN' ? whole : `${name}=${JSON.stringify(kept[name].value)}`
-      )
-    )
-}
-
 /** An observer that also tells the fixed draws that an answer came. */
 function watching(assert: Assert, answered: () => void) {
   const { observations, inspect } = observer(assert)
   const watch: typeof inspect = (...answer) => {
     inspect(...answer)
     const { headers } = observations.at(-1)!
-    if (headers['set-cookie']) headers['set-cookie'] = readable(answer[0])
+    if (headers['set-cookie']) headers['set-cookie'] = receivedCookies(answer[0])
     answered()
   }
   return { observations, inspect: watch }

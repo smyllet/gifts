@@ -14,17 +14,18 @@ Montrer une Liste à quelqu'un sans Compte, sans que le Destinataire se gâche l
 - Seuls le Destinataire et ses Managers créent le lien, un par Liste. Il reste valable jusqu'à sa révocation ; on peut le recopier à tout moment. En créer un nouveau après révocation donne une autre adresse.
 - Un Brouillon peut avoir un lien. Une Liste archivée ou supprimée répond comme un lien révoqué.
 - Créer un lien qui existe déjà rend le même. Une page déjà affichée quand le lien est révoqué reste à l'écran jusqu'à la prochaine action ou au prochain chargement.
-- Le Destinataire et ses Managers voient que le lien existe, sauf en Vue neutre. Aucune statistique de visite.
+- Désactiver le lien demande une confirmation, qui nomme la Liste et dit que l'adresse ne marchera plus. Son texte ne dépend de rien d'autre.
+- Le Destinataire et ses Managers voient que le lien existe, sauf en Vue neutre. Un Manager en Vue neutre ne peut ni le créer ni le révoquer, même depuis un panneau déjà ouvert : il reçoit le refus 409 des [Réservations](07-reservations.md), après le contrôle d'accès. Le Destinataire n'est jamais refusé. Aucune statistique de visite.
 
 ### Ce que voit un Invité
 - D'abord la **Vue neutre**, avec la question, toujours posée : « Cette liste est pour Léa. C'est toi ? »
   - **« Oui, c'est moi »** : la Vue neutre reste, et la question disparaît.
   - **« Non »** : les Souhaits pris portent « Déjà réservé ». Pas de nom, pas de différence entre réservé et acheté.
-- Les réponses ont le même poids à l'écran. Fermer la question équivaut à ne pas répondre.
+- Les réponses ont le même poids à l'écran. Fermer la question équivaut à ne pas répondre : rien n'est envoyé, et elle revient au chargement suivant.
 - La réponse est donnée au serveur, gardée dans la session de l'Invité **pour ce lien seulement**, et oubliée après **une heure** : la tablette familiale peut changer de mains. « Cacher les réservations » ramène tout de suite à la Vue neutre et vide l'historique de navigation.
-- L'heure part de la réponse ; les visites ne la prolongent pas. Une page révélée restée ouverte se cache d'elle-même quand l'heure est passée, et la question revient. « Cacher les réservations » agit de même dans les autres onglets du lien.
-- La réponse la plus prudente l'emporte. Pendant l'heure qui suit un « Oui », un « Non » envoyé d'un ancien onglet ne change rien. Un second « Non » ne prolonge pas le premier.
-- « Cacher les réservations » masque l'écran avant la réponse du serveur, et le laisse masqué en cas d'échec.
+- L'heure part de la réponse ; les visites ne la prolongent pas. Une page révélée porte l'échéance fixée par le serveur : livrée en retard ou restée ouverte, elle est masquée dès qu'elle est passée, et la question revient. « Cacher les réservations » agit de même dans les autres onglets du lien.
+- La réponse la plus prudente l'emporte. Pendant l'heure qui suit un « Oui », un « Non » envoyé d'un ancien onglet ne change rien. Un second « Non » ne prolonge pas le premier. Deux premières visites simultanées comptent pour un seul navigateur : la réponse donnée dans l'une vaut pour l'autre.
+- « Cacher les réservations » masque l'écran avant la réponse du serveur, et le laisse masqué en cas d'échec. Même sans réseau, ce « Non » n'ouvre plus rien dans ce navigateur, ni par « Précédent », ni à la visite suivante. Un « Oui » reste : il cache déjà.
 - L'Invité ne voit jamais : les Surprises, le nom de qui que ce soit d'autre que le Destinataire, les Groupes, ni qu'il existe d'autres Listes.
 - Il ne peut rien faire d'autre que lire. Le texte l'invite à prévenir la personne qui lui a envoyé le lien s'il veut offrir quelque chose.
 
@@ -33,7 +34,12 @@ Son identité est connue, on ne lui pose pas la question :
 - Destinataire, ou Compte qui voit déjà la Liste : envoyé vers la page normale de la Liste. Le Destinataire y trouve donc toujours sa propre vue ;
 - autre Compte : vue d'un Invité qui a répondu « Non », sans « Cacher les réservations », puisqu'il n'a pas donné de réponse.
 
-La même règle vaut pour les images. Si la Vue neutre est active dans ce navigateur, l'autre Compte lit la page neutre, sans question. Une réponse envoyée par un Compte n'est pas gardée. Se connecter dans un autre onglet retire la page révélée à un Invité.
+La même règle vaut pour les images. Si la Vue neutre est active dans ce navigateur, l'autre Compte lit la page neutre, sans question. Une réponse envoyée par un Compte n'est pas gardée. Quand un Compte ouvre un lien, le « Non » que ce navigateur gardait pour ce lien est oublié : la question revient après la déconnexion. Un « Oui » reste. Se connecter dans un autre onglet retire la page révélée à un Invité.
+
+L'envoi vers la page normale garde la [demande de Vue neutre](05-lists.md#vue-neutre) : si l'adresse contient `view`, quelle que soit sa valeur, celle de la Liste aussi. L'autre Compte lit alors la page neutre.
+
+### Lien mort
+Un lien révoqué, inconnu, mal formé, ou d'une Liste archivée ou supprimée donne la même réponse 404 sur les trois routes, en-têtes et cookies compris, pour un même navigateur.
 
 ### Aperçus et recherche
 L'aperçu dans une messagerie contient le nom de la Liste et celui du Destinataire, sans image ni nombre. La page n'est jamais indexée. `Referrer-Policy: no-referrer` : l'adresse du lien n'est pas transmise aux sites marchands.

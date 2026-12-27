@@ -1,6 +1,7 @@
 import { randomBytes, randomUUIDv7 } from 'node:crypto'
 import type { ApiClient, ApiResponse } from '@japa/api-client'
 import db from '@adonisjs/lucid/services/db'
+import { neutralizeHeaders } from '#tests/secrecy/neutralized_values'
 import { withSessionCookies } from './auth.js'
 import type { cookieJar } from './browser.js'
 import { pageProps } from './lists.js'
@@ -52,4 +53,20 @@ export async function sharingOf(
 ): Promise<{ url: string; link: string | null } | null> {
   const { share } = await pageProps(client, cookies, `/lists/${listId}`)
   return share && { url: share.url, link: share.link }
+}
+
+/**
+ * The cookies an answer sets, as headers. The session of a Guest travels in one, encrypted
+ * differently each time: what it holds takes the place of its value, so that nothing is left out.
+ */
+export function receivedCookies(response: ApiResponse) {
+  const kept = response.cookies()
+  const cookies = [response.headers()['set-cookie'] ?? []]
+    .flat()
+    .map((cookie) =>
+      String(cookie).replace(/^([^=]+)=e%3A[^;]+/, (whole, name) =>
+        name === 'XSRF-TOKEN' ? whole : `${name}=${JSON.stringify(kept[name]!.value)}`
+      )
+    )
+  return neutralizeHeaders({ 'set-cookie': cookies })['set-cookie']
 }

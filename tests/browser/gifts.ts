@@ -131,7 +131,9 @@ export async function seriousViolations(page: Page) {
 export async function everythingIn(page: Page, url: string) {
   const answer = await page.goto(url)
   const source = await answer!.text()
-  const html = source.replaceAll(/nonce="[^"]*"/g, '').replaceAll(/"csrfToken":"[^"]*"/g, '')
+  const html = source
+    .replaceAll(/nonce="[^"]*"/g, 'nonce="nonce"')
+    .replaceAll(/"csrfToken":"[^"]*"/g, '')
   await page.getByRole('main').waitFor()
   return { status: answer!.status(), html, text: await page.locator('body').innerText() }
 }

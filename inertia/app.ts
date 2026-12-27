@@ -5,9 +5,12 @@ import { TuyauProvider } from '@adonisjs/inertia/vue'
 import { createApp, createSSRApp, type DefineComponent, h } from 'vue'
 import { resolvePageComponent } from '@adonisjs/inertia/helpers'
 import { admitPage, reportPage } from '~/account_history'
+import { endSharedView, shownEntry } from '~/shared_view'
 
 if (document.querySelector('meta[name=clear-guest-history]')) {
   router.clearHistory()
+  // The missing page is the same for all: the browser alone knows what this address showed it.
+  endSharedView(location.pathname.split('/').slice(0, 3).join('/'), shownEntry())
 } else {
   createInertiaApp({
     progress: false,

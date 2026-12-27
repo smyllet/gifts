@@ -68,6 +68,6 @@ export function comparable(response: ApiResponse) {
   return {
     status: response.status(),
     headers,
-    body: response.text().replaceAll(/nonce="[^"]*"/g, ''),
+    body: response.text().replaceAll(/nonce="[^"]*"/g, 'nonce="nonce"'),
   }
 }
