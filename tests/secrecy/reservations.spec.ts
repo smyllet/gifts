@@ -62,10 +62,10 @@ function missedRoutes(reads: boolean, admin = false) {
 
 /** The part of SEC-3 that must call this route. A new route belongs to one of them. */
 function partOf(route: string) {
-  if (/reservations|surprises|neutral|^gifts/.test(route)) return 'gifts'
-  return /^(lists|list_orders|share_links|shared_lists|wishes|images)\./.test(route)
-    ? 'lists'
-    : 'people'
+  if (/^surprise/.test(route)) return 'surprises'
+  if (/reservations|neutral|^gifts/.test(route)) return 'gifts'
+  if (/^(share_links|shared_lists)\./.test(route)) return 'links'
+  return /^(lists|list_orders|wishes|images)\./.test(route) ? 'lists' : 'people'
 }
 
 /** Both sides of « Mes cadeaux » in the name of a Person. */
@@ -167,13 +167,24 @@ test(
 )
   .with([
     { who: 'the Recipient, on gifts', part: 'gifts', person: memberPerson },
+    { who: 'the Recipient, on surprises', part: 'surprises', person: memberPerson },
     { who: 'the Recipient, on lists', part: 'lists', person: memberPerson },
+    { who: 'the Recipient, on links', part: 'links', person: memberPerson },
     { who: 'the Recipient, on people', part: 'people', person: memberPerson },
     { who: 'an Admin, on gifts', part: 'gifts', person: adminPerson, admin: true },
+    { who: 'an Admin, on surprises', part: 'surprises', person: adminPerson, admin: true },
     { who: 'an Admin, on lists', part: 'lists', person: adminPerson, admin: true },
+    { who: 'an Admin, on links', part: 'links', person: adminPerson, admin: true },
     { who: 'an Admin, on people', part: 'people', person: adminPerson, admin: true },
     { who: 'the Manager of a giver, on gifts', part: 'gifts', person: memberPerson, managed: true },
+    {
+      who: 'the Manager of a giver, on surprises',
+      part: 'surprises',
+      person: memberPerson,
+      managed: true,
+    },
     { who: 'the Manager of a giver, on lists', part: 'lists', person: memberPerson, managed: true },
+    { who: 'the Manager of a giver, on links', part: 'links', person: memberPerson, managed: true },
     {
       who: 'the Manager of a giver, on people',
       part: 'people',
@@ -188,8 +199,22 @@ test(
       account: true,
     },
     {
+      who: 'the Manager of a giver with an Account, on surprises',
+      part: 'surprises',
+      person: memberPerson,
+      managed: true,
+      account: true,
+    },
+    {
       who: 'the Manager of a giver with an Account, on lists',
       part: 'lists',
+      person: memberPerson,
+      managed: true,
+      account: true,
+    },
+    {
+      who: 'the Manager of a giver with an Account, on links',
+      part: 'links',
       person: memberPerson,
       managed: true,
       account: true,
@@ -210,8 +235,24 @@ test(
       account: true,
     },
     {
+      who: 'an Admin who manages a giver, on surprises',
+      part: 'surprises',
+      person: adminPerson,
+      admin: true,
+      managed: true,
+      account: true,
+    },
+    {
       who: 'an Admin who manages a giver, on lists',
       part: 'lists',
+      person: adminPerson,
+      admin: true,
+      managed: true,
+      account: true,
+    },
+    {
+      who: 'an Admin who manages a giver, on links',
+      part: 'links',
       person: adminPerson,
       admin: true,
       managed: true,
@@ -333,7 +374,30 @@ async function writeEverything(
     }
     await reread()
 
-    // Nor can the Recipient propose anything on their own Lists, or learn that someone did.
+    // Leaving a neutral view one never enters leads back to the same page.
+    await write('delete', '/neutral-view', { page: `/lists/${ids.list}` }, 303)
+
+    // The Recipient gives to others like anyone else, also in the name of a Person they manage.
+    for (const giverId of [person.id, ids.ward]) {
+      await write('post', `/wishes/${ids.theirs}/reservation`, { giverId }, 201)
+      const own = await db.from('reservations').where('wish_id', ids.theirs).firstOrFail()
+      await write('put', `/reservations/${own.id}`, { status: 'bought' }, 200)
+      // They follow what they give, and nothing there speaks of what is given to them.
+      pages.set(`/gifts/${own.id}`, 200)
+      await write('post', `/gifts/${own.id}/acknowledge`, {}, 409)
+      await db.from('wishes').where('id', ids.theirs).update({ title: 'Cahier' })
+      const given = await pageProps(client, cookies, `/gifts?person=${giverId}`)
+      const cards: Card[] = given.groups.flatMap(({ gifts }: { gifts: Card[] }) => gifts)
+      const card = cards.find(({ id }) => id === own.id)
+      const seen = card!.alerts[0]!.acknowledge!.body
+      await write('post', `/gifts/${own.id}/acknowledge`, seen, 200)
+      await write('delete', `/reservations/${own.id}`, {}, 200, [`/gifts/${own.id}`])
+      await db.from('wishes').where('id', ids.theirs).update({ title: 'Carnet' })
+    }
+  }
+
+  if (part === 'surprises') {
+    // The Recipient can neither propose anything on their own Lists, nor learn that someone did.
     const kept = await db.from('images').count('* as total').first()
     const hidden = await sendImage(client, cookies, await picture())
     inspect(hidden, 201)
@@ -380,27 +444,6 @@ async function writeEverything(
       await write('delete', `/surprises/${own.id}`, {}, 200)
     }
     await write('post', `/lists/${ids.theirList}/surprises`, surpriseForm({ title: '' }), 422)
-
-    // Leaving a neutral view one never enters leads back to the same page.
-    await write('delete', '/neutral-view', { page: `/lists/${ids.list}` }, 303)
-
-    // The Recipient gives to others like anyone else, also in the name of a Person they manage.
-    for (const giverId of [person.id, ids.ward]) {
-      await write('post', `/wishes/${ids.theirs}/reservation`, { giverId }, 201)
-      const own = await db.from('reservations').where('wish_id', ids.theirs).firstOrFail()
-      await write('put', `/reservations/${own.id}`, { status: 'bought' }, 200)
-      // They follow what they give, and nothing there speaks of what is given to them.
-      pages.set(`/gifts/${own.id}`, 200)
-      await write('post', `/gifts/${own.id}/acknowledge`, {}, 409)
-      await db.from('wishes').where('id', ids.theirs).update({ title: 'Cahier' })
-      const given = await pageProps(client, cookies, `/gifts?person=${giverId}`)
-      const cards: Card[] = given.groups.flatMap(({ gifts }: { gifts: Card[] }) => gifts)
-      const card = cards.find(({ id }) => id === own.id)
-      const seen = card!.alerts[0]!.acknowledge!.body
-      await write('post', `/gifts/${own.id}/acknowledge`, seen, 200)
-      await write('delete', `/reservations/${own.id}`, {}, 200, [`/gifts/${own.id}`])
-      await db.from('wishes').where('id', ids.theirs).update({ title: 'Carnet' })
-    }
   }
 
   if (part === 'lists') {
@@ -433,6 +476,14 @@ async function writeEverything(
     await write('put', list, { ...shown, groupIds: [ids.group, ids.otherGroup] }, 200)
     await write('put', list, { ...shown, groupIds: [] }, 200)
     await write('post', '/lists', { ...shown, groupIds: [ids.group], personId: person.id }, 201)
+    await write('delete', `/lists/${ids.doomed}`, {}, 200, [
+      `/lists/${ids.doomed}`,
+      `/wishes/${ids.lost}`,
+    ])
+  }
+
+  if (part === 'links') {
+    const list = `/lists/${ids.list}`
     const doomed = `/lists/${ids.doomed}`
     const share = async (path: string, id: string) => {
       // Created, then kept.
@@ -446,7 +497,9 @@ async function writeEverything(
     for (const answer of ['no', 'yes', 'hide', 'x'])
       await write('post', `${link}/answer`, { answer }, 204)
     await write('delete', doomed, {}, 200, [doomed, link, `/wishes/${ids.lost}`])
-    await write('delete', `${list}/share-link`, {}, 200, [linkOf(ids.list)])
+    // The addresses of its pictures die with the link.
+    const linked = [...pages.keys()].filter((page) => page.startsWith(linkOf(ids.list)))
+    await write('delete', `${list}/share-link`, {}, 200, linked)
     await write('delete', `${list}/share-link`, {}, 200)
     await share(list, ids.list)
     await write('post', `/lists/${ids.archived}/share-link`, {}, 409)
