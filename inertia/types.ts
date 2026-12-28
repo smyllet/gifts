@@ -2,7 +2,7 @@ import type { Avatar } from './avatar_palette.js'
 import type { Data } from '@generated/data'
 import type { WishFields } from './composables/wish_fields.js'
 
-export type { FoundFields, WishFields, WishImage } from './composables/wish_fields.js'
+export type { FieldName, FoundFields, WishFields, WishImage } from './composables/wish_fields.js'
 
 /**
  * Bridge the shared props and flash data inferred from the Inertia

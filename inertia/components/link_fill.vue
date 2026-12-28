@@ -2,9 +2,11 @@
 import { WandSparkles } from 'lucide-vue-next'
 import { computed, inject, onUnmounted, ref, useId, watch } from 'vue'
 import { Button } from '~/components/ui/button'
+import { fillReport } from '~/composables/fill_report'
 import { failureText, jsonRequest } from '~/composables/json_request'
+import { titleOfLink } from '~/composables/link_title'
 import { panelFailure } from '~/composables/panel_failure'
-import type { FoundFields } from '~/types'
+import type { FieldName, FoundFields } from '~/types'
 
 /** Offers to fill the form from its link. Waiting for the answer never holds the form. */
 const props = defineProps<{
@@ -13,6 +15,10 @@ const props = defineProps<{
   labels: Record<string, string>
   of?: string
   disabled?: boolean
+  /** What the field for the title is called. */
+  title: string
+  /** The fields that hold nothing yet. */
+  empty: () => FieldName[]
   /** Whether a field took something. */
   fill: (found: FoundFields) => boolean
 }>()
@@ -56,7 +62,16 @@ async function read() {
     const result = await response.json()
     if (current.signal.aborted) return
     stop()
-    if (response.ok) status.value = props.labels[props.fill(result) ? 'fill_done' : 'fill_nothing']!
+    if (response.ok) {
+      const before = props.empty()
+      props.fill(result)
+      status.value = fillReport(before, props.empty(), props.title, props.labels)
+    } else if (
+      // The page could not be read, whatever the reason.
+      response.status === 422 &&
+      props.fill({ title: titleOfLink(props.link), price: '', image: null })
+    )
+      status.value = props.labels.fill_from_link!.replace('{fields}', props.title)
     else say(result.message ?? result.errors?.[0]?.message ?? props.labels.fill_unreadable)
   } catch (reason) {
     if (current.signal.aborted) return

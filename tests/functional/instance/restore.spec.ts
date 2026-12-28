@@ -286,8 +286,11 @@ async function operations() {
   return lines.trim().split('\n')
 }
 
-/** Breaks the disk right after the restoration is declared over: once, or for the marker too. */
-async function preloadLastSync(isMarkerRefused = false) {
+/**
+ * Breaks the disk right after the restoration is declared over: once, or for the marker too, or
+ * again at the end of the return to the previous data.
+ */
+async function preloadLastSync(isMarkerRefused = false, times = 1) {
   const path = join(here.folder, 'last-sync.mjs')
   await writeFile(
     path,
@@ -296,6 +299,7 @@ async function preloadLastSync(isMarkerRefused = false) {
     const { open, unlink } = fs
     let isOver = false
     let isBroken = false
+    let left = ${times}
     fs.unlink = async (path) => {
       await unlink(path)
       isOver ||= String(path).endsWith('restore-unfinished')
@@ -306,7 +310,7 @@ async function preloadLastSync(isMarkerRefused = false) {
       if (isOver && path === ${JSON.stringify(here.storage)}) {
         isOver = false
         isBroken = ${isMarkerRefused}
-        fs.unlink = unlink
+        if (!--left) fs.unlink = unlink
         syncBuiltinESMExports()
         file.sync = async () => {
           throw new Error('broken disk')
@@ -314,6 +318,32 @@ async function preloadLastSync(isMarkerRefused = false) {
       }
       return file
     }
+    syncBuiltinESMExports()`
+  )
+  return path
+}
+
+/** Loses the disk at the `at`th move: from then on, nothing there can be read or changed. */
+async function preloadLostDisk(at: number) {
+  const path = join(here.folder, 'lost-disk.mjs')
+  await writeFile(
+    path,
+    `import sync from 'node:fs'
+    import fs from 'node:fs/promises'
+    import { syncBuiltinESMExports } from 'node:module'
+    const { existsSync } = sync
+    let step = 0
+    const isLost = (path) =>
+      step >= ${at} && String(path).startsWith(${JSON.stringify(here.storage)})
+    for (const name of ['access', 'lstat', 'open', 'readFile', 'rename', 'rm', 'rmdir', 'stat', 'unlink']) {
+      const run = fs[name]
+      fs[name] = async (path, ...rest) => {
+        if (name === 'rename') step++
+        if (isLost(path)) throw Object.assign(new Error('broken disk'), { code: 'EIO' })
+        return run(path, ...rest)
+      }
+    }
+    sync.existsSync = (path) => !isLost(path) && existsSync(path)
     syncBuiltinESMExports()`
   )
   return path
@@ -647,6 +677,35 @@ test.group('db:restore and db:import commands', (group) => {
     assert.notInclude(said, 'run this command again')
     assert.deepEqual(await readFile(join(here.storage, aside!, 'db.sqlite3')), previous)
   })
+
+  test('Previous data already back in place is not said to be aside', async ({ assert }) => {
+    pack(join(here.storage, 'backups', name), ['db.sqlite3', 'images'])
+    const before = await data()
+    const { code, said } = await command(['db:restore', name], '', await preloadLastSync(false, 2))
+    assert.equal(code, 1)
+    assert.include(said, 'Nothing restored: broken disk. The previous data is back in place')
+    assert.notMatch(said, /before-restore|run this command again|Do not start/)
+    assert.deepEqual(await data(), before)
+    assert.deepEqual(await leftovers(), [])
+  })
+
+  test('Previous data is not said to be back when the disk no longer answers: step {step}')
+    .with([{ step: 3 }, { step: 4 }, { step: 5 }])
+    .run(async ({ assert }, { step }) => {
+      pack(join(here.storage, 'backups', name), ['db.sqlite3', 'images'])
+      const before = await data()
+      const { code, said } = await command(['db:restore', name], '', await preloadLostDisk(step))
+      assert.equal(code, 1)
+      assert.notInclude(said, 'back in place')
+      const left = await leftovers()
+      const aside = left.find((entry) => entry.startsWith('before-restore-'))
+      assert.include(said, `still in storage/${aside}: run this command again to put it back`)
+      const { code: refused } = await start()
+      assert.equal(refused, 1)
+      await command(['db:restore', absent])
+      assert.deepEqual(await data(), before)
+      assert.deepEqual(await leftovers(), [])
+    })
 
   test('A power cut after the first import finds the archive under its name', async ({
     assert,

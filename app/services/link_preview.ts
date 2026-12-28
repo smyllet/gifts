@@ -13,11 +13,11 @@ const maxTitle = 140
  * Parses the page on another thread, stopped with the signal whatever it is doing. Only its end
  * settles the promise: until then it holds memory, and may still fail.
  */
-function parsePage(content: Buffer, type: string, signal: AbortSignal) {
+function parsePage(content: Buffer, type: string, url: string, signal: AbortSignal) {
   const charset = /charset\s*=\s*"?([^\s;"]+)/i.exec(type)?.[1]
   return new Promise<ReadPage>((resolve, reject) => {
     const worker = new Worker(new URL(import.meta.resolve('#services/link_page_worker')), {
-      workerData: { content, charset },
+      workerData: { content, charset, host: new URL(url).hostname },
       // Nothing read from a stranger needs the secrets of the instance.
       env: {},
       execArgv: [],
@@ -69,7 +69,7 @@ export async function previewLink(
 
 async function readProduct(reader: LinkReader, link: string, signal: AbortSignal) {
   const { content, type, url } = await reader.readPage(link, signal)
-  const page = await parsePage(content, type, signal)
+  const page = await parsePage(content, type, url, signal)
   const title = readableTitle(page.titles)
   const cents = page.price === null ? null : priceCents(page.price)
   if (!title && cents === null && !page.picture) throw new LinkRefusal('nothing')

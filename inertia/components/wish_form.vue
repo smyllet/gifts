@@ -8,7 +8,7 @@ import { Button } from '~/components/ui/button'
 import WishField from '~/components/wish_field.vue'
 import WishFields from '~/components/wish_fields.vue'
 import { useSendId } from '~/composables/send_id'
-import { emptyFields, fillEmpty, sentFields } from '~/composables/wish_fields'
+import { emptyFields, emptyOnes, fillEmpty, sentFields } from '~/composables/wish_fields'
 import type { FieldError, WishEdit, WishValues } from '~/types'
 
 const props = defineProps<{
@@ -192,6 +192,8 @@ defineExpose({ open })
             :labels="wishLabels"
             :of="variant.name || `${wishLabels.variant} ${index + 1}`"
             :disabled="busy"
+            :title="wishLabels.variant_name!"
+            :empty="() => emptyOnes(variant, 'name')"
             :fill="(found) => fillEmpty(variant, 'name', found, 80)"
           />
           <PhotoField

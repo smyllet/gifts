@@ -10,7 +10,7 @@ import { openLinkSite, shopPage, type LinkSite } from './link_site.js'
 import { managerApi, managerSession } from './managers.js'
 
 export const failure = {
-  message: 'On n’a pas réussi à lire cette page. Tu peux remplir toi-même.',
+  message: 'Page inaccessible. Champs à remplir manuellement.',
 }
 export const link = 'https://boutique.test/theiere?ref=canary-query'
 

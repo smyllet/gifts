@@ -124,8 +124,16 @@ const labels = [
   'photo_failure',
   'fill',
   'fill_busy',
-  'fill_done',
+  'fill_price',
+  'fill_image',
+  'fill_added_one',
+  'fill_added_image',
+  'fill_added_many',
+  'fill_missing_one',
+  'fill_missing_image',
+  'fill_missing_many',
   'fill_nothing',
+  'fill_from_link',
   'fill_unreadable',
   'variants',
   'variants_help',
@@ -147,8 +155,8 @@ const labels = [
 ] as const
 
 export function wishLabels({ i18n }: HttpContext) {
-  return Object.fromEntries(labels.map((label) => [label, i18n.t(`wishes.${label}`)])) as Record<
-    (typeof labels)[number],
-    string
-  >
+  return Object.fromEntries(
+    // The browser says which fields.
+    labels.map((label) => [label, i18n.t(`wishes.${label}`, { fields: '{fields}' })])
+  ) as Record<(typeof labels)[number], string>
 }

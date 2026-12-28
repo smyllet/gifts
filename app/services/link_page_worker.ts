@@ -1,8 +1,8 @@
 import { parentPort, workerData } from 'node:worker_threads'
-import { load, loadBuffer } from 'cheerio'
+import { load, loadBuffer, type CheerioAPI } from 'cheerio'
 
 /**
- * Reads a page of a shop, on a thread of its own: some pages of 2 MB take minutes to parse, during
+ * Reads a page of a shop, on a thread of its own: some pages of 5 MB take minutes to parse, during
  * which the application would answer nobody. Node runs this file alone, so it only imports packages.
  */
 
@@ -45,7 +45,60 @@ function findPicture(product: Fields) {
   return typeof address === 'string' ? address : undefined
 }
 
-function readPage(content: Uint8Array, charset?: string) {
+const amazon =
+  /(^|\.)amazon\.(ae|ca|cn|co\.jp|co\.uk|co\.za|com|com\.(au|be|br|mx|tr)|de|eg|es|fr|ie|in|it|nl|pl|sa|se|sg)$/
+
+/** Thousands are marked by dots or commas, or not at all; spaces may also separate two numbers. */
+const whole = String.raw`\d{1,3}(?:\.\d{3}){1,2}(?!\.)|\d{1,3}(?:,\d{3}){1,2}(?!,)|\d{1,7}`
+const spaced = String.raw`\d{1,3}(?: \d{3}){1,2}|${whole}`
+const cents = String.raw`[.,](\d{2})`
+const end = String.raw`(?![.,]?[\d%])`
+const amounts = [
+  `^€ ?(${spaced})${cents}${end}`,
+  String.raw`^€ ?(${whole})${end}(?! \d)`,
+  // In `12€50`, the cents come last; in `12€12€`, the price is only written twice.
+  String.raw`^(${spaced})(?:${cents})? ?€(?!\d\d(?![\d., ]*€))`,
+].map((shape) => new RegExp(shape))
+
+/**
+ * The amount a text starts with, in euros only: `1 249,90 €`, `1.249,90€` or `€1,249.90`. Nothing
+ * when it can be read in two ways. Only the start is searched, whatever the length of the text.
+ */
+function eurosIn(text: string) {
+  const start = text
+    .replaceAll(/\s+/g, ' ')
+    .trim()
+    .slice(0, 100)
+    .replaceAll(/\d+(?:[.,]\d+)? ?%/g, '%')
+  const [, euros, rest = '00'] = amounts.map((shape) => shape.exec(start)).find(Boolean) ?? []
+  return euros && `${euros.replaceAll(/[., ]/g, '')}.${rest}`
+}
+
+/** The blocks of the main price. The same classes elsewhere show the price of other products. */
+const mainPrice =
+  ':is(#corePriceDisplay_desktop_feature_div, #corePrice_feature_div, #corePrice_desktop)'
+
+/** Amazon gives no standard data. Any other price of the page may be that of another product. */
+function readAmazon($: CheerioAPI) {
+  const firstText = (selector: string) =>
+    $(selector)
+      .toArray()
+      .map((tag) => $(tag).text())
+      .find((text) => text.trim())
+  const photo = $('#landingImage').first()
+  return {
+    title: firstText('#productTitle'),
+    price:
+      eurosIn(firstText(`${mainPrice} #apex-pricetopay-accessibility-label`) ?? '') ??
+      eurosIn(firstText(`${mainPrice} .priceToPay`) ?? ''),
+    // Before the scripts run, the page may only hold a placeholder written in the address.
+    picture: [photo.attr('data-old-hires'), photo.attr('src')].find((address) =>
+      address?.startsWith('https://')
+    ),
+  }
+}
+
+function readPage(content: Uint8Array, host: string, charset?: string) {
   const $ = loadBuffer(Buffer.from(content), {
     encoding: { transportLayerEncodingLabel: charset },
   })
@@ -71,18 +124,24 @@ function readPage(content: Uint8Array, charset?: string) {
       }
     })
   const product = findProduct(documents)
+  const shop = amazon.test(host) ? readAmazon($) : undefined
   // Some shops write HTML in these texts: only what a reader would see is kept.
   const plain = (text: string) => load(text.slice(0, 5000)).text().replaceAll(/\s+/g, ' ')
   return {
-    titles: [product.name, meta('og:title'), $('title').first().text()]
+    titles: [product.name, meta('og:title'), shop?.title, $('title').first().text()]
       .filter((title) => typeof title === 'string')
       .map(plain),
-    price: findPrice(product) ?? metaPrice ?? null,
-    picture: findPicture(product) ?? meta('og:image:secure_url', 'og:image') ?? null,
+    price: findPrice(product) ?? metaPrice ?? shop?.price ?? null,
+    picture:
+      findPicture(product) ?? meta('og:image:secure_url', 'og:image') ?? shop?.picture ?? null,
   }
 }
 
 export type ReadPage = ReturnType<typeof readPage>
 
-const { content, charset } = workerData as { content: Uint8Array; charset?: string }
-parentPort!.postMessage(readPage(content, charset))
+const { content, host, charset } = workerData as {
+  content: Uint8Array
+  host: string
+  charset?: string
+}
+parentPort!.postMessage(readPage(content, host, charset))
