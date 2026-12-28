@@ -2,7 +2,7 @@
 import LinkFill from '~/components/link_fill.vue'
 import PhotoField from '~/components/photo_field.vue'
 import WishField from '~/components/wish_field.vue'
-import { fillEmpty } from '~/composables/wish_fields'
+import { emptyOnes, fillEmpty } from '~/composables/wish_fields'
 import type { FieldError, SurpriseValues } from '~/types'
 
 /** The fields a Wish and a Surprise have in common. */
@@ -62,6 +62,8 @@ function errorOf(field: string) {
     :link="typed.url"
     :labels="wishLabels"
     :disabled="busy"
+    :title="wishLabels.title!"
+    :empty="() => emptyOnes(typed, 'title')"
     :fill="(found) => fillEmpty(typed, 'title', found, 140)"
   />
   <WishField

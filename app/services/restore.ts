@@ -116,9 +116,14 @@ async function replaceData(storage: string, unpacked: string) {
     } catch (cause) {
       const folder = `storage/${basename(aside)}`
       // Without the marker, nothing stops a start on data that a power cut could still lose.
-      const advice = isOver
-        ? `Do not start the application: the previous data is in ${folder}. Repair the disk first`
-        : `The previous data is still in ${folder}: run this command again to put it back`
+      let advice = `The previous data is still in ${folder}: run this command again to put it back`
+      if (isOver)
+        advice = `Do not start the application: the previous data is in ${folder}. Repair the disk first`
+      else if (!existsSync(join(storage, marker))) {
+        // Only the last write could not be made sure of: the moves back were, before it.
+        advice = 'The previous data is back in place'
+        await dropEmpty(aside)
+      }
       throw new Error(`${(error as Error).message}. ${advice} (${(cause as Error).message})`, {
         cause,
       })

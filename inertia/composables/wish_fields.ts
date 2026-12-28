@@ -10,6 +10,21 @@ export function sentFields({ price, url, image }: WishFields) {
   return { price: price.trim() || null, url: url.trim() || null, imageId: image?.id ?? null }
 }
 
+export type FieldName = keyof FoundFields
+
+/** The fields a link can still fill. */
+export function emptyOnes<Name extends string>(
+  fields: WishFields & Record<Name, string>,
+  name: Name
+) {
+  const empty: Record<FieldName, boolean> = {
+    title: !fields[name].trim(),
+    price: !fields.price.trim(),
+    image: !fields.image,
+  }
+  return (['title', 'price', 'image'] as const).filter((field) => empty[field])
+}
+
 /** Completes a form with what its link says, whatever was typed meanwhile; `false` for nothing. */
 export function fillEmpty<Name extends string>(
   fields: WishFields & Record<Name, string>,

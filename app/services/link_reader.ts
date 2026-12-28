@@ -7,6 +7,9 @@ import { connect as secure } from 'node:tls'
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
 import { isLocalName, isPublicAddress } from '#services/public_address'
 
+const mebibyte = 1024 * 1024
+/** Some shops refuse whatever does not call itself a browser. */
+const browser = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:153.0) Gecko/20100101 Firefox/153.0'
 const maxRedirects = 3
 const redirects = [301, 302, 303, 307, 308]
 
@@ -167,7 +170,7 @@ export class LinkReader {
   /** Reads the content behind this link, or the address it redirects to. */
   async #visit(url: URL, accept: string, maxBytes: number, signal: AbortSignal) {
     const headers = {
-      'User-Agent': 'Mozilla/5.0 (compatible; LinkPreview/1.0)',
+      'User-Agent': browser,
       'Accept': accept,
       'Accept-Language': 'fr',
       'Accept-Encoding': 'gzip, deflate, br',
@@ -242,13 +245,13 @@ export class LinkReader {
   }
 
   readPage(link: string, signal: AbortSignal) {
-    return this.#read(link, 'text/html', 2 * 1024 * 1024, signal)
+    return this.#read(link, 'text/html', 5 * mebibyte, signal)
   }
 
   /** The type announced for a picture is not looked at: its content says what it is. */
   async readPicture(link: string, signal: AbortSignal) {
     const picture = 'image/webp,image/png,image/jpeg'
-    const { content } = await this.#read(link, picture, 10 * 1024 * 1024, signal)
+    const { content } = await this.#read(link, picture, 10 * mebibyte, signal)
     return content
   }
 }
