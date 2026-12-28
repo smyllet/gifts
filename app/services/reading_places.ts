@@ -1,11 +1,13 @@
+import type { ServerResponse } from 'node:http'
+
 interface Waiting {
   accountId: string
   enter: () => void
 }
 
 /**
- * The readings of links under way in this process, which each take a lot of memory: a few at once,
- * and one for each Account. Whoever ends a reading goes behind the others who wait, so that an
+ * What is under way in this process and takes a lot of memory or time: a few at once, and one for
+ * each Account. Whoever ends a reading goes behind the others who wait, so that an
  * Account with many links delays nobody by more than one of them.
  */
 export class ReadingPlaces {
@@ -63,4 +65,34 @@ export class ReadingPlaces {
     this.#reading.add(next.accountId)
     next.enter()
   }
+}
+
+/**
+ * Shared by the links read and the pictures sent: a page or a picture can take almost 600 MiB, and
+ * more at once would stop an instance of 2 GiB.
+ */
+export const picturePlaces = new ReadingPlaces(2)
+
+const accounts: string[] = []
+
+/**
+ * Runs `receive` with room for a picture sent, which stays whole in memory from its first bytes until
+ * it is converted: up to 15 MiB each, so 8 in all, and 3 for an Account. Nothing beyond.
+ */
+export async function withPictureRoom<T>(accountId: string, receive: () => Promise<T>) {
+  if (accounts.length >= 8 || accounts.filter((id) => id === accountId).length >= 3) return 'full'
+  accounts.push(accountId)
+  try {
+    return await receive()
+  } finally {
+    accounts.splice(accounts.indexOf(accountId), 1)
+  }
+}
+
+/** Aborted once nobody waits for this answer any more, which may already be the case. */
+export function abandonment(response: ServerResponse) {
+  const abandoned = new AbortController()
+  if (response.destroyed) abandoned.abort()
+  else response.once('close', () => abandoned.abort())
+  return abandoned.signal
 }

@@ -220,6 +220,32 @@ test('AUTH-13 a code typed in the form counts once and keeps its message once re
   await limiter.clear(['memory'])
 })
 
+test('A code typed before an update leads to its own page, never to the address of the form', async ({
+  assert,
+  client,
+}) => {
+  const { default: limiter } = await import('@adonisjs/limiter/services/main')
+  await limiter.clear(['memory'])
+  const visit = (path: string, code?: string) =>
+    client
+      .get(path)
+      .qs(code === undefined ? {} : { code })
+      .redirects(0)
+      .header('Accept', 'text/html, application/xhtml+xml')
+      .header('X-Inertia', 'true')
+      .header('X-Inertia-Version', 'before')
+  // More than the limit: this answer looks no code up.
+  for (let attempt = 0; attempt < 21; attempt++) {
+    const outdated = await visit('/device', 'abcde fghjk')
+    outdated.assertStatus(409)
+    outdated.assertHeader('x-inertia-location', '/device/ABCDEFGHJK')
+    assert.isUndefined(outdated.header('location'))
+  }
+  const page = await visit('/device')
+  page.assertStatus(409)
+  page.assertHeader('x-inertia-location', '/device')
+})
+
 test('Device links record the connected Person as creator on every issuance', async ({
   assert,
   client,

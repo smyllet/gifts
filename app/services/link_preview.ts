@@ -2,15 +2,12 @@ import { Worker } from 'node:worker_threads'
 import { convertImage } from '#services/images'
 import type { ReadPage } from '#services/link_page_worker'
 import { LinkRefusal, until, type LinkReader } from '#services/link_reader'
-import { ReadingPlaces } from '#services/reading_places'
+import { picturePlaces } from '#services/reading_places'
 import { nameIssue, normalizeName } from '#validators/name'
 import { priceCents } from '#validators/wish'
 
 const maxDuration = 8000
 const maxTitle = 140
-
-// A page or a picture can take almost 600 MiB: more at once would stop an instance of 2 GiB.
-const places = new ReadingPlaces(2)
 
 /**
  * Parses the page on another thread, stopped with the signal whatever it is doing. Only its end
@@ -57,15 +54,16 @@ function readableTitle(titles: string[]) {
  * the reason is for the log only. The time limit covers the wait for a place. The answer comes no
  * later, even when the place is still held by what cannot be stopped at once.
  */
-export function previewLink(
+export async function previewLink(
   reader: LinkReader,
   link: string,
   { accountId, abandoned }: { accountId: string; abandoned: AbortSignal }
 ) {
+  abandoned.throwIfAborted()
   const signal = AbortSignal.any([AbortSignal.timeout(maxDuration), abandoned])
   return until(
     signal,
-    places.hold(accountId, signal, () => readProduct(reader, link, signal))
+    picturePlaces.hold(accountId, signal, () => readProduct(reader, link, signal))
   )
 }
 

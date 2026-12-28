@@ -480,19 +480,30 @@ export class SecrecyService {
     })
   }
 
+  /** Whether `authorId` is one of the People this reader may give for, so propose for, on this List. */
+  static async mayPropose(
+    client: QueryClientContract,
+    viewer: Viewer,
+    list: List,
+    authorId: string
+  ) {
+    const me = this.person(viewer)
+    const authors = me ? await giversFor(client, me, list) : []
+    return authors.some(({ id }) => id === authorId)
+  }
+
   /**
-   * Proposes as `authorId`, who must be one of the People this reader may give for on this List.
-   * With `giving`, the author offers it too: both are written, or none.
+   * Proposes as `authorId`, once `mayPropose` allows it in this transaction. With `giving`, the
+   * author offers it too: both are written, or none.
    */
   static async addSurprise(
     trx: TransactionClientContract,
     viewer: Viewer,
     list: List,
     { authorId, giving, ...input }: SurpriseInput & { authorId: string; giving: boolean }
-  ): Promise<'author' | null> {
+  ) {
     const me = this.person(viewer)
-    const authors = me ? await giversFor(trx, me, list) : []
-    if (!me || !authors.some(({ id }) => id === authorId)) return 'author'
+    if (!me) return
     const id = randomUUIDv7()
     await trx.table('surprises').insert({
       id,
@@ -503,11 +514,10 @@ export class SecrecyService {
       ...(await columns(trx, me, input, null, 'imageId')),
     })
     const gift = giving && (await this.giftableSurprise(trx, viewer, id))
-    if (!gift) return null
+    if (!gift) return
     const refusal = await this.reserve(trx, viewer, gift, { giverId: authorId, variantId: null })
     // Undoes the Surprise as well: the form promised both.
     if (refusal) throw new Error('The Surprise could not be reserved by its author')
-    return null
   }
 
   static async changeSurprise(

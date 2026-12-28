@@ -311,7 +311,7 @@ test('LST-9 the List of a Person without Account offers the neutral view at once
   const { list } = shareList('b008', 'Garance', [])
   adopt('b008', 'Garance', 'Noisette')
   {
-    using fixture = new DatabaseSync(production.databasePath)
+    using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
     fixture
       .prepare(
         "UPDATE lists SET person_id = (SELECT id FROM people WHERE name = 'Noisette') WHERE id = ?"
@@ -483,7 +483,7 @@ test('LST-9 a tab left on an ordinary page follows the browser into the neutral 
   const [refusal] = answers.filter((answer) => answer.startsWith('PUT '))
   assert.match(refusal!, /^PUT \S+ 409 .*La vue neutre est activée dans ce navigateur/s)
   assert.deepEqual(giftsIn(answers), [])
-  using fixture = new DatabaseSync(production.databasePath, { readOnly: true })
+  using fixture = new DatabaseSync(production.databasePath, { readOnly: true, timeout: 5000 })
   const reservation = fixture
     .prepare('SELECT status FROM reservations WHERE wish_id = ?')
     .get(new URL(lantern).pathname.split('/').at(-1)!)
@@ -574,7 +574,7 @@ test('LST-9 the message of a gift changed just before the neutral view goes with
     await neighbour.goto(shown)
     const buy = neighbour.getByRole('button', { name: 'Je l’ai acheté : Lanterne' })
     await buy.waitFor()
-    using fixture = new DatabaseSync(production.databasePath, { readOnly: true })
+    using fixture = new DatabaseSync(production.databasePath, { readOnly: true, timeout: 5000 })
     const reservation = fixture
       .prepare('SELECT id FROM reservations WHERE wish_id = ?')
       .get(new URL(lantern).pathname.split('/').at(-1)!)
@@ -710,7 +710,7 @@ test('LST-9 the banner stays readable with a text at 200 %, its button below', a
   const { list } = shareList('b013', 'Mirabelle', [])
   adopt('b013', 'Mirabelle', 'Clochette')
   {
-    using fixture = new DatabaseSync(production.databasePath)
+    using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
     fixture
       .prepare(
         "UPDATE lists SET person_id = (SELECT id FROM people WHERE name = 'Clochette') WHERE id = ?"

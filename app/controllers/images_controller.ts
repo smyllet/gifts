@@ -10,11 +10,19 @@ import {
   storeImage,
 } from '#services/images'
 import { inNeutralView, readPage } from '#services/neutral_view'
+import { abandonment, picturePlaces, withPictureRoom } from '#services/reading_places'
 
 export default class ImagesController {
   async store(ctx: HttpContext) {
-    const upload = await readUpload(ctx)
-    const image = typeof upload === 'string' ? upload : await convertImage(upload)
+    const abandoned = abandonment(ctx.response.response)
+    // A slow sending holds no reading place: the picture waits for one once it is whole.
+    const image = await withPictureRoom(ctx.auth.user!.id, async () => {
+      const upload = await readUpload(ctx)
+      return typeof upload === 'string' ? upload : this.#convert(ctx, upload, abandoned)
+    })
+    if (abandoned.aborted || !image) return
+    if (image === 'full')
+      return ctx.response.tooManyRequests({ message: ctx.i18n.t('wishes.photo_full') })
     if (typeof image === 'string')
       return ctx.response.unprocessableEntity({ message: ctx.i18n.t(`wishes.photo_${image}`) })
     const id = await storeImage(image, (row) =>
@@ -28,6 +36,16 @@ export default class ImagesController {
       width: image.width,
       height: image.height,
     })
+  }
+
+  /** Nothing when the browser left before its turn. */
+  async #convert({ auth }: HttpContext, upload: Buffer, abandoned: AbortSignal) {
+    try {
+      return await picturePlaces.hold(auth.user!.id, abandoned, () => convertImage(upload))
+    } catch (error) {
+      if (!abandoned.aborted) throw error
+      return null
+    }
   }
 
   async show(ctx: HttpContext) {

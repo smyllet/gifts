@@ -10,6 +10,7 @@ import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybu
 import sharp from 'sharp'
 import { SecrecyService } from '#secrecy/secrecy_service'
 import { personViewer } from '#secrecy/viewer'
+import { errorCodes } from '#services/error_codes'
 import { visibleWishes } from '#services/wishes'
 
 // Its cache keeps whole decoded pictures, up to several hundred MiB each, and none is read twice.
@@ -25,6 +26,8 @@ const maxBytes = 15 * 1024 * 1024
 const maxPixels = 50_000_000
 
 const file = (id: string, size: ImageSize) => `images/${id}-${size}.webp`
+/** The files of an image, from the storage folder. */
+export const imageFiles = (id: string) => imageSizes.map((size) => file(id, size))
 
 export function imageUrl(id: string, size: ImageSize) {
   return router.urlBuilder.urlFor('images.show', { id, size })
@@ -105,7 +108,7 @@ export async function storeImage(
     for (const size of imageSizes) await drive.use().put(file(id, size), image.contents[size])
     await insert({ id, width: image.width, height: image.height })
   } catch (error) {
-    for (const size of imageSizes) await drive.use().delete(file(id, size))
+    for (const key of imageFiles(id)) await drive.use().delete(key)
     throw error
   }
   return id
@@ -144,8 +147,7 @@ export async function deleteUnusedImages() {
     await unused().delete()
     return rows
   })
-  for (const { id } of deleted)
-    for (const size of imageSizes) await drive.use().delete(file(id, size))
+  for (const { id } of deleted) for (const key of imageFiles(id)) await drive.use().delete(key)
   await deleteOrphanFiles(limit)
 }
 
@@ -160,7 +162,7 @@ async function deleteOrphanFiles(limit: Date) {
   } while (paginationToken)
   // Read after the files, so that a file listed with its row is never taken for an orphan.
   const rows = await db.from('images').select('id')
-  const known = new Set(rows.flatMap(({ id }) => imageSizes.map((size) => file(id, size))))
+  const known = new Set(rows.flatMap(({ id }) => imageFiles(id)))
   for (const key of files) {
     if (known.has(key)) continue
     const { lastModified } = await drive.use().getMetaData(key)
@@ -223,7 +225,7 @@ export async function readImage(id: string, size: string) {
   try {
     return Buffer.from(await drive.use().getBytes(file(id, known)))
   } catch (error) {
-    logger.error({ err: error }, 'Unable to read an image file')
+    logger.error(errorCodes(error), 'Unable to read an image file')
     return null
   }
 }

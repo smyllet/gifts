@@ -747,3 +747,235 @@ test('The help to install does not come back with « Précédent »', async ({
   assert.equal(await help.count(), 0)
   assert.deepEqual(errors, [])
 })
+
+test('PWA-5 « Saisir un code » keeps the code when the application was updated, then the network cut', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, errors, addresses, lookups, code, submit, alert } = await codeForm(browserContext)
+  await code.fill('ABCDE FGHJK')
+  // The page comes from another version than the server, which asks for a whole new page.
+  let isOutdated = true
+  let cut = true
+  await browserContext.route(carriesCode, async (route) => {
+    if (!isOutdated) return route.fallback()
+    const headers = { ...route.request().headers(), 'x-inertia-version': 'before' }
+    const answer = await route.fetch({ headers })
+    assert.equal(answer.status(), 409)
+    if (cut) await browserContext.setOffline(true)
+    // The new page is of the version of the server.
+    else isOutdated = false
+    await route.fulfill({ response: answer })
+  })
+  await submit.click()
+  await alert.getByText(failure, { exact: true }).waitFor()
+  await page.assertVisible(alert.and(page.locator(':focus')))
+  assert.equal(await code.inputValue(), 'ABCDE FGHJK')
+  assert.equal(new URL(page.url()).pathname, '/device')
+  assert.deepEqual(lookups, [])
+
+  cut = false
+  await browserContext.setOffline(false)
+  await submit.click()
+  await page.getByRole('heading', { name: 'Ce lien n’est plus valable', level: 1 }).waitFor()
+  assert.equal(new URL(page.url()).pathname, '/device/ABCDEFGHJK')
+  // A whole page is seen twice here: asked by the tab, then by its service worker.
+  assert.deepEqual([...new Set(lookups)], ['/device/ABCDEFGHJK'])
+  assert.deepEqual(
+    addresses.filter((address) => address.includes('?')),
+    []
+  )
+  assert.deepEqual(errors, [])
+})
+
+/** What this tab keeps, besides what its page holds in memory. */
+const keptIn = (page: Page) =>
+  page.evaluate(() =>
+    JSON.stringify([{ ...sessionStorage }, { ...localStorage }, history.state, window.name])
+  )
+
+/** Submits a code from an outdated page, and cuts the network once the server is found there. */
+async function cutWhileReloading(
+  browserContext: BrowserContext,
+  { page, code, submit }: Awaited<ReturnType<typeof codeForm>>
+) {
+  await code.fill('ABCDE FGHJK')
+  let isOutdated = true
+  await browserContext.route(carriesCode, async (route) => {
+    const headers = { ...route.request().headers() }
+    if (isOutdated) headers['x-inertia-version'] = 'before'
+    isOutdated = false
+    await route.fulfill({ response: await route.fetch({ headers, maxRedirects: 0 }) })
+  })
+  // The server still answers the page that asks, then nothing leaves any more.
+  await browserContext.route('**/device', async (route) => {
+    if (route.request().method() !== 'HEAD') return route.fallback()
+    const answer = await route.fetch()
+    await browserContext.setOffline(true)
+    await route.fulfill({ response: answer })
+  })
+  await submit.click()
+  await page.getByRole('heading', { name: 'Pas de connexion' }).waitFor()
+}
+
+test('PWA-5 « Saisir un code » keeps the code out of the address when the network cuts while the new page loads', async ({
+  assert,
+  browserContext,
+}) => {
+  const form = await codeForm(browserContext)
+  const { page, errors, addresses, lookups } = form
+  await cutWhileReloading(browserContext, form)
+  assert.equal(new URL(page.url()).pathname, '/device')
+  assert.deepEqual(lookups, [])
+
+  await browserContext.setOffline(false)
+  await page.getByRole('button', { name: 'Réessayer' }).click()
+  await page.getByRole('heading', { name: 'Ce lien n’est plus valable', level: 1 }).waitFor()
+  assert.equal(new URL(page.url()).pathname, '/device/ABCDEFGHJK')
+  assert.deepEqual([...new Set(lookups)], ['/device/ABCDEFGHJK'])
+  assert.deepEqual(
+    addresses.filter((address) => address.includes('?')),
+    []
+  )
+  assert.isNull(await page.evaluate(() => sessionStorage.getItem('gifts-device-code')))
+  assert.notInclude(await keptIn(page), 'FGHJK')
+  assert.deepEqual(errors, [])
+})
+
+test('PWA-5 « Saisir un code » forgets a code given up without network: {left}, then back {back}')
+  .with([
+    { left: 'for another address', back: 'by its address' },
+    { left: 'for another address', back: 'by « Précédent »' },
+    { left: 'by its own address', back: 'by its address' },
+    { left: 'for another address', back: 'in the memory of the browser' },
+  ])
+  .run(async ({ assert, browserContext }, { left, back }) => {
+    const form = await codeForm(browserContext)
+    const { page, errors, lookups, code } = form
+    await cutWhileReloading(browserContext, form)
+    assert.notInclude(await keptIn(page), 'FGHJK')
+    const carried: string[] = []
+    browserContext.on('request', (request) => {
+      if (carriesCode(new URL(request.url()))) carried.push(request.url())
+    })
+    // Chromium cannot play this one here: the page is only told that it is left.
+    const isRemembered = back === 'in the memory of the browser'
+    if (isRemembered) {
+      await page.evaluate(() => dispatchEvent(new Event('pagehide')))
+    } else if (left === 'for another address') {
+      await page.goto(`${production.httpsUrl}/login`)
+      await page.getByRole('heading', { name: 'Pas de connexion' }).waitFor()
+    }
+    await browserContext.setOffline(false)
+    if (back === 'by « Précédent »') await page.goBack(whole)
+    else if (!isRemembered) await page.goto(`${production.httpsUrl}/device`, whole)
+    // Kept by the browser, the page without network is still there: its button asks again.
+    const retry = page.getByRole('button', { name: 'Réessayer' })
+    await code.or(retry).waitFor()
+    if (await retry.isVisible()) await retry.click()
+    await code.waitFor()
+    await page.waitForLoadState('networkidle')
+    assert.equal(await code.inputValue(), '')
+    assert.notInclude(await keptIn(page), 'FGHJK')
+    assert.equal(new URL(page.url()).pathname, '/device')
+    assert.deepEqual([carried, lookups], [[], []])
+    assert.deepEqual(errors, [])
+  })
+
+test('PWA-5 « Saisir un code » forgets a code given up while « Réessayer » loads', async ({
+  assert,
+  browserContext,
+}) => {
+  const form = await codeForm(browserContext)
+  const { page, errors, lookups, code } = form
+  await cutWhileReloading(browserContext, form)
+  await browserContext.setOffline(false)
+  const { prepared, release } = production.holdAnswer('/device')
+  const retry = page.getByRole('button', { name: 'Réessayer' })
+  // Its page does not come: nothing waits for it.
+  await retry.click({ noWaitAfter: true })
+  await prepared
+  await page.goto(`${production.httpsUrl}/login`, whole)
+  await browserContext.setOffline(true)
+  await page.goBack()
+  await retry.waitFor()
+  assert.equal(new URL(page.url()).pathname, '/device')
+  assert.notInclude(await keptIn(page), 'FGHJK')
+
+  release()
+  await browserContext.setOffline(false)
+  await retry.click()
+  await code.waitFor()
+  await page.waitForLoadState('networkidle')
+  assert.equal(await code.inputValue(), '')
+  assert.deepEqual(lookups, [])
+  assert.deepEqual(errors, [])
+})
+
+test('PWA-5 « Saisir un code » forgets a code given up {left}, then back {back}')
+  .with([
+    { left: 'on the error page of the browser', back: 'by its address' },
+    { left: 'on the error page of the browser', back: 'by « Précédent »' },
+    { left: 'while the new page loads', back: 'by its address' },
+    { left: 'while the new page loads', back: 'by « Précédent »' },
+  ])
+  .run(async ({ assert, browserContext }, { left, back }) => {
+    // No service worker: nothing of the application runs once the network is cut.
+    await using context = await browserContext
+      .browser()!
+      .newContext({ ignoreHTTPSErrors: true, serviceWorkers: 'block' })
+    const page = await context.newPage()
+    const lookups: string[] = []
+    context.on('request', (request) => {
+      const url = new URL(request.url())
+      if (/^\/device\/./.test(url.pathname)) lookups.push(url.pathname)
+    })
+    await page.goto(`${production.httpsUrl}/device`, whole)
+    const code = page.getByLabel('Code d’appareil')
+    await code.fill('ABCDE FGHJK')
+    await context.route(carriesCode, async (route) => {
+      const headers = { ...route.request().headers(), 'x-inertia-version': 'before' }
+      await route.fulfill({ response: await route.fetch({ headers, maxRedirects: 0 }) })
+    })
+    const reloading = Promise.withResolvers<void>()
+    await context.route('**/device', async (route) => {
+      if (route.request().method() === 'HEAD') return route.fallback()
+      if (left === 'on the error page of the browser') await route.abort('internetdisconnected')
+      reloading.resolve()
+    })
+    await page.getByRole('button', { name: 'Continuer', exact: true }).click()
+    await reloading.promise
+    await context.unroute('**/device')
+    await context.unroute(carriesCode)
+    await page.goto(`${production.httpsUrl}/login`, whole)
+    assert.notInclude(await keptIn(page), 'FGHJK')
+    if (back === 'by « Précédent »') await page.goBack(whole)
+    else await page.goto(`${production.httpsUrl}/device`, whole)
+    await code.waitFor()
+    await page.waitForLoadState('networkidle')
+    assert.equal(await code.inputValue(), '')
+    assert.notInclude(await keptIn(page), 'FGHJK')
+    assert.equal(new URL(page.url()).pathname, '/device')
+    assert.deepEqual(lookups, [])
+  })
+
+test('PWA-5 « Saisir un code » asks for a new page once, then says so and keeps the code', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, lookups, code, submit, alert } = await codeForm(browserContext)
+  await code.fill('ABCDE FGHJK')
+  let asked = 0
+  await browserContext.route(carriesCode, async (route) => {
+    asked++
+    const headers = { ...route.request().headers(), 'x-inertia-version': 'before' }
+    await route.fulfill({ response: await route.fetch({ headers }) })
+  })
+  await submit.click()
+  await page.assertVisible(alert.filter({ hasText: /\S/ }))
+  await page.waitForLoadState('networkidle')
+  assert.equal(asked, 2)
+  assert.equal(await code.inputValue(), 'ABCDE FGHJK')
+  assert.equal(new URL(page.url()).pathname, '/device')
+  assert.deepEqual(lookups, [])
+})

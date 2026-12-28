@@ -18,6 +18,7 @@ Décrire ce qui ferait plaisir, assez précisément pour qu'on ne se trompe pas 
 - Retirer demande une confirmation au texte fixe : « Si quelqu'un l'avait réservé, il sera prévenu. »
 - Modifier, retirer et réordonner réussissent toujours de la même façon, que le Souhait soit réservé ou non ([ADR 0005](../adr/0005-ne-jamais-bloquer-le-destinataire.md)).
 - Un Manager qui ajoute un Souhait pour une Personne **avec Compte** lit : « Papy verra ce souhait. Pour une surprise, utilise *Proposer une surprise*. »
+- Si la réponse à une création se perd, valider de nouveau le même formulaire ne crée pas de second Souhait, même si les deux envois arrivent ensemble. Un contenu modifié entre-temps est un autre Souhait.
 
 ### Variantes
 - Aucune, ou de 2 à 10. Un nom obligatoire (80) ; prix, lien et image facultatifs ; au plus une préférée.
@@ -31,7 +32,7 @@ Décrire ce qui ferait plaisir, assez précisément pour qu'on ne se trompe pas 
 
 ### Images
 - Une par Souhait et une par Variante, depuis le téléphone (photo ou fichier) ou le pré-remplissage ([11](11-link-preview.md)). Formats et traitement : [architecture](../architecture.md#images).
-- Elle est envoyée dès qu'on la choisit, avec un aperçu, puis rattachée à l'enregistrement du formulaire. Si le réseau l'arrête, elle repart à la validation ([12](12-pwa.md)). On ne peut rattacher que l'image qu'on a envoyée soi-même, ou celle déjà en place. Une image sert à un seul emplacement. Le refus est le même pour une image inexistante, déjà rattachée ou envoyée par un autre.
+- Elle est envoyée dès qu'on la choisit, avec un aperçu, puis rattachée à l'enregistrement du formulaire. Si le réseau l'arrête, elle repart à la validation ([12](12-pwa.md)). Si trop de photos arrivent en même temps, un message le dit et demande de réessayer. On ne peut rattacher que l'image qu'on a envoyée soi-même, ou celle déjà en place. Une image sert à un seul emplacement. Le refus est le même pour une image inexistante, déjà rattachée ou envoyée par un autre.
 - **Droit de la voir** : il se déduit de ce qui la référence *pour ce lecteur* : un Souhait ou une Variante d'une Liste qu'il voit, une Surprise qu'il a le droit de voir, la copie d'une Réservation qu'il peut lire, ou un envoi qu'il a fait et qui n'a **jamais** été rattaché (`attached_at` vide). Sinon, 404.
 - Pour le Destinataire, seuls les Souhaits et Variantes actuels comptent. Après avoir retiré un Souhait, il reçoit 404 pour son image, réservée ou non, même s'il l'avait envoyée.
 - Un Invité voit les images par une adresse liée au lien de partage ([10](10-share-links.md)).

@@ -26,7 +26,16 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
     await this.init(ctx)
 
     const output = await next()
-    if (ctx.response.getStatus() < 400) this.dispose(ctx)
+    if (ctx.response.getStatus() < 400) {
+      const target = ctx.response.getHeader('location')
+      this.dispose(ctx)
+      // A visit made for an older version: it goes where it was sent, not back to its own address,
+      // which can hold what was typed.
+      if (target && ctx.response.getStatus() === 409) {
+        ctx.response.header('x-inertia-location', target)
+        ctx.response.removeHeader('location')
+      }
+    }
 
     return output
   }

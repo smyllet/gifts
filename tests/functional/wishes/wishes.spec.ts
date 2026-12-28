@@ -1,4 +1,4 @@
-import { randomUUIDv7 } from 'node:crypto'
+import { randomUUID, randomUUIDv7 } from 'node:crypto'
 import { mock } from 'node:test'
 import { test } from '@japa/runner'
 import type { ApiClient } from '@japa/api-client'
@@ -644,4 +644,85 @@ test.group('Wishes', (group) => {
     assert.deepEqual(card.photos, [])
     assert.equal(card.count, '0 souhait')
   })
+
+  test('A form sent again creates a single Wish, and answers the same: {how}')
+    .with([{ how: 'one after the other' as const }, { how: 'at the same time' as const }])
+    .run(async ({ assert, client }, { how }) => {
+      const { cookies, send } = await signIn(client, lea)
+      const list = await makeList(lea.id)
+      const imageId = await uploadImage(client, cookies)
+      const form = { ...wishForm({ imageId }), sendId: randomUUID() }
+      const save = () => send('post', `/lists/${list}/wishes`, form).then((answer) => answer)
+      const answers =
+        how === 'at the same time'
+          ? await Promise.all([save(), save(), save()])
+          : [await save(), await save()]
+      for (const answer of answers) {
+        answer.assertStatus(201)
+        assert.deepEqual(answer.body(), { message: 'Souhait ajouté.' })
+      }
+      assert.deepEqual(await titles(list), ['Théière'])
+      const upper = { ...form, sendId: form.sendId.toUpperCase() }
+      const again = await send('post', `/lists/${list}/wishes`, upper)
+      again.assertStatus(201)
+      assert.deepEqual(await titles(list), ['Théière'])
+      // A new form, or a browser that says nothing of its sendings, adds the same Wish again.
+      for (const sendId of [randomUUID(), undefined]) {
+        const other = await send('post', `/lists/${list}/wishes`, wishForm({ sendId }))
+        other.assertStatus(201)
+      }
+      assert.deepEqual(await titles(list), ['Théière', 'Théière', 'Théière'])
+    })
+
+  test('A sending counts for its Account alone, once accepted, and never opens a List', async ({
+    assert,
+    client,
+  }) => {
+    const [owner, other] = [await signIn(client, lea), await signIn(client, paul)]
+    const [mine, theirs] = [await makeList(lea.id), await makeList(paul.id)]
+    const form = wishForm({ sendId: randomUUID() })
+    const refused = await owner.send('post', `/lists/${mine}/wishes`, {
+      ...form,
+      imageId: randomUUIDv7(),
+    })
+    refused.assertStatus(422)
+    assert.deepEqual(await titles(mine), [])
+    const accepted = await owner.send('post', `/lists/${mine}/wishes`, form)
+    accepted.assertStatus(201)
+    assert.deepEqual(await titles(mine), ['Théière'])
+    const hidden = await owner.send('post', `/lists/${theirs}/wishes`, form)
+    hidden.assertStatus(404)
+    const same = await other.send('post', `/lists/${theirs}/wishes`, form)
+    same.assertStatus(201)
+    assert.deepEqual(await titles(theirs), ['Théière'])
+    const malformed = await owner.send('post', `/lists/${mine}/wishes`, { ...form, sendId: 'x' })
+    malformed.assertStatus(422)
+    await db.from('lists').where('id', mine).update({ archived_at: new Date().toISOString() })
+    const archived = await owner.send('post', `/lists/${mine}/wishes`, form)
+    archived.assertStatus(409)
+  })
+
+  test('A Wish sent again once a right is lost is refused like a new one: {lost}')
+    .with([
+      { lost: 'no longer a Manager' as const, status: 403 },
+      { lost: 'out of the Group too' as const, status: 404 },
+    ])
+    .run(async ({ assert, client }, { lost, status }) => {
+      await signIn(client, lea)
+      const { send } = await signIn(client, paul)
+      const rives = await makeGroup('Rives', lea.id, paul.id)
+      await appoint(paul.id, lea.id)
+      const list = await makeList(lea.id, [rives])
+      const form = wishForm({ sendId: randomUUID() })
+      const accepted = await send('post', `/lists/${list}/wishes`, form)
+      accepted.assertStatus(201)
+      await db.from('managers').where('managed_person_id', lea.id).delete()
+      if (lost === 'out of the Group too')
+        await db.from('group_people').where('person_id', paul.id).delete()
+      const again = await send('post', `/lists/${list}/wishes`, form)
+      const fresh = await send('post', `/lists/${list}/wishes`, { ...form, sendId: randomUUID() })
+      again.assertStatus(status)
+      assert.deepEqual([again.status(), again.body()], [fresh.status(), fresh.body()])
+      assert.deepEqual(await titles(list), ['Théière'])
+    })
 })

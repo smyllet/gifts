@@ -8,7 +8,7 @@ import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { generateRequestDetails } from 'web-push'
 import type { AccountSession } from '#services/account_session'
-import { LinkReader, LinkRefusal } from '#services/link_reader'
+import { LinkReader, LinkRefusal, until } from '#services/link_reader'
 import { ReadingPlaces } from '#services/reading_places'
 import env from '#start/env'
 
@@ -162,7 +162,7 @@ async function sendOne(
   const status = await reader.post(endpoint, { headers, body }, deadline, isStillActive)
   if (status === null) return
   if (status === 404 || status === 410)
-    await db.from('push_subscriptions').where({ id, endpoint }).delete()
+    await until(deadline, db.from('push_subscriptions').where({ id, endpoint }).delete().exec())
   else if (status < 200 || status > 299) throw new LinkRefusal('status')
 }
 

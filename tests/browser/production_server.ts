@@ -56,7 +56,7 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
     held = { path, prepared: prepared.resolve, released: released.promise }
     return { prepared: prepared.promise, release: released.resolve }
   }
-  /** Sends the headers of the next answer of `path`, then breaks the connection. */
+  /** Sends the start of the next answer of `path`, never all of it, then breaks the connection. */
   function cutAnswer(path: string) {
     const cut = Promise.withResolvers<void>()
     severed = { path, cut: cut.resolve }
@@ -189,7 +189,7 @@ export async function startProductionServer({ trustedProxies }: { trustedProxies
             severed = undefined
             const body = await buffer(response)
             outgoing.writeHead(response.statusCode!, response.headers)
-            outgoing.write(body.subarray(0, 100), () => {
+            outgoing.write(body.subarray(0, Math.min(100, body.length - 1)), () => {
               outgoing.destroy()
               cut()
             })

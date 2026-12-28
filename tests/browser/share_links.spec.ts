@@ -2,7 +2,7 @@
 import { randomUUIDv7 } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from '@japa/runner'
-import type { BrowserContext, Locator, Page } from 'playwright'
+import type { BrowserContext, Locator, Page, Route } from 'playwright'
 import { production } from '../bootstrap.js'
 import {
   card,
@@ -40,7 +40,7 @@ async function watchForGifts(page: Page) {
 /** A List whose « Lanterne » is taken, and its sharing link. Without `known`, its Recipient has no Account. */
 function sharedList(key: string, known?: string) {
   const [owner, giver] = [known ?? `Oursonne-${key}`, `Tisserand-${key}`]
-  using fixture = new DatabaseSync(production.databasePath)
+  using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   fixture.exec('DELETE FROM rate_limits')
   const person = fixture.prepare('INSERT INTO people (id, name) VALUES (?, ?)')
   for (const name of known ? [giver] : [owner, giver]) person.run(randomUUIDv7(), name)
@@ -98,7 +98,7 @@ const retry = (page: Page) => page.getByRole('button', { name: 'Réessayer' })
 
 /** Leaves this long to every answer given to the link, and returns when the last one ends. */
 function shorten(listId: string, seconds: number) {
-  using fixture = new DatabaseSync(production.databasePath)
+  using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   const ends = Date.now() + seconds * 1000
   const { changes } = fixture
     .prepare(
@@ -382,7 +382,7 @@ test('SHR-11 a link that died leaves nothing revealed behind it', async ({
   await reveal(page)
   await page.goto(`${production.httpsUrl}/login`)
   {
-    using fixture = new DatabaseSync(production.databasePath)
+    using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
     fixture.prepare('DELETE FROM share_links WHERE list_id = ?').run(listId)
   }
   const { page: dead } = await visitor(browserContext, `${production.httpsUrl}/login`, null)
@@ -404,7 +404,7 @@ test('END-3 a page already revealed shows nothing more once its List is archived
 }) => {
   const { link, listId } = sharedList('901c')
   const change = (sql: string) => {
-    using fixture = new DatabaseSync(production.databasePath)
+    using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
     fixture.prepare(sql).run(listId)
   }
   const { page, errors } = await visitor(browserContext, link)
@@ -519,7 +519,7 @@ test('A link revoked while its page is open leads to the missing page', async ({
   const { link, listId } = sharedList('900a')
   const { page } = await visitor(browserContext, link)
   {
-    using fixture = new DatabaseSync(production.databasePath)
+    using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
     fixture.prepare('DELETE FROM share_links WHERE list_id = ?').run(listId)
   }
   await no(page).click()
@@ -589,7 +589,7 @@ test('The price stays under the title, whatever the height of the card next to i
 }) => {
   const { link, listId } = sharedList('9015')
   {
-    using fixture = new DatabaseSync(production.databasePath)
+    using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
     fixture.prepare('UPDATE wishes SET price_cents = 1200 WHERE list_id = ?').run(listId)
     fixture
       .prepare("UPDATE wishes SET title = ? WHERE list_id = ? AND title = 'Écharpe'")
@@ -936,4 +936,36 @@ test('An error of the server is not called a cut network, by the page of a link 
   await guest.getByText('L’action a échoué. Réessaie.').waitFor()
   assert.equal(await guest.getByText(cut).count(), 0)
   assert.notMatch(await guest.content(), /réservé/i)
+})
+
+test('An answer that is kept, but whose page then fails, says so without loading the page again', async ({
+  assert,
+  browserContext,
+}) => {
+  const { link, listId } = sharedList('902b')
+  const { page } = await visitor(browserContext, link)
+  const visits = (route: Route) =>
+    route.request().headers()['x-inertia']
+      ? route.fulfill({ status: 500, json: {} })
+      : route.fallback()
+  await page.route(link, visits)
+  await page.evaluate(() => (document.title = 'kept'))
+  await no(page).click()
+  await page.getByText('L’action a échoué. Réessaie.').waitFor()
+  assert.equal(await page.title(), 'kept')
+  assert.notMatch(await page.content(), /réservé/i)
+  await page.unroute(link, visits)
+  await reveal(page)
+
+  // Only a link that is gone takes the page away.
+  await hide(page).click()
+  await no(page).waitFor()
+  await page.route('**/answer', async (route) => {
+    const answer = await route.fetch()
+    using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
+    fixture.prepare('DELETE FROM share_links WHERE list_id = ?').run(listId)
+    await route.fulfill({ response: answer })
+  })
+  await no(page).click()
+  await page.getByText('Page introuvable').waitFor()
 })

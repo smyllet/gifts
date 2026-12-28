@@ -274,7 +274,7 @@ test('AUTH-16 clears another tab’s history when it reaches the login page')
       await page.getByRole('button', { name: 'Se déconnecter' }).click()
       await page.waitForURL('**/login')
     } else {
-      const fixture = new DatabaseSync(production.databasePath)
+      const fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
       try {
         const account = fixture
           .prepare(
@@ -424,7 +424,7 @@ test('A cancelled Invitation confirmation focuses a plain-language retry message
 
 async function enrollForDeviceTest(assert: Assert, browserContext: BrowserContext, name: string) {
   // These independent scenarios share the production fixture's IP and rate limit counters.
-  const fixture = new DatabaseSync(production.databasePath)
+  const fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   try {
     fixture.exec('DELETE FROM rate_limits')
   } finally {
@@ -434,7 +434,7 @@ async function enrollForDeviceTest(assert: Assert, browserContext: BrowserContex
 }
 
 function addSecondDevice(name: string) {
-  const fixture = new DatabaseSync(production.databasePath)
+  const fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   try {
     fixture
       .prepare(
@@ -456,7 +456,7 @@ test('Recovery registers a new passkey on a browser that still holds the old one
 }) => {
   const name = 'Étoile-de-Lune'
   const page = await enrollForDeviceTest(assert, browserContext, name)
-  const fixture = new DatabaseSync(production.databasePath)
+  const fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   const person = fixture.prepare('SELECT id FROM people WHERE name = ?').get(name)!
   fixture.close()
   const { stdout } = await production.command('admin:recover', `--person=${person.id}`)
@@ -881,7 +881,7 @@ test('Moi and recovery describe authentication in plain French', async ({
   const page = await enrollForDeviceTest(assert, browserContext, name)
   await page.goto(`${production.httpsUrl}/me`)
   assert.notInclude(await page.locator('main').innerText(), 'passkey')
-  const fixture = new DatabaseSync(production.databasePath)
+  const fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   const person = fixture.prepare('SELECT id FROM people WHERE name = ?').get(name)!
   fixture.close()
   const { stdout } = await production.command('admin:recover', `--person=${person.id}`)
@@ -1227,7 +1227,7 @@ test('R20 and V26 name the Person in the Group removal buttons and confirmation'
 }) => {
   const name = 'Lunérive'
   const page = await enroll(assert, browserContext, name)
-  const fixture = new DatabaseSync(production.databasePath)
+  const fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   try {
     fixture
       .prepare('INSERT INTO groups (id, name, name_key) VALUES (?, ?, ?)')
@@ -1323,7 +1323,7 @@ test('Managers can be added and removed with the keyboard at 360px and 200% text
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text())
   })
-  const fixture = new DatabaseSync(production.databasePath)
+  const fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   try {
     fixture.exec(
       "INSERT INTO groups (id, name, name_key) VALUES ('manager-browser', 'Rives', 'manager-browser')"
@@ -1407,7 +1407,7 @@ test('The Person administration page keeps Manager announcements after its actio
   page.setDefaultTimeout(5000)
   await page.setViewportSize({ width: 1280, height: 800 })
   await production.command('admin:invite', target)
-  const fixture = new DatabaseSync(production.databasePath)
+  const fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   try {
     fixture
       .prepare(
@@ -1483,7 +1483,7 @@ test('UI-1 places navigation at the bottom or side and withholds Admin links fro
     .getByRole('navigation', { name: 'Administration' })
     .getByRole('link', { name: 'Personnes' })
     .click()
-  const fixtures = new DatabaseSync(production.databasePath)
+  const fixtures = new DatabaseSync(production.databasePath, { timeout: 5000 })
   try {
     const insert = fixtures.prepare('INSERT INTO groups (id, name, name_key) VALUES (?, ?, ?)')
     for (let row = 10; row < 40; row++) {
@@ -1506,7 +1506,7 @@ test('UI-1 places navigation at the bottom or side and withholds Admin links fro
   await page.getByRole('banner').getByRole('link', { name: 'Groupes', exact: true }).click()
   await last.waitFor()
   await page.waitForFunction((previous) => window.scrollY === previous, position)
-  const db = new DatabaseSync(production.databasePath)
+  const db = new DatabaseSync(production.databasePath, { timeout: 5000 })
   try {
     db.prepare(
       'UPDATE accounts SET is_admin = 0 WHERE person_id = (SELECT id FROM people WHERE name = ?)'
@@ -1523,7 +1523,7 @@ test('UI-1 places navigation at the bottom or side and withholds Admin links fro
 
 async function interfaceScreens(assert: Assert, context: BrowserContext, name: string) {
   const page = await enrollForDeviceTest(assert, context, name)
-  const db = new DatabaseSync(production.databasePath)
+  const db = new DatabaseSync(production.databasePath, { timeout: 5000 })
   const groupName = 'Rivébrumes'.repeat(6)
   const groupId = `interface-${name}`
   const listId = `list-${name}`
@@ -1677,32 +1677,27 @@ async function assertScreenFits(assert: Assert, page: Page, label: string) {
   }
 }
 
-test('UI-2 wraps unbroken names and keeps action labels inside the viewport', async ({
-  assert,
-  browserContext,
-}) => {
-  const { screens, guest, page } = await interfaceScreens(
-    assert,
-    browserContext,
-    'Florétoile'.repeat(6)
-  )
-  const viewports = [
-    { width: 360, height: 640 },
-    { width: 390, height: 844 },
-    { width: 800, height: 800 },
-    { width: 1280, height: 800 },
-    { width: 360, height: 640, zoom: true },
-  ]
-  const errors: string[] = []
-  for (const tab of [page, ...guest.pages()]) {
-    tab.on('pageerror', (error) => errors.push(error.message))
-    tab.on('console', (entry) => {
-      if (entry.type() === 'error' && !entry.text().includes('404')) errors.push(entry.text())
-    })
-  }
-  await mkdir('tmp/l06a-visual', { recursive: true })
-  try {
-    for (const { width, height, zoom } of viewports) {
+test('UI-2 wraps unbroken names and keeps action labels inside the viewport')
+  .with([
+    { width: 360, height: 640, zoom: false, last: 'Florétoile' },
+    { width: 390, height: 844, zoom: false, last: 'Florébrume' },
+    { width: 800, height: 800, zoom: false, last: 'Florévague' },
+    { width: 1280, height: 800, zoom: false, last: 'Florélande' },
+    { width: 360, height: 640, zoom: true, last: 'Florésente' },
+  ])
+  .run(async ({ assert, browserContext }, { width, height, zoom, last }) => {
+    // Each size has its own scene: a name belongs to one Account.
+    const name = 'Florétoile'.repeat(5) + last
+    const { screens, guest, page } = await interfaceScreens(assert, browserContext, name)
+    const errors: string[] = []
+    for (const tab of [page, ...guest.pages()]) {
+      tab.on('pageerror', (error) => errors.push(error.message))
+      tab.on('console', (entry) => {
+        if (entry.type() === 'error' && !entry.text().includes('404')) errors.push(entry.text())
+      })
+    }
+    await mkdir('tmp/l06a-visual', { recursive: true })
+    try {
       for (const { page: tab, label, url } of screens) {
         await tab.setViewportSize({ width, height })
         const response = await tab.goto(production.httpsUrl + url)
@@ -1758,7 +1753,7 @@ test('UI-2 wraps unbroken names and keeps action labels inside the viewport', as
       await page.getByRole('button', { name: 'Créer une Personne' }).click()
       if (zoom) await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
       const panel = page.getByRole('dialog')
-      await panel.getByLabel('Nom').fill('Florétoile'.repeat(6))
+      await panel.getByLabel('Nom').fill(name)
       if (width < 768) {
         const box = (await panel.boundingBox())!
         assert.closeTo(box.x, 0, 1)
@@ -1777,12 +1772,11 @@ test('UI-2 wraps unbroken names and keeps action labels inside the viewport', as
       }
       await page.keyboard.press('Escape')
       await panel.waitFor({ state: 'hidden' })
+    } finally {
+      await guest.close()
     }
-  } finally {
-    await guest.close()
-  }
-  assert.deepEqual(errors, [])
-})
+    assert.deepEqual(errors, [])
+  })
 
 test('UI-3 gives actions a 48px target and visible pointer states', async ({
   assert,
@@ -1912,7 +1906,7 @@ test('R27 shows the Admin and managed Invitation badges in the Person header', a
 }) => {
   const page = await enrollForDeviceTest(assert, browserContext, 'Cendrétoile')
   await production.command('admin:invite', 'Brumeclaire')
-  using fixture = new DatabaseSync(production.databasePath)
+  using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   fixture.exec(`
     INSERT INTO managers (id, managed_person_id, manager_person_id)
     SELECT 'r27-manager', managed.id, manager.id
@@ -2030,7 +2024,7 @@ test('Group membership announces a change after the action disappears')
   ])
   .run(async ({ assert, browserContext }, { id, name, add }) => {
     const page = await enroll(assert, browserContext, name)
-    const fixture = new DatabaseSync(production.databasePath)
+    const fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
     try {
       fixture.prepare('INSERT INTO groups (id, name, name_key) VALUES (?, ?, ?)').run(id, name, id)
       fixture
@@ -2068,7 +2062,7 @@ test('Deleting a Group announces success in the destination list', async ({
   browserContext,
 }) => {
   const page = await enroll(assert, browserContext, 'Givrétoile')
-  const fixture = new DatabaseSync(production.databasePath)
+  const fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   try {
     fixture
       .prepare('INSERT INTO groups (id, name, name_key) VALUES (?, ?, ?)')
@@ -2095,7 +2089,7 @@ test('ADM-19 adds two People with avatars and updates the avatar in Moi without 
   page.setDefaultTimeout(5000)
   await production.command('admin:invite', 'Aubétoile')
   await production.command('admin:invite', 'Nivélune')
-  using fixture = new DatabaseSync(production.databasePath)
+  using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   fixture.exec(
     "INSERT INTO groups (id, name, name_key) VALUES ('avatar-group', 'Saulaie', 'saulaie')"
   )
@@ -2139,7 +2133,7 @@ test('MGR-12 appoints two Managers in Moi with avatars and explains their rights
       await candidate.close()
     }
   }
-  using fixture = new DatabaseSync(production.databasePath)
+  using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   fixture.exec(`
     INSERT INTO groups (id, name, name_key) VALUES ('avatar-managers', 'Aulnaie', 'aulnaie');
     INSERT INTO group_people (group_id, person_id)
@@ -2171,7 +2165,7 @@ test('LST-11 a List shared with Famille reaches the home of its members and of n
   const paul = await enrollForDeviceTest(assert, paulContext, 'Paulin')
   const zoe = await enrollForDeviceTest(assert, zoeContext, 'Zoélie')
   for (const page of [lea, paul, zoe]) page.setDefaultTimeout(5000)
-  using fixture = new DatabaseSync(production.databasePath)
+  using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   fixture.exec(`
     INSERT INTO groups (id, name, name_key) VALUES
       ('019b3f42-8500-7010-8000-0000000000a1', 'Famille', 'famille'),

@@ -4,6 +4,7 @@ import AdminAction from '~/components/admin_action.vue'
 import Panel from '~/components/panel.vue'
 import PersonAvatar from '~/components/person_avatar.vue'
 import WishFields from '~/components/wish_fields.vue'
+import { useSendId } from '~/composables/send_id'
 import { emptyFields, sentFields } from '~/composables/wish_fields'
 import type {
   FieldError,
@@ -37,6 +38,7 @@ const giving = ref(false)
 const errors = ref<FieldError[]>([])
 const sending = ref(0)
 const opened = ref(0)
+const creation = useSendId()
 
 const authors = computed(() => (url.value ? [] : (props.propose?.authors ?? [])))
 const author = computed(() => authors.value.find(({ id }) => id === authorId.value))
@@ -48,6 +50,7 @@ function reset(values = emptySurprise()) {
   typed.value = values
   giving.value = false
   errors.value = []
+  creation.renew()
   // A new photo field: that of the previous opening stops its upload.
   opened.value++
 }
@@ -74,7 +77,7 @@ function request() {
     : {
         method: 'POST' as const,
         url: props.propose!.url,
-        body: { ...body, authorId: authorId.value, giving: giving.value },
+        body: creation.named({ ...body, authorId: authorId.value, giving: giving.value }),
       }
 }
 

@@ -34,6 +34,11 @@ new Ignitor(APP_ROOT, { importer: IMPORTER })
     app.booting(async () => {
       await import('#start/env')
     })
+    app.starting(async () => {
+      const { lockStorage } = await import('#services/storage_lock')
+      const lock = lockStorage('shared')
+      app.terminating(() => lock.close())
+    })
     app.listen('SIGTERM', () => app.terminate())
     app.listenIf(app.managedByPm2, 'SIGINT', () => app.terminate())
   })

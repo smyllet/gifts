@@ -1,12 +1,10 @@
 import { randomBytes, randomUUIDv7 } from 'node:crypto'
 import { mkdtemp, readdir, rm, stat } from 'node:fs/promises'
-import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mock } from 'node:test'
 import { test } from '@japa/runner'
 import type { ApiClient } from '@japa/api-client'
-import server from '@adonisjs/core/services/server'
 import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import sharp from 'sharp'
@@ -18,6 +16,7 @@ import { sessionCookies } from '#tests/helpers/auth'
 import { managerApi, managerSession } from '#tests/helpers/managers'
 import { appoint, makeGroup, makeList, visit } from '#tests/helpers/lists'
 import {
+  beginImage,
   imageStatus,
   makeVariants,
   makeWish,
@@ -268,36 +267,9 @@ test.group('Images', (group) => {
     const { cookies } = await signIn(client, lea)
     const temporary = await watchTemporaryFolder()
     try {
-      const node = server.getNodeServer()!
-      const { port } = node.address() as { port: number }
-      const closed = new Promise<void>((resolve) =>
-        node.once('request', (incoming, response) => {
-          incoming.once('data', () => upload.destroy())
-          response.once('close', resolve)
-        })
-      )
-      const upload = request({
-        port,
-        host: env.get('HOST'),
-        method: 'POST',
-        path: '/images',
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'multipart/form-data; boundary=limite',
-          'Content-Length': 1_000_000,
-          'X-CSRF-TOKEN': cookies['XSRF-TOKEN'],
-          'Cookie': Object.entries(cookies)
-            .map(([name, value]) => `${name}=${encodeURIComponent(value)}`)
-            .join('; '),
-        },
-      })
-      upload.on('error', () => {})
-      upload.write(
-        '--limite\r\nContent-Disposition: form-data; name="image"; filename="a.jpg"\r\n' +
-          'Content-Type: image/jpeg\r\n\r\n'
-      )
-      upload.write(await picture(600, 400))
-      await closed
+      const upload = await beginImage(cookies, await picture(600, 400))
+      assert.isUndefined(upload.refusal())
+      await upload.giveUp()
       const next = await sendImage(client, cookies, await picture())
       next.assertStatus(201)
       assert.lengthOf(await db.from('images'), 1)

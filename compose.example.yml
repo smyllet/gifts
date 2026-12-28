@@ -1,17 +1,15 @@
 # Exemple de déploiement pour Gifts.
 # Copier ce fichier en compose.yml et renseigner les variables avant le démarrage.
 #
-# Avant la première installation :
-#   1. Choisir le nom de domaine définitif (les passkeys y sont liées).
-#   2. Se connecter au registre privé : docker login ghcr.io
-#   3. Générer APP_KEY : node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+# Le parcours complet, dont le fichier .env, est dans docs/deployment.md.
 #
 # Un seul conteneur à la fois sur le volume gifts_storage :
 # arrêter l'ancien avant de démarrer le nouveau.
 
 services:
   app:
-    image: ghcr.io/smyllet/gifts:latest
+    # Une version précise pour revenir en arrière, sinon la dernière
+    image: ghcr.io/smyllet/gifts:${GIFTS_VERSION:-latest}
     restart: unless-stopped
     environment:
       NODE_ENV: production

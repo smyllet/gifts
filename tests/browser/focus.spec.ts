@@ -111,7 +111,7 @@ test('The focus is not lost with the card of a Wish withdrawn before its gift is
   const submit = page.getByRole('dialog').getByRole('button', { name: 'Ne plus l’offrir' })
   await submit.waitFor()
   {
-    using fixture = new DatabaseSync(production.databasePath)
+    using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
     const id = lantern.split('/').at(-1)!
     fixture
       .prepare(
@@ -140,7 +140,7 @@ test('No fixed bar hides what the keyboard reaches on a Wish at {width}x{height}
     const { page, errors } = await member(assert, giverContext, `Ondeline-${key}`)
     const { scarf } = shareList(key, `Clémentin-${key}`, [`Ondeline-${key}`])
     {
-      using fixture = new DatabaseSync(production.databasePath)
+      using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
       const id = scarf.split('/').at(-1)!
       fixture.prepare("UPDATE wishes SET url = 'https://exemple.test/' WHERE id = ?").run(id)
       const variant = fixture.prepare(
@@ -188,7 +188,7 @@ test('The notification leaves the focused action of the last Wish visible at {wi
     const { page, errors } = await member(assert, giverContext, `Ondeline-${key}`)
     const { list, scarf } = shareList(key, `Clémentin-${key}`, [`Ondeline-${key}`], 5)
     {
-      using fixture = new DatabaseSync(production.databasePath)
+      using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
       fixture.prepare('UPDATE wishes SET position = 99 WHERE id = ?').run(scarf.split('/').at(-1)!)
     }
     await page.setViewportSize({ width, height })
@@ -221,7 +221,7 @@ test(
     const { page, errors } = await member(assert, authorContext, `Ondeline-${key}`)
     const { list } = shareList(key, `Clémentin-${key}`, [`Ondeline-${key}`], 3)
     if (!wishes) {
-      using fixture = new DatabaseSync(production.databasePath)
+      using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
       fixture.prepare('DELETE FROM wishes WHERE list_id = ?').run(list.split('/').at(-1)!)
     }
     await page.setViewportSize({ width, height })

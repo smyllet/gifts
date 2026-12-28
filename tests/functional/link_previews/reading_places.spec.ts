@@ -1,9 +1,13 @@
 import { once } from 'node:events'
 import type { RequestListener, ServerResponse } from 'node:http'
 import { mock } from 'node:test'
+import { setTimeout as pause } from 'node:timers/promises'
 import { Worker } from 'node:worker_threads'
+import drive from '@adonisjs/drive/services/main'
+import db from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import sharp, { type Sharp } from 'sharp'
+import AccountMiddleware from '#middleware/account_middleware'
 import { demoPeople } from '#services/demo_account'
 import {
   clearPreviews,
@@ -12,14 +16,15 @@ import {
   failure,
   holdDeadlines,
   link,
+  logged,
   open,
   shop,
   signIn,
 } from '#tests/helpers/link_previews'
 import { shopPage } from '#tests/helpers/link_site'
-import { picture } from '#tests/helpers/wishes'
+import { beginImage, followPicture, onPictures, picture, sendImage } from '#tests/helpers/wishes'
 
-const [, lea, paul, zoe, noe] = demoPeople
+const [admin, lea, paul, zoe, noe] = demoPeople
 const html = { 'Content-Type': 'text/html' }
 const illustrated = '<title>Théière</title><meta property="og:image" content="/photo.jpg">'
 
@@ -59,6 +64,32 @@ function holdEnd(work: 'analysis' | 'conversion') {
     })
   }
   return { started: started.promise, release: gate.resolve }
+}
+
+/** Runs `act` for the next request of an Account, once it is known and before its controller. */
+function beforeController(act: (response: ServerResponse) => Promise<unknown>) {
+  const ended = Promise.withResolvers<void>()
+  const { handle } = AccountMiddleware.prototype
+  const { mock: hold } = mock.method(
+    AccountMiddleware.prototype,
+    'handle',
+    function (
+      this: AccountMiddleware,
+      ctx: Parameters<typeof handle>[0],
+      next: Parameters<typeof handle>[1]
+    ) {
+      hold.restore()
+      return handle.call(this, ctx, async () => {
+        await act(ctx.response.response)
+        try {
+          return await next()
+        } finally {
+          ended.resolve()
+        }
+      })
+    }
+  )
+  return ended.promise
 }
 
 test.group('Reading places', (group) => {
@@ -192,7 +223,8 @@ test.group('Reading places', (group) => {
           if (!slow) deadlines.expire()
           if (when === 'the thread stops') failed.resolve()
           else
-            setImmediate(() => {
+            // Before its end, that nothing follows: Node drops the listeners there.
+            process.nextTick(() => {
               failed.resolve()
               this.emit('error', new Error('Late failure of the thread'))
             })
@@ -386,5 +418,203 @@ test.group('Reading places', (group) => {
       )
       assert.deepEqual(others, [200, 200, 200])
       assert.isFalse(site.requests.some(({ url }) => url === '/attente'))
+    })
+
+  test('A reading given up before its controller never starts, and holds no place', async ({
+    assert,
+    client,
+  }) => {
+    const site = await open((_request, response) =>
+      response.writeHead(200, html).end(shopPage('<title>Théière</title>'))
+    )
+    const { preview } = await signIn(client, lea)
+    const { durations } = holdDeadlines()
+    const request = preview(link)
+    const ended = beforeController(async (response) => {
+      const closed = once(response, 'close')
+      request.request.abort()
+      await closed
+    })
+    const answer = request.then(
+      () => 'answered',
+      () => 'given up'
+    )
+    assert.equal(await answer, 'given up')
+    await ended
+    assert.deepEqual(site.lookups, [])
+    assert.deepEqual(site.connections, [])
+    assert.deepEqual(durations, [])
+  })
+
+  test('A picture sent waits for the same places as the readings of links', async ({
+    assert,
+    client,
+  }) => {
+    const held: ServerResponse[] = []
+    const both = Promise.withResolvers<void>()
+    await open((_request, response) => {
+      if (held.push(response) === 2) both.resolve()
+    })
+    const readings = []
+    for (const person of [lea, paul]) {
+      const { preview } = await signIn(client, person)
+      readings.push(preview(link).then((response) => response.status()))
+    }
+    await both.promise
+    const { cookies } = await signIn(client, zoe)
+    let sent = false
+    const content = await picture()
+    const sending = sendImage(client, cookies, content).then((response) => {
+      sent = true
+      return response.status()
+    })
+    await pause(300)
+    assert.isFalse(sent)
+    assert.lengthOf(await db.from('images'), 0)
+    held[0]!.writeHead(200, html).end(shopPage('<title>Théière</title>'))
+    assert.equal(await sending, 201)
+    held[1]!.writeHead(200, html).end(shopPage('<title>Théière</title>'))
+    assert.deepEqual(await Promise.all(readings), [200, 200])
+  })
+
+  test('A picture given up while it waits is never converted, and leaves its turn', async ({
+    assert,
+    client,
+  }) => {
+    const { cookies } = await signIn(client, lea)
+    const { cookies: other } = await signIn(client, paul)
+    const [content, small] = [await picture(), await picture(20, 20)]
+    const { started, release } = holdEnd('conversion')
+    const first = sendImage(client, cookies, content).then((response) => response.status())
+    await started
+    let left: Promise<unknown> | undefined
+    const ended = beforeController(async (response) => {
+      left = once(response, 'close')
+    })
+    const received = Promise.withResolvers<void>()
+    const stop = onPictures((ctx) => {
+      stop()
+      void followPicture(ctx).whole.then(received.resolve)
+    })
+    const second = sendImage(client, cookies, content)
+    const given = second.then(
+      () => 'answered',
+      () => 'given up'
+    )
+    // Whole on the server, it waits for the place of its Account.
+    await received.promise
+    second.request.abort()
+    await left
+    const late = lateErrors()
+    const lines = await logged(async () => {
+      release()
+      await ended
+    })
+    assert.equal(await given, 'given up')
+    assert.equal(await first, 201)
+    assert.notInclude(lines.join('\n'), 'AbortError')
+    assert.equal(await sendImage(client, other, small).then((response) => response.status()), 201)
+    await late.stop()
+    assert.deepEqual(late.errors, [])
+    assert.lengthOf(await db.from('images'), 2)
+  })
+
+  test(
+    'Pictures received or waiting are few in memory, and the next one is refused at once: {full}'
+  )
+    .with([
+      { full: 'the share of the Account', senders: [lea], next: lea },
+      { full: 'the instance', senders: [lea, paul, zoe], next: admin },
+    ])
+    .run(async ({ assert, client }, { senders, next }) => {
+      const signed = new Map<string, Record<string, string>>()
+      for (const person of [admin, lea, paul, zoe]) {
+        const { cookies } = await signIn(client, person)
+        signed.set(person.id, cookies)
+      }
+      const content = await picture()
+      const { started, release } = holdEnd('conversion')
+      const statuses: number[] = []
+      const sendings: Promise<unknown>[] = []
+      const received: Promise<void>[] = []
+      const allReceived = Promise.withResolvers<void>()
+      const stop = onPictures((ctx) => {
+        if (received.push(followPicture(ctx).whole) === held.length) allReceived.resolve()
+      })
+      const held = senders.flatMap((person) => [person, person, person]).slice(0, 8)
+      for (const { id } of held)
+        sendings.push(
+          sendImage(client, signed.get(id)!, content).then((response) =>
+            statuses.push(response.status())
+          )
+        )
+      await Promise.all([started, allReceived.promise])
+      stop()
+      await Promise.all(received)
+      assert.deepEqual(statuses, [])
+      // A picture wrongly let in would wait for the end of the others.
+      const refused = await Promise.race([
+        sendImage(client, signed.get(next.id)!, content),
+        pause(3000).then(release),
+      ])
+      assert.exists(refused, 'the next picture waits instead of being refused')
+      refused!.assertStatus(429)
+      refused!.assertBody({
+        message: 'Trop de photos arrivent en même temps. Réessaie dans un instant.',
+      })
+      release()
+      await Promise.all(sendings)
+      assert.deepEqual(
+        statuses,
+        Array.from({ length: held.length }, () => 201)
+      )
+      const later = await sendImage(client, signed.get(next.id)!, content)
+      later.assertStatus(201)
+    })
+
+  test('A picture that never ends arriving takes a share of the memory, until it is given up', async ({
+    assert,
+    client,
+  }) => {
+    const { cookies } = await signIn(client, lea)
+    const content = await picture()
+    const uploads: Awaited<ReturnType<typeof beginImage>>[] = []
+    try {
+      for (let count = 0; count < 3; count++) uploads.push(await beginImage(cookies, content))
+      for (const upload of uploads) assert.isUndefined(upload.refusal())
+      const refused = await sendImage(client, cookies, content)
+      refused.assertStatus(429)
+    } finally {
+      for (const upload of uploads) await upload.giveUp()
+    }
+    const later = await sendImage(client, cookies, content)
+    later.assertStatus(201)
+  })
+
+  test('A picture that cannot be stored says nothing of the server, nor does the log: {broken}')
+    .with([{ broken: 'write' as const }, { broken: 'clean' as const }])
+    .run(async ({ assert, client }, { broken }) => {
+      const { cookies } = await signIn(client, lea)
+      const content = await picture()
+      const refuse = (method: 'put' | 'delete', code: string, reason: string) =>
+        mock.method(drive.use(), method, async () => {
+          const cause = Object.assign(new Error('/canary/storage'), { code: reason })
+          throw Object.assign(new Error('Cannot write /canary/storage', { cause }), { code })
+        })
+      refuse('put', 'E_CANNOT_WRITE_FILE', 'ENOSPC')
+      if (broken === 'clean') refuse('delete', 'E_CANNOT_DELETE_FILE', 'EACCES')
+      const lines = await logged(async () => {
+        const response = await sendImage(client, cookies, content)
+        response.assertStatus(500)
+        assert.deepEqual(response.body(), { message: 'Un problème est survenu' })
+      })
+      mock.restoreAll()
+      assert.match(lines.join('\n'), broken === 'clean' ? /EACCES/ : /ENOSPC/)
+      assert.notInclude(lines.join('\n'), 'canary')
+      assert.lengthOf(await db.from('images'), 0)
+      assert.equal(
+        await sendImage(client, cookies, content).then((response) => response.status()),
+        201
+      )
     })
 })

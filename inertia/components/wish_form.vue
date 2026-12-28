@@ -7,6 +7,7 @@ import PhotoField from '~/components/photo_field.vue'
 import { Button } from '~/components/ui/button'
 import WishField from '~/components/wish_field.vue'
 import WishFields from '~/components/wish_fields.vue'
+import { useSendId } from '~/composables/send_id'
 import { emptyFields, fillEmpty, sentFields } from '~/composables/wish_fields'
 import type { FieldError, WishEdit, WishValues } from '~/types'
 
@@ -36,6 +37,7 @@ const keys = ref<number[]>([])
 const errors = ref<FieldError[]>([])
 const sending = ref(0)
 const opened = ref(0)
+const creation = useSendId()
 let nextKey = 0
 
 const variantsError = computed(
@@ -54,6 +56,7 @@ function reset(values: WishValues) {
   }
   keys.value = values.variants.map(() => nextKey++)
   errors.value = []
+  creation.renew()
   // New photo fields: those of the previous opening stop their upload.
   opened.value++
 }
@@ -98,22 +101,21 @@ function prefer(index: number, isPreferred: boolean) {
 
 function request() {
   const { title, note, isFavorite, variants } = typed.value
-  return {
-    method: url.value ? ('PUT' as const) : ('POST' as const),
-    url: url.value ?? props.storeUrl!,
-    body: {
-      title,
-      note: note.trim() || null,
-      isFavorite,
-      ...sentFields(typed.value),
-      variants: variants.map((variant) => ({
-        id: variant.id,
-        name: variant.name,
-        isPreferred: variant.isPreferred,
-        ...sentFields(variant),
-      })),
-    },
+  const body = {
+    title,
+    note: note.trim() || null,
+    isFavorite,
+    ...sentFields(typed.value),
+    variants: variants.map((variant) => ({
+      id: variant.id,
+      name: variant.name,
+      isPreferred: variant.isPreferred,
+      ...sentFields(variant),
+    })),
   }
+  return url.value
+    ? { method: 'PUT' as const, url: url.value, body }
+    : { method: 'POST' as const, url: props.storeUrl!, body: creation.named(body) }
 }
 
 defineExpose({ open })

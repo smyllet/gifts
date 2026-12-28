@@ -17,7 +17,7 @@ import {
 
 /** Puts the occasion of the List in the past, and gives its owner another open List. */
 function afterTheOccasion(list: string, next: string) {
-  using fixture = new DatabaseSync(production.databasePath)
+  using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   const id = list.split('/').at(-1)!
   fixture.prepare("UPDATE lists SET occasion_on = '2020-12-25' WHERE id = ?").run(id)
   fixture
@@ -27,7 +27,7 @@ function afterTheOccasion(list: string, next: string) {
     .run(randomUUIDv7(), next, id)
   // The administration scenarios that run next walk by Tab through every Group left behind.
   getActiveTest()!.cleanup(() => {
-    using database = new DatabaseSync(production.databasePath)
+    using database = new DatabaseSync(production.databasePath, { timeout: 5000 })
     database
       .prepare(
         'DELETE FROM groups WHERE id IN (SELECT group_id FROM list_groups WHERE list_id = ?)'

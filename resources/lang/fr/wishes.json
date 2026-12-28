@@ -30,6 +30,7 @@
   "photo_remove": "Retirer la photo",
   "photo_busy": "Envoi de la photo…",
   "photo_failure": "La photo n’est pas partie. Réessaie.",
+  "photo_full": "Trop de photos arrivent en même temps. Réessaie dans un instant.",
   "photo_invalid": "Choisis une photo JPEG, PNG ou WebP lisible.",
   "photo_too_heavy": "Cette photo dépasse 15 Mo. Choisis-en une plus légère.",
   "photo_too_large": "Cette photo est trop grande. Choisis-en une de 50 millions de pixels au maximum.",

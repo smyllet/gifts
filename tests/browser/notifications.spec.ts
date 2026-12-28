@@ -525,7 +525,7 @@ test('A device is only told after a gesture, by a message that never changes, un
   await page.locator('[role=status]').getByText('Cet appareil ne sera plus prévenu.').waitFor()
   await focused(enable)
   assert.deepEqual(await asked(page), ['unsubscribe'])
-  using fixture = new DatabaseSync(production.databasePath, { readOnly: true })
+  using fixture = new DatabaseSync(production.databasePath, { readOnly: true, timeout: 5000 })
   const left = fixture
     .prepare("SELECT count(*) AS count FROM push_subscriptions WHERE endpoint LIKE '%7b05'")
     .get()

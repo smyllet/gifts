@@ -37,6 +37,7 @@ On n'écrit pas ce que le framework fournit. Consulter ce tableau avant d'ajoute
 | Lien de partage | Jeton aléatoire, en clair en base | À recopier à tout moment : `app/services/share_links.ts` |
 | Textes | `@adonisjs/i18n`, `resources/lang/fr/` | Français seul, mais aucun texte en dur |
 | Protection des formulaires | `@adonisjs/shield` | CSRF, CSP avec nonce, HSTS |
+| Créer une seule fois ce qu'un formulaire renvoie | `createOnce`, `app/services/sent_forms.ts` ; `useSendId` côté page | Le Souhait et la Surprise l'utilisent |
 | Santé | `/health/live` | Répond 200, sans détail |
 | Boutons, menus, panneaux, champs, confirmations brèves | shadcn-vue dans `inertia/components/ui/` | Règles dans [ui.md](ui.md#composants). La CSP de production n'est pas assouplie |
 | Visiter une adresse choisie par quelqu'un | `LinkReader`, `app/services/link_reader.ts` | Seul chemin : tout y est contrôlé. Le résultat est analysé dans un `Worker` ([11](features/11-link-preview.md#sécurité)) |
@@ -59,7 +60,7 @@ app/
   validators/
   middleware/
   exceptions/        # une classe par erreur métier, code E_…
-commands/            # admin:invite, admin:recover, db:backup, maintenance:run
+commands/            # admin:invite, admin:recover, db:backup, db:import, db:restore, maintenance:run
 inertia/
   pages/  layouts/  components/ui/  components/  composables/
 database/migrations/  database/factories/  database/seeders/demo_seeder.ts
@@ -102,7 +103,7 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 - Historique Inertia chiffré partout, vidé à la déconnexion et à l’arrivée sur une page sans session. Une garde unique étend cette règle aux autres onglets : le script du `<head>` de `resources/views/inertia_layout.edge`. Elle est entière dans le HTML et active avant tout contenu, car n'importe quel autre fichier peut manquer. `inertia/account_history.ts` lui demande si une page peut s'afficher, puis lui signale celle que Vue vient d'afficher. Elle compare le prop `accountMarker` de chaque page au cookie `gifts-account-marker`, tous deux tirés de la session par `app/services/account_marker.ts`. Ce cookie n'ouvre aucun droit. Il a les attributs du cookie de session (`Secure` en production, `SameSite=Lax`, chemin `/`, 180 jours), sauf `HttpOnly` : les scripts le lisent.
 - Vue neutre : `app/services/neutral_view.ts` garde l'état dans `sessions.neutral_entry`, toujours par une écriture ciblée, jamais dans les données de la session, qu'une demande lente réécrirait. `NeutralViewMiddleware` remet d'accord la copie du navigateur (cookie `gifts-neutral-view-<entrée>`, aux attributs du cookie de session sauf `HttpOnly`) avant de faire une page. Toute nouvelle page qui montre un secret lit tout dans `readPage(ctx, …)`, une seule transaction : `await strays(ctx, trx, person)` puis `toNeutral` avant le secret, et le rendu après elle. L'adresse d'une image y lit de même l'état et le droit, puis le fichier après elle. Toute action dont la réponse peut en montrer un refuse quand `await inNeutralView(ctx, trx)` est vrai. La même garde du `<head>` écarte les pages ordinaires faites avant l'entrée.
 - Lien de partage : `app/services/share_answers.ts` garde la réponse de l'Invité dans une ligne de `sessions` à part, jamais dans ses données de session. Le lien, la réponse, le droit et le Secret sont lus dans une seule transaction, le rendu après. Trois sortes de cookies limités à l'adresse du lien l'accompagnent : `gifts-shared-visitor-<navigateur>` désigne le navigateur (`HttpOnly`), chacun dans son propre cookie pour que deux premières visites simultanées ne s'effacent pas ; `gifts-shared-view` nomme l'entrée affichable et vit autant que la réponse ; `gifts-shared-ended-<entrée>` dit qu'elle est finie. La page écrit aussi ce dernier, sans attendre le réseau, et le serveur le lit : il ne sait que cacher. Aucun n'ouvre de droit. La garde du `<head>` les compare au prop `revealed` de la page, une fois par seconde tant qu'elle est révélée. Elle la masque aussi à l'échéance : le prop `revealedFor` donne le temps qui reste selon le serveur, compté depuis l'envoi de la demande et non depuis l'arrivée de la page. Deux horloges le mesurent, et la première qui expire cache : `Date.now()` peut reculer, `performance.now()` peut s'arrêter pendant une mise en veille.
-- Limites de débit, par adresse IP : connexion et liens à usage unique, 20 soumissions par 10 minutes, de façon indépendante pour la connexion et les liens. `GET /device/:token` et `POST /link/device/:token/options` partagent une limite distincte de 20 requêtes par IP en 10 minutes. Lien de partage : 60 pages ou réponses par minute (ses images ne comptent pas). Pré-remplissage : 30 par heure et par Compte, 2 lectures à la fois dans l'instance et 1 par Compte (`app/services/reading_places.ts`). Le serveur retire lui-même, toutes les cinq minutes, les compteurs expirés depuis plus d’une heure.
+- Limites de débit, par adresse IP : connexion et liens à usage unique, 20 soumissions par 10 minutes, de façon indépendante pour la connexion et les liens. `GET /device/:token` et `POST /link/device/:token/options` partagent une limite distincte de 20 requêtes par IP en 10 minutes. Lien de partage : 60 pages ou réponses par minute (ses images ne comptent pas). Pré-remplissage : 30 par heure et par Compte. Lectures de liens et conversions de photos : 2 à la fois dans l'instance, 1 par Compte, dans la même file (`picturePlaces`, `app/services/reading_places.ts`). Le serveur retire lui-même, toutes les cinq minutes, les compteurs expirés depuis plus d’une heure.
 - `TRUSTED_PROXIES` liste les adresses ou réseaux CIDR des proxys autorisés, séparés par des virgules. Adonis remonte la chaîne depuis la connexion directe jusqu’au premier relais non approuvé. Si la liste est vide, seule l’adresse de la connexion directe compte.
 
 ## Images
@@ -113,10 +114,18 @@ scripts/             # dev_environment.ts, check_criteria.ts, gates.ts, gates/
 - Seule `POST /images` lit le multipart. Le fichier est lu **en mémoire**, après le contrôle de la session et du CSRF : rien n'est écrit dans le dossier temporaire, quelle que soit l'issue. `multipart.autoProcess` reste vide dans `config/bodyparser.ts`, car AdonisJS y écrit le fichier avant ces contrôles et ne l'efface pas. Une nouvelle route qui attend un fichier reprend `readUpload`, sans changer cette configuration.
 - Le type est lu dans les premiers octets, jamais dans le nom ni dans le type annoncé. Au-delà de 50 millions de pixels, l'image est refusée d'après son en-tête, avant décodage.
 - `POST /images` accepte 60 envois par Compte en dix minutes (`throttleImages`), puis répond 429.
+- Une photo prend de la mémoire dès le début de l'envoi et jusqu'à la fin de sa conversion. Il y en a 8 au plus pour toute l'application et 3 par Compte (`withPictureRoom`). Au-delà, la réponse est 429, avec un message.
+- Une photo reçue en entier attend une place pour être convertie, dans la même file que les lectures de liens. Si le navigateur est parti entre-temps, elle n'est pas gardée.
+- Une erreur du stockage est notée par ses codes seulement : son message contient l'emplacement du fichier.
 - Les deux WebP sont écrits avant l'insertion de la ligne, hors transaction, et effacés si elle échoue.
 
 ## Entretien
-`node ace maintenance:run` supprime les liens à usage unique expirés, les sessions expirées, les notifications lues de plus de 90 jours et les images que plus rien ne référence depuis 24 heures (`unreferenced_at`, ou date d'envoi si elle n'a jamais été rattachée). Chaque lot y ajoute le nettoyage de ses propres tables. La commande est sans risque si on la relance. Le conteneur l'exécute au démarrage, puis le serveur l'exécute chaque jour (`runMaintenanceDaily`, lancé par `bin/server.ts`).
+`node ace maintenance:run` supprime, et rien d'autre :
+- à leur expiration : les liens à usage unique, les défis utilisés, les liens `dev:login`, les sessions (leur abonnement push part avec elles), les traces d'envoi de formulaire et les compteurs de débit ;
+- les notifications lues depuis plus de 90 jours ;
+- les images que plus rien ne référence depuis 24 heures (`unreferenced_at`, ou date d'envoi si elle n'a jamais été rattachée).
+
+Chaque lot y ajoute le nettoyage de ses propres tables. La commande est sans risque si on la relance. Le conteneur l'exécute au démarrage, puis le serveur l'exécute chaque jour (`runMaintenanceDaily`, lancé par `bin/server.ts`).
 
 Pour les images, les lignes sont supprimées dans une transaction, puis les fichiers. Les 24 heures partent du premier passage qui constate l'absence de référence. Chaque passage retire aussi les fichiers de plus de 24 heures qui n'ont plus de ligne : une suppression ou un envoi interrompu se rattrape ainsi au passage suivant.
 

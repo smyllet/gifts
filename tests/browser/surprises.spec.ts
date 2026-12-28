@@ -1,4 +1,6 @@
 /// <reference lib="dom" />
+import { randomUUIDv7 } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
 import { test } from '@japa/runner'
 import { production } from '../bootstrap.js'
 import {
@@ -223,4 +225,32 @@ test('The page of a Surprise and the message of its removal go with the neutral 
   assert.equal(asked.status(), 404)
   await left.getByRole('heading', { level: 1, name: 'Page introuvable' }).waitFor()
   assert.notInclude(await left.locator('body').innerText(), 'Kaléidoscope')
+})
+
+test('A Surprise whose answer is lost is proposed once, though the form is sent again', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page } = await member(assert, browserContext, 'Tisserine-902c')
+  const owner = 'Oursonne-902c'
+  {
+    using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
+    fixture.prepare('INSERT INTO people (id, name) VALUES (?, ?)').run(randomUUIDv7(), owner)
+  }
+  const { list } = shareList('902c', owner, ['Tisserine-902c'])
+  await page.goto(list)
+  const panel = page.getByRole('dialog')
+  const send = panel.getByRole('button', { name: 'Proposer', exact: true })
+  await page.getByRole('button', { name: 'Proposer une surprise' }).click()
+  await panel.getByLabel('Titre').fill('Kaléidoscope')
+  const cut = production.cutAnswer(`${new URL(list).pathname}/surprises`)
+  await send.click()
+  await cut
+  await panel.getByRole('alert').getByText('Pas de connexion. Réessaie dans un instant').waitFor()
+  await send.click()
+  await panel.waitFor({ state: 'hidden' })
+  await card(page, 'Kaléidoscope').first().waitFor()
+  await page.reload()
+  await card(page, 'Kaléidoscope').first().waitFor()
+  assert.equal(await card(page, 'Kaléidoscope').count(), 1)
 })

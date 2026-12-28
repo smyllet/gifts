@@ -625,7 +625,7 @@ test('AUTH-16 no tab shows the previous Account’s Reservations: a visit is {fa
     await other.waitForURL(browser.lantern)
     await other.getByRole('link', { name: 'Solstice' }).first().click()
     await other.waitForURL(browser.list)
-    using fixture = new DatabaseSync(production.databasePath)
+    using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
     fixture.prepare('DELETE FROM wishes WHERE id = ?').run(browser.scarf.split('/').at(-1)!)
 
     // The error page is answered, but its component has yet to load.
@@ -695,7 +695,7 @@ test('AUTH-16 a page found by Back after an error page and a reload leaves with 
   await other.goto(browser.lantern)
   await other.getByRole('link', { name: 'Solstice' }).first().click()
   await other.waitForURL(browser.list)
-  using fixture = new DatabaseSync(production.databasePath)
+  using fixture = new DatabaseSync(production.databasePath, { timeout: 5000 })
   fixture.prepare('DELETE FROM wishes WHERE id = ?').run(browser.scarf.split('/').at(-1)!)
   await other.getByRole('link', { name: 'Écharpe', exact: true }).click()
   await other.waitForURL(browser.scarf)

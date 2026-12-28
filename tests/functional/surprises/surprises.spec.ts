@@ -1,4 +1,4 @@
-import { randomUUIDv7 } from 'node:crypto'
+import { randomUUID, randomUUIDv7 } from 'node:crypto'
 import { mock } from 'node:test'
 import { test } from '@japa/runner'
 import type { ApiClient } from '@japa/api-client'
@@ -1106,4 +1106,51 @@ test.group('Surprises', (surprises) => {
       assert.equal((await SecrecyService.surprise(db.connection(), viewer, id)) !== null, sees)
     }
   })
+
+  test('A Surprise sent again is proposed once, with one Reservation: {how}')
+    .with([{ how: 'one after the other' as const }, { how: 'at the same time' as const }])
+    .run(async ({ assert, client }, { how }) => {
+      const { owner, author, list } = await surpriseScene(client)
+      const form = { title: 'Kaléidoscope', giving: true, sendId: randomUUID() }
+      const wrong = await propose(author, list, { ...form, authorId: zoe.id })
+      wrong.assertStatus(422)
+      assert.lengthOf(await everySurprise(), 0)
+      // A refusal leaves nothing behind: the corrected form is accepted.
+      const save = () => propose(author, list, form).then((answer) => answer)
+      const answers =
+        how === 'at the same time'
+          ? await Promise.all([save(), save(), save()])
+          : [await save(), await save()]
+      for (const answer of answers) {
+        answer.assertStatus(201)
+        assert.deepEqual(answer.body(), { message: 'Surprise proposée.' })
+      }
+      assert.lengthOf(await everySurprise(), 1)
+      assert.lengthOf(await db.from('reservations'), 1)
+      const recipient = await propose(owner, list, form)
+      const unknownList = await propose(owner, unknown, form)
+      recipient.assertStatus(404)
+      assert.deepEqual(comparable(recipient), comparable(unknownList))
+    })
+
+  test('A Surprise sent again once a right is lost is refused like a new one: {lost}')
+    .with([
+      { lost: 'the Person named left the Group' as const },
+      { lost: 'the Person named has another Manager' as const },
+      { lost: 'the List is hidden' as const },
+    ])
+    .run(async ({ assert, client }, { lost }) => {
+      const { author, group, papy, list } = await surpriseScene(client)
+      const form = { title: 'Kaléidoscope', authorId: papy, giving: true, sendId: randomUUID() }
+      const accepted = await propose(author, list, form)
+      accepted.assertStatus(201)
+      if (lost === 'the Person named left the Group') await leaveGroup(papy, group)
+      else await db.from('managers').where('managed_person_id', papy).delete()
+      if (lost === 'the List is hidden') await leaveGroup(paul.id, group)
+      const again = await propose(author, list, form)
+      const fresh = await propose(author, list, { ...form, sendId: randomUUID() })
+      again.assertStatus(lost === 'the List is hidden' ? 404 : 422)
+      assert.deepEqual(comparable(again), comparable(fresh))
+      assert.lengthOf(await everySurprise(), 1)
+    })
 })

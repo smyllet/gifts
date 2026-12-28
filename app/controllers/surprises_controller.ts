@@ -8,6 +8,7 @@ import { accountTransaction } from '#services/account_session'
 import { formRefusals, notFound } from '#services/list_change'
 import { inNeutralView, isNeutral, readPage } from '#services/neutral_view'
 import { pageShell } from '#services/page_shell'
+import { createOnce } from '#services/sent_forms'
 import { surprisePage } from '#services/surprise_presenter'
 import { createSurpriseValidator, priceCents, updateSurpriseValidator } from '#validators/wish'
 
@@ -25,7 +26,7 @@ export default class SurprisesController {
   }
 
   store(ctx: HttpContext) {
-    const { i18n, params, request, response } = ctx
+    const { auth, i18n, params, request, response } = ctx
     return formRefusals(ctx, () =>
       accountTransaction(ctx, async (trx, { person_id: me }) => {
         const viewer = personViewer(me)
@@ -35,19 +36,23 @@ export default class SurprisesController {
         if (await inNeutralView(ctx, trx))
           return response.conflict({ message: i18n.t('neutral.refused') })
         if (list.archived_at) return response.conflict({ message: i18n.t('lists.archived_help') })
-        const { authorId, giving, ...typed } = await createSurpriseValidator.validate(
-          request.body(),
-          this.messages(ctx)
-        )
-        const refusal = await SecrecyService.addSurprise(trx, viewer, list, {
-          ...this.input(typed),
-          authorId: authorId ?? me,
-          giving: giving ?? false,
-        })
-        if (refusal) {
+        const {
+          authorId = me,
+          giving,
+          sendId,
+          ...typed
+        } = await createSurpriseValidator.validate(request.body(), this.messages(ctx))
+        if (!(await SecrecyService.mayPropose(trx, viewer, list, authorId))) {
           const message = i18n.t('surprises.choose_author')
           return response.unprocessableEntity({ errors: [{ field: 'authorId', message }] })
         }
+        await createOnce(trx, auth.user!.id, sendId, () =>
+          SecrecyService.addSurprise(trx, viewer, list, {
+            ...this.input(typed),
+            authorId,
+            giving: giving ?? false,
+          })
+        )
         return response.created({ message: i18n.t('surprises.added') })
       })
     )

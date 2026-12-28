@@ -52,7 +52,16 @@
     </main>
     <button type="button">{{ retry }}</button>
     <script>
-      document.querySelector('button').addEventListener('click', () => location.reload())
+      // A device code can wait for the network, see `inertia/waiting_code.ts`. This page alone holds
+      // it, in memory: leaving forgets it.
+      let { deviceCode, ...state } = history.state ?? {}
+      if (deviceCode) history.replaceState(state, '')
+      if (performance.getEntriesByType('navigation')[0]?.type !== 'reload') deviceCode = undefined
+      addEventListener('pagehide', () => (deviceCode = undefined))
+      document.querySelector('button').addEventListener('click', () => {
+        if (deviceCode) history.replaceState({ ...state, deviceCode }, '')
+        location.reload()
+      })
     </script>
   </body>
 </html>
