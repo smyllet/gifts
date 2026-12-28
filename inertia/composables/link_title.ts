@@ -1,6 +1,6 @@
 const extension = /\.(html?|php\d?|aspx?|jsp|cfm|prd)$/i
 const language = /^[a-z]{2}[-_][a-z]{2}$/i
-const uuid = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i
+const uuid = /[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/gi
 const technical = /^(fiches?|nos|our|all|les|tous)-(les-)?(produits?|products?|articles?)$/i
 /** A long number, a letter or two before one, or a code such as those of Amazon. */
 const identifier = /^(\p{L}{0,2}\d{6,}|(?=.*\d)[A-Z\d]{10,}|(?=(.*\d){4})[a-z\d]{12,})$/u
@@ -16,9 +16,12 @@ function decoded(segment: string) {
 
 function readTitle(segment: string) {
   const name = decoded(segment).replace(extension, '')
-  if (/[\p{C}=]/u.test(name) || [language, uuid, technical].some((shape) => shape.test(name)))
-    return ''
-  const parts = name.split(/[-_+,\s]+/).filter(Boolean)
+  if (/[\p{C}=]/u.test(name) || [language, technical].some((shape) => shape.test(name))) return ''
+  // Kept in one piece, to go as any other identifier.
+  const parts = name
+    .replaceAll(uuid, ' 000000 ')
+    .split(/[-_+,\s]+/)
+    .filter(Boolean)
   const kept = parts.filter((part) => !identifier.test(part))
   // What announced the identifier goes with it, as in `lamp-p-1234567`.
   if (kept.length < parts.length && /^[a-z]$/i.test(kept.at(-1) ?? '')) kept.pop()

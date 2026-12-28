@@ -26,6 +26,23 @@ test.group('Texts of a filled form', () => {
       { link: 'https://boutique.test/dp/B0ABCD1234', title: '' },
       { link: 'https://boutique.test/fiche-produit/1234567', title: '' },
       { link: 'https://boutique.test/0198c0de-abcd-7abc-8abc-abcdefabcdef', title: '' },
+      {
+        link: 'https://boutique.test/lampe-noire-0198c0de-abcd-7abc-8abc-abcdefabcdef',
+        title: 'Lampe noire',
+      },
+      {
+        link: 'https://boutique.test/0198c0de-abcd-7abc-8abc-abcdefabcdef-lampe-noire',
+        title: 'Lampe noire',
+      },
+      {
+        link: 'https://boutique.test/lampe-noire0198c0de-abcd-7abc-8abc-abcdefabcdef',
+        title: 'Lampe noire',
+      },
+      {
+        link: 'https://boutique.test/lampe-noire-p-0198C0DE-ABCD-7ABC-8ABC-ABCDEFABCDEF.html',
+        title: 'Lampe noire',
+      },
+      { link: 'https://boutique.test/lampe-0198c0de-abcd-7abc-8abc-abcdefabcdef', title: '' },
       { link: 'https://boutique.test/?titre=theiere-noire#theiere-noire', title: '' },
       { link: 'https://theiere-noire.test/', title: '' },
       { link: 'https://boutique.test/%E0%A4%A-theiere-noire', title: '' },
