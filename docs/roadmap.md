@@ -60,7 +60,10 @@ Consignes :
 _Aucune._
 
 ## Constats reportés
-_Aucun._
+- **R511** → prochain lot, avant la v1 : dans `app/services/restore.ts`, `existsSync` prend une erreur de lecture du disque pour une absence. Dans `replaceData`, les images ou la base d'avant la restauration sont alors perdues pour de bon, parfois avec le message « Restored ». Dans `finishUndo`, le marqueur est retiré alors que ces données sont encore dans `before-restore-…`, et l'application peut démarrer sans elles. Reproduit en simulant l'erreur. D'ici là, copier `storage` avant de restaurer.
+- **R512** → prochain lot, avec R511 : après deux erreurs du disque de suite, le message de `db:restore` peut situer les anciennes données dans `before-restore-…` alors qu'elles sont à leur place. Aucune donnée n'est perdue.
+- **R513** → prochain lot : au pré-remplissage, un prix Amazon écrit « €1 249 », symbole devant et sans centimes, reste vide.
+- **R514** → prochain lot : dans un titre repris du lien, un UUID placé au début fait aussi retirer une lettre isolée à la fin (« USB type A » devient « USB type »).
 
 ## Bilan des lots
 | Lot | PR | Allers-retours | Bloquants trouvés | Remarque |
