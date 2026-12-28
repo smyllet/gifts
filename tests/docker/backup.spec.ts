@@ -23,7 +23,7 @@ const shell = (container: string, script: string) =>
   docker(['exec', container, 'sh', '-euc', script])
 
 /** The commands of the guide that contain `mark`, for this archive. */
-async function documented(mark: string, archive: string) {
+async function documented(mark: string, archive = '') {
   const guide = await readFile(join(projectRoot, 'docs/deployment.md'), 'utf8')
   const blocks = [...guide.matchAll(/^ *```sh\n(.*?)^ *```$/gms)].map(([, commands]) => commands!)
   const found = blocks.filter((commands) => commands.includes(mark))
@@ -89,7 +89,8 @@ test.group('Backup in the Docker image', () => {
         images.push({ status: response.status, content: response.ok && content })
       }
       const html = await answer.text()
-      return { status: answer.status, named: html.includes('Lanterne'), images }
+      const [named, added] = ['Lanterne', 'Girouette'].map((title) => html.includes(title))
+      return { status: answer.status, named, added, images }
     }
 
     try {
@@ -166,7 +167,7 @@ test.group('Backup in the Docker image', () => {
       await waitForHealth(url, container)
       assert.deepEqual(await read(), before)
 
-      // A backup made just before restoring an older one is the way back.
+      // The backup that the guide makes before restoring an older one is the way back.
       inside(
         container,
         `db.prepare('UPDATE wishes SET title = ?').run('Boussole');
@@ -176,15 +177,31 @@ test.group('Backup in the Docker image', () => {
       const current = await read()
       assert.isFalse(current.named)
       assert.notDeepEqual(current.images, before.images)
-      const kept = /gifts-\S+\.tar/.exec(run('docker compose exec -T app node ace db:backup'))![0]
-      for (const [chosen, expected] of [
-        [archive, before],
-        [kept, current],
-      ] as const) {
-        run(await documented('db:restore', chosen))
-        await waitForHealth(url, container)
-        assert.deepEqual(await read(), expected)
-      }
+      // Someone still adds a Wish at the very moment the application is told to stop.
+      await writeFile(
+        join(folder, 'last-write.js'),
+        `require('better-sqlite3')('/app/storage/db.sqlite3', { timeout: 5000 })
+          .prepare('INSERT INTO wishes (id, list_id, title, position) VALUES (?, ?, ?, 1)')
+          .run('${randomUUIDv7()}', '${list}', 'Girouette')`
+      )
+      const lastWrite = `docker() {
+        if [ "$2" = stop ] && [ -e last-write.js ]; then
+          command docker exec ${container} node -e "$(cat last-write.js)" || return
+          rm last-write.js
+        fi
+        command docker "$@"
+      }`
+      const backUp = await documented(
+        'docker compose stop app &&\n     docker compose run --rm -T --entrypoint node app ace db:backup'
+      )
+      const kept = /gifts-\S+\.tar/.exec(run(`${lastWrite}\n${backUp}`))![0]
+      run(`${lastWrite}\n${await documented('db:restore', archive)}`)
+      await waitForHealth(url, container)
+      assert.deepEqual(await read(), before)
+      run(backUp)
+      run(await documented('db:restore', kept))
+      await waitForHealth(url, container)
+      assert.deepEqual(await read(), { ...current, added: true })
 
       // A new server only has the copy.
       run('docker compose down --volumes')

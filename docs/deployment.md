@@ -123,14 +123,20 @@ MAILTO=responsable@example.org
 ### Restaurer
 Tout ce qui a été fait après la sauvegarde est perdu. Un appareil retiré ou un lien révoqué depuis redevient valable : le retirer à nouveau. `APP_KEY` et `APP_URL` restent les mêmes.
 
-1. Si l'application marche encore, sauvegarder son état actuel et noter le nom de l'archive : `docker compose exec app node ace db:backup`. Au-delà de 14 archives, la plus ancienne est supprimée : si c'est elle qu'il faut restaurer, la copier d'abord ailleurs avec `docker compose cp`.
-2. Voir les archives : `docker compose exec app ls storage/backups`. Pour en reprendre une copiée ailleurs, y compris sur un serveur neuf installé jusqu'à l'étape 4 :
+1. Choisir l'archive à restaurer : `docker compose run --rm -T --entrypoint ls app storage/backups`. Cette commande marche aussi quand l'application est arrêtée. L'étape 2 ne garde que les 14 dernières archives : si la plus ancienne est celle à restaurer, la copier d'abord ailleurs, par `docker compose cp app:/app/storage/backups/<archive> .`, puis la reprendre à l'étape 3.
+2. Arrêter l'application, puis sauvegarder son état, et noter le nom de cette archive. L'application reste arrêtée jusqu'à l'étape 4, pour que rien ne s'ajoute après cette sauvegarde :
+   ```sh
+   docker compose stop app &&
+     docker compose run --rm -T --entrypoint node app ace db:backup
+   ```
+   Pour renoncer avant l'étape 4 : `docker compose up -d`. Sur un serveur neuf, passer cette étape. Si l'application ne marche plus, l'essayer quand même ; si la sauvegarde échoue, continuer sans elle.
+3. Pour reprendre une archive copiée ailleurs, y compris sur un serveur neuf installé jusqu'à l'étape 4 :
    ```sh
    archive=gifts-2026-01-31T02-15-00-000Z.tar
    docker compose run --rm -T --entrypoint node app ace db:import "$archive" < "$archive"
    ```
    Le fichier garde son nom d'origine. Il n'entre dans `backups/` qu'une fois reçu entier et vérifié, et ne remplace jamais une archive du même nom.
-3. Arrêter l'application, restaurer, puis redémarrer :
+4. Restaurer, puis redémarrer :
    ```sh
    archive=gifts-2026-01-31T02-15-00-000Z.tar
    docker compose stop app &&
@@ -138,20 +144,29 @@ Tout ce qui a été fait après la sauvegarde est perdu. Un appareil retiré ou 
      docker compose up -d
    ```
    La commande vérifie d'abord toute l'archive : base intègre, aucune image manquante, rien d'autre que ce que `db:backup` y met. Elle met ensuite de côté la base et les images actuelles, et les remplace. Si elle répond « Nothing restored » sans rien demander de plus, les données actuelles sont en place : `docker compose up -d` redémarre dessus. Si elle est tuée au milieu de l'échange, ou annonce que les données sont encore dans `storage/before-restore-…`, l'application refuse de démarrer : relancer la commande, qui remet d'abord ces données en place. Si elle répond « Do not start the application », rien n'empêche le démarrage, mais il ne faut pas démarrer : les données d'avant sont dans le dossier annoncé, et le problème de disque est à régler d'abord.
-4. Vérifier l'application : se connecter, ouvrir une liste et ses images. Pour revenir en arrière, refaire l'étape 3 avec l'archive notée à l'étape 1.
-5. Une fois l'application vérifiée, et seulement alors, supprimer les données mises de côté, qui contiennent aussi des secrets : `docker compose exec app sh -c 'rm -r storage/before-restore-*'`. Si l'étape 1 n'a pas pu être faite, ce dossier est la seule copie des données d'avant : le garder.
+5. Vérifier l'application : se connecter, ouvrir une liste et ses images. Pour revenir en arrière, refaire l'étape 2, qui garde aussi ce qui a été fait depuis, puis l'étape 4 avec l'archive notée la première fois.
+6. Une fois l'application vérifiée, et seulement alors, supprimer les données mises de côté, qui contiennent aussi des secrets : `docker compose exec app sh -c 'rm -r storage/before-restore-*'`. Si la sauvegarde de l'étape 2 a échoué, ce dossier est la seule copie des données d'avant : le garder.
 
 ## Mise à jour
 1. Noter la version en place : `docker compose exec app node -p 'require("./package.json").version'`.
-2. Sauvegarder : `docker compose exec app node ace db:backup`.
-3. Tirer la nouvelle image et redémarrer. Les migrations passent au démarrage.
+2. Télécharger la nouvelle image, arrêter l'application, sauvegarder avec la version en place, puis démarrer la nouvelle. Rien ne s'ajoute ainsi entre la sauvegarde et la mise à jour. Noter le nom de l'archive. Les migrations passent au démarrage.
    ```sh
-   docker compose pull
-   docker compose up -d
+   version=1.2.3
+   GIFTS_VERSION=$version docker compose pull &&
+     docker compose pull &&
+     docker compose stop app &&
+     GIFTS_VERSION=$version docker compose run --rm -T --entrypoint node app ace db:backup &&
+     docker compose up -d
    docker compose logs --tail 50 app
    ```
+   `version` est celle notée à l'étape 1. Si la sauvegarde échoue, l'application reste arrêtée : `GIFTS_VERSION=$version docker compose up -d` redémarre l'ancienne version.
 
-**Revenir en arrière.** Une ancienne version ne sait pas lire une base déjà migrée. Remettre la version notée dans `GIFTS_VERSION` (`.env`), puis [restaurer](#restaurer) la sauvegarde faite juste avant : la dernière étape démarre l'ancienne version sur ses données. Remettre `latest` avant la mise à jour suivante.
+**Revenir en arrière.** Une ancienne version ne sait pas lire une base déjà migrée : il faut aussi restaurer la sauvegarde faite à l'étape 2. Tout ce qui a été fait depuis la mise à jour est perdu.
+1. Suivre les étapes 1 et 2 de [Restaurer](#restaurer), avec la nouvelle version encore en place.
+2. Mettre la version notée dans `GIFTS_VERSION` (`.env`), sans démarrer l'application.
+3. Reprendre [Restaurer](#restaurer) à l'étape 4 avec l'archive faite avant la mise à jour : elle démarre l'ancienne version sur ses données. Pour y renoncer, avant ou après, remettre aussi `GIFTS_VERSION` à sa valeur précédente.
+
+Remettre `latest` avant la mise à jour suivante.
 
 ## Publication
 Un tag `vX.Y.Z` égal à la version de `package.json` relance la CI, construit l'image, la démarre réellement, puis publie `ghcr.io/smyllet/gifts:X.Y.Z` et `latest`. L'image envoyée est celle qui a été construite et essayée, vérifiée par son empreinte. Une version publiée n'est jamais remplacée. Seul l'utilisateur pose un tag.
