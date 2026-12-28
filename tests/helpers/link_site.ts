@@ -13,6 +13,12 @@ import { LinkReader } from '#services/link_reader'
 
 export const siteAddress = '93.184.215.14'
 
+/** Every name a test gives to the shop. */
+const names = [
+  ...['boutique.test', 'images.test', 'mon-amazon.fr', 'amazon.boutique.test'],
+  ...['amazon.fr.boutique.test', 'amazon.fr', 'www.amazon.fr', 'www.amazon.com.be'],
+].map((name) => `DNS:${name}`)
+
 let certificate: Promise<{ key: Buffer; cert: Buffer }> | undefined
 
 async function createCertificate() {
@@ -23,7 +29,7 @@ async function createCertificate() {
       [
         ...['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1'],
         ...['-subj', '/CN=boutique.test'],
-        ...['-addext', 'subjectAltName=DNS:boutique.test,DNS:images.test,IP:93.184.215.14'],
+        ...['-addext', `subjectAltName=${names.join()},IP:${siteAddress}`],
         ...['-keyout', 'site.key', '-out', 'site.crt'],
       ],
       { cwd: directory }

@@ -8,7 +8,7 @@ import { production } from '../bootstrap.js'
 import { card, focused, member, phone, seriousViolations, shareList, tabTo } from './gifts.js'
 
 const link = 'https://boutique.test/theiere'
-const unreadable = 'On n’a pas réussi à lire cette page. Tu peux remplir toi-même.'
+const unreadable = 'Page inaccessible. Champs à remplir manuellement.'
 const networkCut = 'Pas de connexion. Réessaie dans un instant'
 
 /** A shop selling a teapot, which refuses to show any other page. */
@@ -67,7 +67,7 @@ test('PRE-9 a pasted link fills the form of a Wish, and an unreadable one leaves
   assert.equal(await fillButton(panel).count(), 0)
   await panel.getByLabel('Lien').fill(link)
   await fillButton(panel).click()
-  await panel.getByText('Champs vides remplis. Tu peux tout modifier.').waitFor()
+  await panel.getByText('Titre, prix et photo ajoutés.').waitFor()
   assert.equal(await panel.getByLabel('Titre').inputValue(), 'Théière en fonte')
   assert.equal(await panel.getByLabel('Prix').inputValue(), '49,90')
   assert.equal(await drawn(photoOf(panel)), 400)
@@ -90,6 +90,31 @@ test('PRE-9 a pasted link fills the form of a Wish, and an unreadable one leaves
   assert.deepEqual(unexpected(errors), [])
 })
 
+test('A page that cannot be read leaves the title its address holds, and nothing typed is replaced', async ({
+  assert,
+  browserContext,
+}) => {
+  const { page, panel, errors } = await openForm(assert, browserContext, '7a09', 'Bourrache')
+  await panel.getByLabel('Lien').fill('https://boutique.test/lampe-de-chevet/p-1234567')
+  await fillButton(panel).click()
+  const status = panel.getByRole('status')
+  await status.getByText('Page inaccessible. Titre repris du lien, à vérifier.').waitFor()
+  assert.equal(await panel.getByLabel('Titre').inputValue(), 'Lampe de chevet')
+  assert.equal(await panel.getByLabel('Prix').inputValue(), '')
+  assert.deepEqual(await seriousViolations(page), [])
+  await panel.getByLabel('Titre').fill('Ma lampe')
+  await fillButton(panel).click()
+  await panel.getByRole('alert').getByText(unreadable, { exact: true }).waitFor()
+  assert.equal(await panel.getByLabel('Titre').inputValue(), 'Ma lampe')
+  await panel.getByRole('button', { name: 'Ajouter une version' }).click()
+  const second = panel.getByRole('group', { name: 'Version 2', exact: true })
+  await second.getByLabel('Lien').fill('https://192.168.1.1/lampe-de-bureau')
+  await second.getByRole('button', { name: /^Remplir depuis le lien/ }).click()
+  await second.getByText('Page inaccessible. Nom repris du lien, à vérifier.').waitFor()
+  assert.equal(await second.getByLabel('Nom').inputValue(), 'Lampe de bureau')
+  assert.deepEqual(unexpected(errors), [])
+})
+
 test('PRE-2 a field filled before the answer comes is kept, the others are filled', async ({
   assert,
   browserContext,
@@ -105,7 +130,7 @@ test('PRE-2 a field filled before the answer comes is kept, the others are fille
   await panel.getByLabel('Titre').fill('Mon titre')
   await panel.getByLabel('Note').fill('La noire')
   answer.release()
-  await panel.getByText('Champs vides remplis. Tu peux tout modifier.').waitFor()
+  await panel.getByText('Photo ajoutée.').waitFor()
   assert.equal(await panel.getByLabel('Titre').inputValue(), 'Mon titre')
   assert.equal(await panel.getByLabel('Prix').inputValue(), '12')
   assert.equal(await panel.getByLabel('Note').inputValue(), 'La noire')
@@ -113,7 +138,7 @@ test('PRE-2 a field filled before the answer comes is kept, the others are fille
   const photo = await photoOf(panel).getAttribute('src')
   assert.isString(photo)
   await fillButton(panel).click()
-  await panel.getByText('Rien à remplir de plus.').waitFor()
+  await panel.getByText('Aucun champ vide à remplir.').waitFor()
   assert.equal(await photoOf(panel).getAttribute('src'), photo)
   assert.equal(await panel.getByLabel('Titre').inputValue(), 'Mon titre')
   assert.deepEqual(errors, [])
@@ -180,7 +205,7 @@ test('The keyboard alone fills a Variant from its own link at 360px and 200% tex
   const button = second.getByRole('button', { name: 'Remplir depuis le lien (Version 2)' })
   await tabTo(button)
   await page.keyboard.press('Enter')
-  await second.getByText('Champs vides remplis. Tu peux tout modifier.').waitFor()
+  await second.getByText('Nom et photo ajoutés.').waitFor()
   // The button keeps the focus under its new name.
   await focused(second.getByRole('button', { name: 'Remplir depuis le lien (Théière en fonte)' }))
   assert.equal(await second.getByLabel('Nom').inputValue(), 'Théière en fonte')
@@ -216,7 +241,7 @@ test('A Surprise is filled from its link, and its recipient reads nothing about 
   await page.getByRole('button', { name: 'Proposer une surprise' }).click()
   await panel.getByLabel('Lien').fill(link)
   await fillButton(panel).click()
-  await panel.getByText('Champs vides remplis. Tu peux tout modifier.').waitFor()
+  await panel.getByText('Titre, prix et photo ajoutés.').waitFor()
   assert.equal(await panel.getByLabel('Titre').inputValue(), 'Théière en fonte')
   assert.deepEqual(await seriousViolations(page), [])
   await panel.getByRole('button', { name: 'Proposer', exact: true }).click()
@@ -301,7 +326,7 @@ test('A cut network and too many links are both said, and the form can still be 
       })
   })
   await fillButton(panel).click()
-  await panel.getByRole('alert').getByText('Tu as lu beaucoup de liens.').waitFor()
+  await panel.getByRole('alert').getByText('Limite de 30 liens par heure atteinte.').waitFor()
   await panel.getByLabel('Titre').fill('À la main')
   await panel.getByRole('button', { name: 'Ajouter', exact: true }).click()
   await card(page, 'À la main').waitFor()

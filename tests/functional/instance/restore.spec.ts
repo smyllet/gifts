@@ -286,8 +286,11 @@ async function operations() {
   return lines.trim().split('\n')
 }
 
-/** Breaks the disk right after the restoration is declared over: once, or for the marker too. */
-async function preloadLastSync(isMarkerRefused = false) {
+/**
+ * Breaks the disk right after the restoration is declared over: once, or for the marker too, or
+ * again at the end of the return to the previous data.
+ */
+async function preloadLastSync(isMarkerRefused = false, times = 1) {
   const path = join(here.folder, 'last-sync.mjs')
   await writeFile(
     path,
@@ -296,6 +299,7 @@ async function preloadLastSync(isMarkerRefused = false) {
     const { open, unlink } = fs
     let isOver = false
     let isBroken = false
+    let left = ${times}
     fs.unlink = async (path) => {
       await unlink(path)
       isOver ||= String(path).endsWith('restore-unfinished')
@@ -306,7 +310,7 @@ async function preloadLastSync(isMarkerRefused = false) {
       if (isOver && path === ${JSON.stringify(here.storage)}) {
         isOver = false
         isBroken = ${isMarkerRefused}
-        fs.unlink = unlink
+        if (!--left) fs.unlink = unlink
         syncBuiltinESMExports()
         file.sync = async () => {
           throw new Error('broken disk')
@@ -646,6 +650,17 @@ test.group('db:restore and db:import commands', (group) => {
     assert.include(said, `Do not start the application: the previous data is in storage/${aside}`)
     assert.notInclude(said, 'run this command again')
     assert.deepEqual(await readFile(join(here.storage, aside!, 'db.sqlite3')), previous)
+  })
+
+  test('Previous data already back in place is not said to be aside', async ({ assert }) => {
+    pack(join(here.storage, 'backups', name), ['db.sqlite3', 'images'])
+    const before = await data()
+    const { code, said } = await command(['db:restore', name], '', await preloadLastSync(false, 2))
+    assert.equal(code, 1)
+    assert.include(said, 'Nothing restored: broken disk. The previous data is back in place')
+    assert.notMatch(said, /before-restore|run this command again|Do not start/)
+    assert.deepEqual(await data(), before)
+    assert.deepEqual(await leftovers(), [])
   })
 
   test('A power cut after the first import finds the archive under its name', async ({

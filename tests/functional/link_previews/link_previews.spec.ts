@@ -285,6 +285,15 @@ test.group('Link preview', (group) => {
       assert.equal(response.body().title, 'Théière émaillée')
     })
 
+  test('A page of almost 5 MB is read', async ({ assert, client }) => {
+    const padding = ' '.repeat(5 * mebibyte - 1000)
+    await open(shop(`${padding}<title>Théière</title>`))
+    const { preview } = await signIn(client, lea)
+    const response = await preview(link)
+    response.assertStatus(200)
+    assert.equal(response.body().title, 'Théière')
+  })
+
   test('PRE-2 what a link says fills the empty fields only')
     .with([
       { typed: {}, filled: ['title', 'price', 'image'] },
@@ -696,7 +705,7 @@ test.group('Link preview', (group) => {
         'heavy inflated page': () => [
           200,
           { ...html, 'Content-Encoding': 'gzip' },
-          gzipSync(heavy(titled, 2 * mebibyte)),
+          gzipSync(heavy(titled, 5 * mebibyte)),
         ],
         'endless inflated page': () => [
           200,
@@ -800,7 +809,7 @@ test.group('Link preview', (group) => {
         url,
         host: index ? 'images.test' : 'boutique.test',
         names: ['user-agent', 'accept', 'accept-language', 'accept-encoding', 'host', 'connection'],
-        agent: 'Mozilla/5.0 (compatible; LinkPreview/1.0)',
+        agent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:153.0) Gecko/20100101 Firefox/153.0',
         language: 'fr',
       }))
     )
@@ -828,10 +837,7 @@ test.group('Link preview', (group) => {
     }
     const limited = await preview(link)
     limited.assertStatus(429)
-    assert.equal(
-      limited.body().errors[0].message,
-      'Tu as lu beaucoup de liens. Réessaie dans une heure, ou remplis toi-même.'
-    )
+    assert.equal(limited.body().errors[0].message, 'Limite de 30 liens par heure atteinte.')
     assert.lengthOf(current.site!.requests, 15)
     const { preview: other } = await signIn(client, paul)
     const allowed = await other(link)
