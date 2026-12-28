@@ -60,8 +60,7 @@ Consignes :
 _Aucune._
 
 ## Constats reportés
-- **R331** → prochain lot : si la dernière synchronisation du disque échoue pendant une restauration, puis encore à la fin du retour aux anciennes données, le message les dit dans `before-restore-…` alors qu'elles sont déjà en place. Aucune donnée n'est perdue.
-- **R350** → prochain lot : dans `docs/deployment.md`, un retour en arrière commence par une sauvegarde, qui supprime la plus ancienne des 14 archives. Si c'est celle du retour, le guide ne dit pas de réimporter la copie après une mise à jour, ni de copier l'archive d'abord après une restauration.
+_Aucun._
 
 ## Bilan des lots
 | Lot | PR | Allers-retours | Bloquants trouvés | Remarque |

@@ -67,7 +67,7 @@ cadeaux.example.org {
 }
 ```
 
-« Remplir depuis le lien » demande que le conteneur puisse interroger un DNS et sortir vers Internet en HTTPS (443). Sans cela, le bouton répond qu'il n'a pas pu lire la page, et le reste fonctionne.
+« Remplir depuis le lien » demande que le conteneur puisse interroger un DNS et sortir vers Internet en HTTPS (443). Sans cela, le bouton répond « Page inaccessible », et le reste fonctionne.
 
 Désactiver les journaux d’accès pour `/invitation/`, `/device` (y compris les requêtes avec un code), `/recovery/`, `/link/` et `/p/` et garder les traces de requête brutes désactivées. Le lien affiché par `admin:invite` est à remettre en privé à la Personne.
 
@@ -144,7 +144,7 @@ Tout ce qui a été fait après la sauvegarde est perdu. Un appareil retiré ou 
      docker compose up -d
    ```
    La commande vérifie d'abord toute l'archive : base intègre, aucune image manquante, rien d'autre que ce que `db:backup` y met. Elle met ensuite de côté la base et les images actuelles, et les remplace. Si elle répond « Nothing restored » sans rien demander de plus, les données actuelles sont en place : `docker compose up -d` redémarre dessus. Si elle est tuée au milieu de l'échange, ou annonce que les données sont encore dans `storage/before-restore-…`, l'application refuse de démarrer : relancer la commande, qui remet d'abord ces données en place. Si elle répond « Do not start the application », rien n'empêche le démarrage, mais il ne faut pas démarrer : les données d'avant sont dans le dossier annoncé, et le problème de disque est à régler d'abord.
-5. Vérifier l'application : se connecter, ouvrir une liste et ses images. Pour revenir en arrière, refaire l'étape 2, qui garde aussi ce qui a été fait depuis, puis l'étape 4 avec l'archive notée la première fois.
+5. Vérifier l'application : se connecter, ouvrir une liste et ses images. Pour revenir en arrière, copier d'abord ailleurs l'archive notée la première fois, comme à l'étape 1 : la nouvelle sauvegarde peut la supprimer. Refaire ensuite l'étape 2, qui garde aussi ce qui a été fait depuis, puis l'étape 4 avec l'archive notée. Si elle n'est plus dans `backups/`, la reprendre d'abord à l'étape 3.
 6. Une fois l'application vérifiée, et seulement alors, supprimer les données mises de côté, qui contiennent aussi des secrets : `docker compose exec app sh -c 'rm -r storage/before-restore-*'`. Si la sauvegarde de l'étape 2 a échoué, ce dossier est la seule copie des données d'avant : le garder.
 
 ## Mise à jour
@@ -162,9 +162,9 @@ Tout ce qui a été fait après la sauvegarde est perdu. Un appareil retiré ou 
    `version` est celle notée à l'étape 1. Si la sauvegarde échoue, l'application reste arrêtée : `GIFTS_VERSION=$version docker compose up -d` redémarre l'ancienne version.
 
 **Revenir en arrière.** Une ancienne version ne sait pas lire une base déjà migrée : il faut aussi restaurer la sauvegarde faite à l'étape 2. Tout ce qui a été fait depuis la mise à jour est perdu.
-1. Suivre les étapes 1 et 2 de [Restaurer](#restaurer), avec la nouvelle version encore en place.
+1. Suivre les étapes 1 et 2 de [Restaurer](#restaurer), avec la nouvelle version encore en place. L'archive à restaurer est celle faite avant la mise à jour.
 2. Mettre la version notée dans `GIFTS_VERSION` (`.env`), sans démarrer l'application.
-3. Reprendre [Restaurer](#restaurer) à l'étape 4 avec l'archive faite avant la mise à jour : elle démarre l'ancienne version sur ses données. Pour y renoncer, avant ou après, remettre aussi `GIFTS_VERSION` à sa valeur précédente.
+3. Reprendre [Restaurer](#restaurer) à l'étape 4 avec l'archive faite avant la mise à jour, ou à l'étape 3 si l'étape 2 l'a supprimée de `backups/` : l'étape 4 démarre l'ancienne version sur ses données. Pour y renoncer, avant ou après, remettre aussi `GIFTS_VERSION` à sa valeur précédente.
 
 Remettre `latest` avant la mise à jour suivante.
 
